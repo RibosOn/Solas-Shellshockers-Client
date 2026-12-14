@@ -4,6 +4,8 @@
 
 A native **Rust (WebView2)** desktop launcher and **100% fair-play** modular client for **Shell Shockers** — featuring a sleek **Right-Shift (`R-Shift`) Mod Menu**, **Theme Studio & Multi-Format Theme/Wallpaper Uploader**, built-in **Tampermonkey `GM_*` Userscript Engine**, **Lanrad's Stats Mod v3.0**, **Crosshair Pro**, **FPS/GPU/Audio Optimizations** (FPS automatically capped to your monitor refresh rate by default: 60Hz = 60 FPS, 144Hz = 144 FPS, 240Hz = 240 FPS, etc.), and the **3D Solas Photobooth**.
 
+> **Is this an account stealer? No.** Read the full audit: [SECURITY-AND-TRANSPARENCY.md](SECURITY-AND-TRANSPARENCY.md) (every network call listed, how to verify it yourself).
+
 ## Highlights
 - **Native Rust WebView2 Launcher (`solasclient.exe`)**:
   - Launches `https://shellshock.io/` (or any mirror via `--url <url>`) with hardware GPU rasterization, zero-copy compositing, process-limit & V8 memory caps (`--renderer-process-limit=3`, `--js-flags=--max-old-space-size=768`), Windows working-set RAM trimming, and FPS automatically capped to your monitor's refresh rate by default (`60Hz = 60 FPS`, `144Hz = 144 FPS`, `240Hz = 240 FPS`; `--disable-frame-rate-limit` / `--disable-gpu-vsync` are added only when **Uncap FPS** is turned on in **Performance** and the client is restarted).
