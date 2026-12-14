@@ -129,10 +129,15 @@ def main():
     core_js_path = resources_dir / "solascore.user.js"
     core_js = core_js_path.read_text("utf-8") if core_js_path.is_file() else ""
     disk_scripts = list_userscripts([userscripts_dir, resources_dir / "userscripts"])
+    disp = Gdk.Display.get_default()
+    mon = disp.get_primary_monitor() if disp else None
+    raw_hz = mon.get_refresh_rate() if mon else 0
+    monitor_hz = round(raw_hz / 1000) if raw_hz and raw_hz >= 30000 else 0
     bootstrap_json = json.dumps(
         {
             "version": APP_VERSION,
             "platform": "linux-webkit2",
+            "monitorHz": monitor_hz,
             "userscriptsDir": str(userscripts_dir),
             "diskScripts": disk_scripts,
         }

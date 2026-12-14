@@ -101,7 +101,9 @@ window.__shLSJson = function (key, fallback) {
 // Shared engine & live game state
 window.__shPerfState = window.__shPerfState || {
   uncapFps: false,
-  defaultFpsCap: 60,
+  defaultFpsCap: 0,
+  monitorHz: Math.round(Number(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.monitorHz) || 0),
+  detectedHz: 0,
   targetFps: 0,
   menuFps: 0,
   disableAA: false,
@@ -193,10 +195,13 @@ window.__shPerfState = window.__shPerfState || {
   try {
     const raw = localStorage.getItem("sh-mods-config-v1");
     const cfg = raw ? JSON.parse(raw) : null;
-    if (localStorage.getItem("solas-fps-capped-default-v2") !== "1") {
-      localStorage.setItem("solas-fps-capped-default-v2", "1");
-      if (cfg && cfg.mods && cfg.mods["uncap-fps"] && cfg.mods["uncap-fps"].enabled) {
+    if (localStorage.getItem("solas-fps-monitor-hz-v3") !== "1") {
+      localStorage.setItem("solas-fps-monitor-hz-v3", "1");
+      if (cfg && cfg.mods && cfg.mods["uncap-fps"]) {
         cfg.mods["uncap-fps"].enabled = false;
+        if (cfg.mods["uncap-fps"].values && Number(cfg.mods["uncap-fps"].values.defaultFpsCap) === 60) {
+          cfg.mods["uncap-fps"].values.defaultFpsCap = 0;
+        }
         localStorage.setItem("sh-mods-config-v1", JSON.stringify(cfg));
       }
     }
@@ -206,7 +211,7 @@ window.__shPerfState = window.__shPerfState || {
     if (m["uncap-fps"]) {
       S.uncapFps = !!m["uncap-fps"].enabled;
       if (m["uncap-fps"].values) {
-        S.defaultFpsCap = Math.max(30, Math.min(240, Number(m["uncap-fps"].values.defaultFpsCap) || 60));
+        S.defaultFpsCap = Math.max(0, Math.min(360, Number(m["uncap-fps"].values.defaultFpsCap) || 0));
         S.targetFps = Number(m["uncap-fps"].values.targetFps) || 0;
         S.menuFps = Number(m["uncap-fps"].values.menuFps) || 0;
       }
@@ -379,7 +384,17 @@ try {
   if (typeof OffscreenCanvas !== "undefined") wrapGetContext(OffscreenCanvas.prototype);
 })();
 
-// 2. Precision Uncap FPS & Frame Pacer (installed before shellshock.js caches requestAnimationFrame)
+window.__shSetMonitorHz = function (hz) {
+  const n = Math.round(Number(hz) || 0);
+  if (n >= 30 && n <= 1000) window.__shPerfState.monitorHz = n;
+};
+
+window.__shEffectiveMonitorHz = function () {
+  const S = window.__shPerfState;
+  return S.monitorHz >= 30 ? S.monitorHz : (S.detectedHz >= 30 ? S.detectedHz : 0);
+};
+
+// 2. Precision Uncap FPS & Monitor-Hz Frame Pacer (installed before shellshock.js caches requestAnimationFrame)
 (function installFramePacer() {
   const nativeRAF = window.requestAnimationFrame.bind(window);
   const nativeCAF = window.cancelAnimationFrame.bind(window);
@@ -392,6 +407,52 @@ try {
   let rafScheduled = false;
   let lastFrameAt = 0;
   let nextCappedFrameAt = 0;
+
+  const COMMON_HZ = [60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 280, 300, 360, 480, 540];
+  let lastVsyncTick = 0;
+  const vsyncDts = [];
+  let driverVsyncBypassed = false;
+
+  function recordVSyncTick(ts) {
+    if (document.hidden || typeof ts !== "number" || ts <= 0) {
+      lastVsyncTick = 0;
+      return;
+    }
+    if (lastVsyncTick > 0) {
+      const dt = ts - lastVsyncTick;
+      if (dt < 1.5) return; // same frame batch
+      if (dt <= 60) {
+        vsyncDts.push(dt);
+        if (vsyncDts.length > 24) vsyncDts.shift();
+        if (vsyncDts.length >= 12) {
+          const sorted = vsyncDts.slice().sort((a, b) => a - b);
+          const median = sorted[sorted.length >> 1];
+          if (median > 0) {
+            const rawHz = 1000 / median;
+            let snapped = Math.round(rawHz);
+            for (let i = 0; i < COMMON_HZ.length; i++) {
+              if (Math.abs(rawHz - COMMON_HZ[i]) / COMMON_HZ[i] <= 0.05) {
+                snapped = COMMON_HZ[i];
+                break;
+              }
+            }
+            const S = window.__shPerfState;
+            S.detectedHz = snapped;
+            driverVsyncBypassed = S.monitorHz >= 30 && rawHz > S.monitorHz * 1.15;
+          }
+        }
+      }
+    }
+    lastVsyncTick = ts;
+  }
+
+  function activeCappedLimit() {
+    const S = window.__shPerfState;
+    const manual = Math.max(0, Math.min(360, Number(S.defaultFpsCap) || 0));
+    if (manual >= 30) return manual;
+    if (driverVsyncBypassed && S.monitorHz >= 30) return S.monitorHz;
+    return 0; // 0 = pure 1:1 hardware VSync (matches 60Hz, 144Hz, 240Hz, 360Hz, etc.)
+  }
 
   if (typeof MessageChannel === "function") {
     mc = new MessageChannel();
@@ -418,7 +479,7 @@ try {
 
   function effectiveCap() {
     const S = window.__shPerfState;
-    if (!S.uncapFps) return -1; // Capped via VSync phase-accumulator default capper
+    if (!S.uncapFps) return -1; // Capped automatically to monitor Hz
     const inMatch = !!document.pointerLockElement;
     if (!inMatch && S.menuFps > 0) return S.menuFps;
     return S.targetFps > 0 ? S.targetFps : 0; // 0 = unlimited
@@ -436,15 +497,19 @@ try {
         return;
       }
       const now = typeof rafNow === "number" && rafNow > 0 ? rafNow : performance.now();
-      const defCap = Math.max(30, Math.min(240, Number(window.__shPerfState.defaultFpsCap) || 60));
-      const interval = 1000 / defCap;
-      if (nextCappedFrameAt <= 0 || (now - nextCappedFrameAt) > interval * 2) {
-        nextCappedFrameAt = now + interval;
-      } else if (now + 1.5 < nextCappedFrameAt) {
-        scheduleCappedNativePump();
-        return;
-      } else {
-        nextCappedFrameAt += interval;
+      recordVSyncTick(now);
+      const limit = activeCappedLimit();
+      if (limit > 0) {
+        const interval = 1000 / limit;
+        const jitter = Math.min(1.6, interval * 0.22);
+        if (nextCappedFrameAt <= 0 || (now - nextCappedFrameAt) > interval * 2) {
+          nextCappedFrameAt = now + interval;
+        } else if (now + jitter < nextCappedFrameAt) {
+          scheduleCappedNativePump();
+          return;
+        } else {
+          nextCappedFrameAt += interval;
+        }
       }
       flushPending(now);
     });
@@ -494,6 +559,12 @@ try {
       return setTimeout(() => {
         if (typeof cb === "function") cb(performance.now());
       }, 500);
+    }
+    if (effectiveCap() < 0 && activeCappedLimit() === 0) {
+      return nativeRAF((ts) => {
+        recordVSyncTick(ts);
+        if (typeof cb === "function") cb(ts);
+      });
     }
     const id = nextId++;
     pending.set(id, cb);

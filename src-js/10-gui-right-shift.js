@@ -38,33 +38,46 @@
     id: "uncap-fps",
     section: "performance",
     name: "Uncap FPS & Frame Pacer",
-    description: "Off by default (FPS capped at 60 FPS). Turn on to unlock the 60 FPS cap via MessageChannel scheduling with optional Target & Menu FPS limits. Native client: restart to apply GPU VSync unlock.",
+    description: "Off by default (FPS automatically caps to your monitor's refresh rate, e.g. 60Hz = 60 FPS, 144Hz = 144 FPS, 240Hz = 240 FPS). Turn on to uncap beyond monitor Hz.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
-      { key: "defaultFpsCap", label: "Default FPS Cap When Off (30-240)", type: "range", min: 30, max: 240, step: 15, def: 60 },
-      { key: "targetFps", label: "Target FPS (0 = Unlimited)", type: "range", min: 0, max: 500, step: 10, def: 0 },
+      { key: "defaultFpsCap", label: "Capped Limit When Off (0 = Auto Monitor Hz)", type: "range", min: 0, max: 360, step: 15, def: 0 },
+      { key: "targetFps", label: "Uncapped Target FPS (0 = Unlimited)", type: "range", min: 0, max: 500, step: 10, def: 0 },
       { key: "menuFps", label: "Menu FPS Cap (0 = Same)", type: "range", min: 0, max: 240, step: 15, def: 0 }
     ],
     onEnable(vals) {
       window.__shPerfState.uncapFps = true;
-      window.__shPerfState.defaultFpsCap = Math.max(30, Math.min(240, Number(vals && vals.defaultFpsCap) || 60));
+      window.__shPerfState.defaultFpsCap = Math.max(0, Math.min(360, Number(vals && vals.defaultFpsCap) || 0));
       window.__shPerfState.targetFps = Number(vals && vals.targetFps) || 0;
       window.__shPerfState.menuFps = Number(vals && vals.menuFps) || 0;
       syncNativeUncap(true);
     },
     onDisable(vals) {
-      const capVal = (vals && vals.defaultFpsCap) || (R.getMod("uncap-fps") && R.getMod("uncap-fps").values && R.getMod("uncap-fps").values.defaultFpsCap);
+      const capVal = (vals && vals.defaultFpsCap !== undefined)
+        ? vals.defaultFpsCap
+        : (R.getMod("uncap-fps") && R.getMod("uncap-fps").values && R.getMod("uncap-fps").values.defaultFpsCap);
       window.__shPerfState.uncapFps = false;
-      window.__shPerfState.defaultFpsCap = Math.max(30, Math.min(240, Number(capVal) || 60));
+      window.__shPerfState.defaultFpsCap = Math.max(0, Math.min(360, Number(capVal) || 0));
       syncNativeUncap(false);
     },
     onSettingChange(k, v) {
       if (k === "defaultFpsCap") {
-        window.__shPerfState.defaultFpsCap = Math.max(30, Math.min(240, Number(v) || 60));
+        window.__shPerfState.defaultFpsCap = Math.max(0, Math.min(360, Number(v) || 0));
         return;
       }
       window.__shPerfState[k] = Number(v) || 0;
+    },
+    renderCustomPanel(container, mod) {
+      const info = document.createElement("div");
+      info.className = "sh-subpanel";
+      const hz = window.__shEffectiveMonitorHz ? window.__shEffectiveMonitorHz() : 0;
+      const man = Math.max(0, Math.min(360, Number(mod.values && mod.values.defaultFpsCap) || 0));
+      const modeText = mod.enabled
+        ? (window.__shPerfState.targetFps > 0 ? `Uncapped (Target ${window.__shPerfState.targetFps} FPS)` : "Uncapped (Unlimited)")
+        : (man >= 30 ? `Capped (${man} FPS manual override)` : `Auto Monitor Refresh Rate (${hz >= 30 ? hz + " Hz / " + hz + " FPS" : "Hardware VSync"})`);
+      info.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--solas-muted);"><span>Detected Display Refresh</span><strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${hz >= 30 ? hz + " Hz" : "Measuring VSync..."}</strong></div><div style="margin-top:4px;font-size:11px;color:var(--solas-muted);">Active Cap: <span style="color:var(--solas-text);">${modeText}</span></div>`;
+      container.appendChild(info);
     }
   });
 

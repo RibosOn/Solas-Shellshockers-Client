@@ -23,11 +23,13 @@ const coreNoCdn = coreText.replaceAll("https://x.yolkbot.xyz", "");
 assert.ok(!/yolkbot/i.test(coreNoCdn), "Unexpected 'yolkbot' string remained in bundled core script");
 
 assert.ok(!/discord\.com\/api\/webhooks\/\d+/i.test(coreText), "Plaintext Discord webhook token found in bundled core script");
+assert.ok(!coreText.includes("abacus.jasoncameron.dev"), "External install counter telemetry must be omitted");
 const photoHtml = fs.readFileSync(PHOTO_FILE, "utf8");
 const photoNoCdn = photoHtml.replaceAll("https://x.yolkbot.xyz", "");
 assert.ok(!/yolkbot/i.test(photoNoCdn), "Unexpected 'yolkbot' string remained in rebranded photobooth HTML");
 assert.ok(photoHtml.includes("<title>Solas Photobooth</title>"), "Photobooth title not rebranded");
 assert.ok(!photoHtml.includes("MODELS.map"), "Photobooth must NOT eagerly load all 3D MODELS at startup");
+assert.ok(!photoHtml.includes("function blobify") && !photoHtml.includes('type="text/plain"'), "Photobooth must use clean W3C importmap without blobify");
 assert.ok(fs.statSync(CORE_FILE).size < 700 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes); Photobooth libs leaked into core`);
 
 console.log("[verify] 2. Simulating browser DOM & executing solascore.user.js...");
@@ -178,6 +180,7 @@ doc.documentElement.appendChild(doc.head);
 doc.documentElement.appendChild(doc.body);
 
 let origPhotoCalls = 0;
+let origNotifyCalls = 0;
 const fetchCalls = [];
 const sandbox = {
   console,
@@ -213,7 +216,7 @@ const sandbox = {
     fetchCalls.push({ url: String(url), init });
     return Promise.resolve({ ok: true, status: 204, json: () => Promise.resolve([]), text: () => Promise.resolve("") });
   },
-  vueApp: { openPhotoBooth: () => { origPhotoCalls++; } },
+  vueApp: { openPhotoBooth: () => { origPhotoCalls++; }, shellIngameNotification: () => { origNotifyCalls++; } },
   extern: { openPhotoBooth: () => { origPhotoCalls++; }, catalog: { findItemById: (id) => ({ id, name: "Item " + id, item_type_name: "Primary" }) } },
   addEventListener: (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); },
   removeEventListener: () => {}
@@ -235,7 +238,10 @@ assert.ok(T, "SolasThemes missing");
 const uncapDefault = R.getMod("uncap-fps").enabled;
 assert.equal(uncapDefault, false, "uncap-fps must be OFF by default");
 assert.equal(sandbox.__shPerfState.uncapFps, false, "__shPerfState.uncapFps must be false by default");
-assert.equal(sandbox.__shPerfState.defaultFpsCap, 60, "__shPerfState.defaultFpsCap must default to 60");
+assert.equal(sandbox.__shPerfState.defaultFpsCap, 0, "__shPerfState.defaultFpsCap must default to 0 (Auto Monitor Hz)");
+sandbox.__shSetMonitorHz(240);
+assert.equal(sandbox.__shPerfState.monitorHz, 240, "__shSetMonitorHz(240) failed");
+assert.equal(sandbox.__shEffectiveMonitorHz(), 240, "__shEffectiveMonitorHz() should return 240");
 assert.equal(R.getMod("builtin-adblock").enabled, true, "builtin-adblock must be ON by default");
 assert.ok(doc.getElementById("solas-adblock-css"), "#solas-adblock-css missing");
 const splashEl = doc.getElementById("solas-boot-splash");
@@ -416,6 +422,29 @@ assert.ok(whCall, "Feedback webhook POST missing or endpoint hash mismatch");
 const sentBody = JSON.parse(whCall.init.body);
 assert.deepEqual(sentBody.allowed_mentions, { parse: [] }, "Webhook allowed_mentions safety missing");
 assert.ok(!sentBody.embeds[0].description.includes("@everyone"), "Failed to neutralize @everyone mention");
+
+console.log("[verify] 9. Testing Fun tab Valorant Kill Sounds & Banners...");
+const vksMod = R.getMod("valorant-kill-sounds");
+assert.ok(vksMod && vksMod.section === "fun", "valorant-kill-sounds mod missing from Fun section");
+assert.equal(vksMod.enabled, false, "valorant-kill-sounds must default to OFF until selected");
+const ks = sandbox.ssKillSounds;
+assert.ok(ks && Array.isArray(ks.packs) && ks.packs.length === 22, "ssKillSounds packs count mismatch (expected 22)");
+
+R.setEnabled("valorant-kill-sounds", true, true);
+assert.equal(ks.status().running, true, "ssKillSounds should be running when enabled");
+assert.equal(ks.status().hooked, true, "ssKillSounds should hook shellIngameNotification when enabled");
+
+sandbox.vueApp.shellIngameNotification({ type: 0, streak: 3 });
+assert.equal(origNotifyCalls, 1, "Original shellIngameNotification must still be invoked");
+
+const updatedKs = ks.set({ pack: "reaver", volume: 0.65, banner: false });
+assert.equal(updatedKs.pack, "reaver", "ssKillSounds pack update failed");
+assert.equal(updatedKs.volume, 0.65, "ssKillSounds volume update failed");
+assert.equal(updatedKs.banner, false, "ssKillSounds banner toggle failed");
+
+R.setEnabled("valorant-kill-sounds", false, true);
+assert.equal(ks.status().running, false, "ssKillSounds should stop cleanly when disabled");
+assert.equal(ks.status().hooked, false, "ssKillSounds should unhook when disabled");
 
 console.log("[verify] ALL CHECKS PASSED!");
 process.exit(0);

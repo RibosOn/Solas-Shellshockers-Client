@@ -3,9 +3,9 @@ import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SRC_JS = path.join(ROOT, "src-js");
+const TEMPLATE_FILE = path.join(SRC_JS, "photobooth", "template.html");
 const SOURCE_CANDIDATES = [
-  "c:\\Users\\dylan\\Downloads\\yolkbot-photobooth.html",
-  path.join(ROOT, "solas_photobooth.html"),
+  TEMPLATE_FILE,
   "C:\\Users\\dylan\\.gemini\\antigravity\\scratch\\shell-helper-client\\assets\\shell-helper-photobooth.html"
 ];
 
@@ -49,25 +49,7 @@ function buildPhotobooth() {
   html = html.replaceAll("localStorage.setItem(`shell-helper-photobooth-${key}`", "localStorage.setItem(`solas-photobooth-${key}`");
   html = html.replace(/solas-(?:solas-)+photobooth-/g, "solas-photobooth-");
 
-  // 5. Replace module block with strict Lazy On-Demand 3D & Compressed Thumbnail Photobooth app
-  if (!/<script type="module">[\s\S]*?<\/script>/.test(html)) {
-    throw new Error("Photobooth <script type=\"module\"> block missing");
-  }
-  html = html.replace(
-    /<script type="module">[\s\S]*?<\/script>/,
-    () => `<script type="module">\n${appModuleJs}\n        </script>`
-  );
-
-  const stripped = html.replaceAll("https://x.yolkbot.xyz", "");
-  if (/yolkbot/i.test(stripped)) {
-    const match = stripped.match(/.{0,60}yolkbot.{0,60}/i);
-    throw new Error(`Unexpected remaining "yolkbot" string in rebranded photobooth: ${match && match[0]}`);
-  }
-
-  const outPath = path.join(ROOT, "solas_photobooth.html");
-  fs.writeFileSync(outPath, html, "utf8");
-
-  // Build lightweight ~50 KB fallback HTML for solascore.user.js (Native client loads full offline HTML on demand via IPC)
+  // 5. Replace any legacy inline blobify/<script type="text/plain"> payloads with clean W3C importmap BEFORE writing files
   const cdnImportMap = `        <script>
             window.__SOLAS_CDN_DRACO__ = "https://www.gstatic.com/draco/versioned/decoders/1.5.7/";
         </script>
@@ -82,11 +64,42 @@ function buildPhotobooth() {
                 }
             }
         </script>`;
-  const liteHtml = html
+  html = html
     .replace(/<script type="text\/plain" id="lib-[^"]+">[\s\S]*?<\/script>\s*/g, "")
     .replace(/<script>\s*\(function \(\) \{\s*function blobify[\s\S]*?<\/script>/, () => cdnImportMap);
 
-  return { fullHtml: html, liteHtml };
+  if (!/<script type="module">[\s\S]*?<\/script>/.test(html)) {
+    throw new Error("Photobooth <script type=\"module\"> block missing");
+  }
+
+  // Persist clean self-contained HTML+CSS template in src-js/photobooth/template.html
+  if (!fs.existsSync(TEMPLATE_FILE)) {
+    const tmpl = html.replace(
+      /<script type="module">[\s\S]*?<\/script>/,
+      () => `<script type="module">\n/* __SOLAS_APP_MODULE__ */\n        </script>`
+    );
+    fs.writeFileSync(TEMPLATE_FILE, tmpl, "utf8");
+  }
+
+  // 6. Inject Lazy On-Demand 3D & Compressed Thumbnail Photobooth app module
+  html = html.replace(
+    /<script type="module">[\s\S]*?<\/script>/,
+    () => `<script type="module">\n${appModuleJs}\n        </script>`
+  );
+
+  const stripped = html.replaceAll("https://x.yolkbot.xyz", "");
+  if (/yolkbot/i.test(stripped)) {
+    const match = stripped.match(/.{0,60}yolkbot.{0,60}/i);
+    throw new Error(`Unexpected remaining "yolkbot" string in rebranded photobooth: ${match && match[0]}`);
+  }
+  if (html.includes("function blobify")) {
+    throw new Error("Legacy blobify block remained in solas_photobooth.html");
+  }
+
+  const outPath = path.join(ROOT, "solas_photobooth.html");
+  fs.writeFileSync(outPath, html, "utf8");
+
+  return { fullHtml: html, liteHtml: html };
 }
 
 function bundleCore(photoboothLiteHtml) {

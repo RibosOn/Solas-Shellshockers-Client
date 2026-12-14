@@ -313,9 +313,17 @@ function run() {
 
   // Avoid copying megabytes across the JXA bridge: append NSString directly
   const diskScripts = listUserScripts([userscriptsDir, resourcesDir + "/userscripts"]);
+  let monitorHz = 0;
+  try {
+    const scr = (win && win.screen) ? win.screen : $.NSScreen.mainScreen;
+    if (scr && scr.maximumFramesPerSecond) {
+      monitorHz = Math.round(Number(scr.maximumFramesPerSecond) || 0);
+    }
+  } catch (_) {}
   const bootstrapJson = JSON.stringify({
     version: "1.0.0",
     platform: "macos-webkit",
+    monitorHz: monitorHz,
     userscriptsDir: userscriptsDir,
     diskScripts: diskScripts
   });

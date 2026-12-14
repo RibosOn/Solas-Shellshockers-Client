@@ -50,6 +50,59 @@ extern "system" {
 }
 
 #[cfg(target_os = "windows")]
+#[link(name = "user32")]
+extern "system" {
+    fn GetDC(hwnd: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
+    fn ReleaseDC(hwnd: *mut core::ffi::c_void, hdc: *mut core::ffi::c_void) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "gdi32")]
+extern "system" {
+    fn CreateDCW(
+        pwsz_driver: *const u16,
+        pwsz_device: *const u16,
+        psz_port: *const u16,
+        pdm: *const core::ffi::c_void,
+    ) -> *mut core::ffi::c_void;
+    fn DeleteDC(hdc: *mut core::ffi::c_void) -> i32;
+    fn GetDeviceCaps(hdc: *mut core::ffi::c_void, index: i32) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn query_monitor_hz(monitor: Option<&MonitorHandle>) -> u32 {
+    const VREFRESH: i32 = 116;
+    unsafe {
+        if let Some(name) = monitor.and_then(|m| m.name()) {
+            let driver: Vec<u16> = "DISPLAY\0".encode_utf16().collect();
+            let device: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+            let hdc = CreateDCW(driver.as_ptr(), device.as_ptr(), core::ptr::null(), core::ptr::null());
+            if !hdc.is_null() {
+                let hz = GetDeviceCaps(hdc, VREFRESH);
+                let _ = DeleteDC(hdc);
+                if hz > 1 {
+                    return (hz as u32).clamp(30, 1000);
+                }
+            }
+        }
+        let hdc = GetDC(core::ptr::null_mut());
+        if !hdc.is_null() {
+            let hz = GetDeviceCaps(hdc, VREFRESH);
+            let _ = ReleaseDC(core::ptr::null_mut(), hdc);
+            if hz > 1 {
+                return (hz as u32).clamp(30, 1000);
+            }
+        }
+    }
+    0
+}
+
+#[cfg(not(target_os = "windows"))]
+fn query_monitor_hz(_monitor: Option<&MonitorHandle>) -> u32 {
+    0
+}
+
+#[cfg(target_os = "windows")]
 fn boost_process_priority() {
     const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x0000_8000;
     const PROCESS_POWER_THROTTLING: u32 = 4;
@@ -164,6 +217,8 @@ struct DiskScript {
 struct NativeBootstrap {
     version: String,
     platform: String,
+    #[serde(rename = "monitorHz")]
+    monitor_hz: u32,
     #[serde(rename = "userscriptsDir")]
     userscripts_dir: String,
     #[serde(rename = "diskScripts")]
@@ -286,7 +341,7 @@ fn launch_browser_app(url: &str, uncap_fps: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn build_init_script(userscripts_dir: &Path, extra_dirs: &[PathBuf]) -> String {
+fn build_init_script(userscripts_dir: &Path, extra_dirs: &[PathBuf], monitor_hz: u32) -> String {
     let mut search_dirs = vec![userscripts_dir.to_path_buf()];
     search_dirs.extend_from_slice(extra_dirs);
     let disk_scripts = collect_userscripts(&search_dirs);
@@ -294,6 +349,7 @@ fn build_init_script(userscripts_dir: &Path, extra_dirs: &[PathBuf]) -> String {
     let bootstrap = NativeBootstrap {
         version: APP_VERSION.to_string(),
         platform: format!("{}-rust", std::env::consts::OS),
+        monitor_hz,
         userscripts_dir: userscripts_dir.to_string_lossy().into_owned(),
         disk_scripts,
     };
@@ -317,6 +373,7 @@ fn run_self_test() -> i32 {
     println!("Core Mod valid markers: {has_core}");
     println!("Photobooth HTML valid: {has_pb} ({} bytes)", PHOTOBOOTH_HTML.len());
     println!("Window icon RGBA bytes: {}", WINDOW_ICON_RGBA.len());
+    println!("Detected display refresh rate: {} Hz", query_monitor_hz(None));
 
     #[cfg(target_os = "windows")]
     {
@@ -395,12 +452,12 @@ fn main() {
         extra_dirs.push(cwd.join("userscripts"));
     }
 
-    let init_script = build_init_script(&userscripts_dir, &extra_dirs);
-
     let event_loop: tao::event_loop::EventLoop<IpcMsg> = EventLoopBuilder::<IpcMsg>::with_user_event().build();
     let primary_mon = event_loop
         .primary_monitor()
         .or_else(|| event_loop.available_monitors().next());
+    let init_hz = query_monitor_hz(primary_mon.as_ref());
+    let init_script = build_init_script(&userscripts_dir, &extra_dirs, init_hz);
     let (init_size, init_pos, min_size) = compute_window_geometry(primary_mon, &cfg);
 
     let win_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
@@ -464,6 +521,7 @@ fn main() {
     let mut initial_logical = (init_size.width.round() as u32, init_size.height.round() as u32);
     let mut current_logical = initial_logical;
     let mut user_resized = cfg.user_resized;
+    let mut current_monitor_hz = init_hz;
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -483,6 +541,22 @@ fn main() {
                     {
                         user_resized = true;
                     }
+                }
+            }
+            Event::WindowEvent {
+                event: WindowEvent::Moved(_),
+                ..
+            }
+            | Event::WindowEvent {
+                event: WindowEvent::ScaleFactorChanged { .. },
+                ..
+            } => {
+                let hz = query_monitor_hz(window.current_monitor().as_ref());
+                if hz >= 30 && hz != current_monitor_hz {
+                    current_monitor_hz = hz;
+                    let _ = webview.evaluate_script(&format!(
+                        "window.__shSetMonitorHz && window.__shSetMonitorHz({hz});"
+                    ));
                 }
             }
             Event::WindowEvent {
