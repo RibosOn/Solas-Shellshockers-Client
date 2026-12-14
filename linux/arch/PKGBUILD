@@ -1,0 +1,20 @@
+pkgname=solas-client
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Solas Client for Shell Shockers (GTK3 + WebKit2GTK runtime)"
+arch=('x86_64' 'aarch64')
+license=('MIT')
+depends=('python' 'python-gobject' 'gtk3' 'webkit2gtk-4.1')
+
+package() {
+  install -dm755 "$pkgdir/opt/solas-client/resources/userscripts"
+  install -Dm755 "$startdir/solasclient" "$pkgdir/opt/solas-client/solasclient"
+  install -Dm755 "$startdir/resources/solas-linux-host.py" "$pkgdir/opt/solas-client/resources/solas-linux-host.py"
+  install -Dm644 "$startdir/resources/solascore.user.js" "$pkgdir/opt/solas-client/resources/solascore.user.js"
+  install -Dm644 "$startdir/resources/solas_photobooth.html" "$pkgdir/opt/solas-client/resources/solas_photobooth.html"
+  install -Dm644 "$startdir/resources/solas.png" "$pkgdir/opt/solas-client/resources/solas.png"
+  install -Dm644 "$startdir/resources/solas.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/solas-client.png"
+  install -dm755 "$pkgdir/usr/bin"
+  ln -s /opt/solas-client/solasclient "$pkgdir/usr/bin/solasclient"
+  install -Dm644 <(sed "s|__SOLAS_DIR__|/opt/solas-client|g" "$startdir/Solas-Client.desktop") "$pkgdir/usr/share/applications/solas-client.desktop"
+}

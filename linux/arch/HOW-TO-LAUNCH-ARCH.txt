@@ -1,0 +1,19 @@
+================================================================================
+SOLAS CLIENT — ARCH LINUX LAUNCH INSTRUCTIONS (Arch / Manjaro / EndeavourOS)
+*Not associated with BWD, made by @drag_los on discord.
+================================================================================
+
+1. Extract "Solas-Client-Arch.zip":
+   unzip Solas-Client-Arch.zip -d ~/SolasClient
+   cd ~/SolasClient
+
+2. Install Arch runtime packages & register launcher:
+   chmod +x install-arch.sh solasclient build-arch-rust.sh
+   ./install-arch.sh
+
+3. Launch Solas Client:
+   ./solasclient
+   (Optional Arch package / native Rust build: run ./build-arch-rust.sh or makepkg -si)
+
+4. Press RIGHT SHIFT anytime in-game to open the Solas mod menu!
+================================================================================

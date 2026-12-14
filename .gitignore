@@ -1,0 +1,7 @@
+/target/
+/node_modules/
+__pycache__/
+*.pyc
+solasclient-updated.exe
+.DS_Store
+Thumbs.db

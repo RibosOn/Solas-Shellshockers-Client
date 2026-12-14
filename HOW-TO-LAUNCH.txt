@@ -1,0 +1,30 @@
+================================================================================
+SOLAS CLIENT — QUICK LAUNCH GUIDE (WINDOWS / macOS / LINUX)
+*Not associated with BWD, made by @drag_los on discord.
+================================================================================
+
+See the "Instructions/" folder for full per-OS guides!
+
+[WINDOWS]
+1. Unzip this folder completely (Right-click .zip -> Extract All).
+2. Open the extracted folder and double-click "solasclient.exe".
+3. If Windows says "Windows protected your PC":
+   Click "More info" (or "More details") -> Click "Run anyway".
+4. Press RIGHT SHIFT in-game to open the Solas Client menu!
+
+[macOS]
+1. Unzip "Solas-Client-macOS.zip" and drag "Solas Client.app" to Applications.
+2. Bypass the macOS unidentified developer blocker:
+   Right-click "Solas Client.app" -> Open -> Open
+   (OR System Settings -> Privacy & Security -> Open Anyway,
+    OR run in Terminal: xattr -cr "/Applications/Solas Client.app")
+3. Press RIGHT SHIFT in-game to open the Solas Client menu!
+
+[LINUX — SEPARATE PACKAGES IN THIS FOLDER]
+- Ubuntu:  Solas-Client-Ubuntu.zip  (./install-ubuntu.sh && ./solasclient)
+- Debian:  Solas-Client-Debian.zip  (./install-debian.sh && ./solasclient)
+- Arch:    Solas-Client-Arch.zip    (./install-arch.sh && ./solasclient)
+
+Press RIGHT SHIFT in-game to open the Solas Client menu!
+================================================================================
+Made by Lanrad.

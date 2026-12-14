@@ -1,0 +1,356 @@
+// solas-macos-host.jxa — Native Cocoa + WKWebView Desktop Runtime for macOS
+ObjC.import("Cocoa");
+ObjC.import("WebKit");
+ObjC.import("Foundation");
+
+function nsStr(s) {
+  return $.NSString.stringWithUTF8String(String(s || ""));
+}
+
+function readNsStr(path) {
+  const err = $();
+  const content = $.NSString.stringWithContentsOfFileEncodingError(
+    nsStr(path),
+    $.NSUTF8StringEncoding,
+    err
+  );
+  if (!content || content.isNil()) return null;
+  return content;
+}
+
+function readUtf8(path) {
+  const content = readNsStr(path);
+  return content ? ObjC.unwrap(content) : null;
+}
+
+function writeUtf8(path, text) {
+  const err = $();
+  nsStr(text).writeToFileAtomicallyEncodingError(
+    nsStr(path),
+    true,
+    $.NSUTF8StringEncoding,
+    err
+  );
+}
+
+function ensureDir(path) {
+  const fm = $.NSFileManager.defaultManager;
+  fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(
+    nsStr(path),
+    true,
+    $(),
+    $()
+  );
+}
+
+function listUserScripts(dirs) {
+  const fm = $.NSFileManager.defaultManager;
+  const out = [];
+  const seen = {};
+  for (let d = 0; d < dirs.length; d++) {
+    const dir = dirs[d];
+    if (!dir) continue;
+    const items = fm.contentsOfDirectoryAtPathError(nsStr(dir), $());
+    if (!items || items.isNil()) continue;
+    const arr = ObjC.unwrap(items);
+    for (let i = 0; i < arr.length; i++) {
+      const name = ObjC.unwrap(arr[i]);
+      if (name.endsWith(".user.js") && !seen[name]) {
+        const code = readUtf8(dir + "/" + name);
+        if (code !== null) {
+          seen[name] = true;
+          out.push({ filename: name, code: code });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function sanitizeFilename(name) {
+  const clean = String(name || "script").replace(/[^a-zA-Z0-9._-]/g, "-");
+  return clean.endsWith(".user.js") ? clean : clean + ".user.js";
+}
+
+function spawnProcess(exe, args) {
+  const task = $.NSTask.alloc.init;
+  task.setLaunchPath(nsStr(exe));
+  const nsArgs = $.NSMutableArray.alloc.init;
+  for (let i = 0; i < args.length; i++) nsArgs.addObject(nsStr(args[i]));
+  task.setArguments(nsArgs);
+  task.launch();
+}
+
+function findBrowserApp() {
+  const fm = $.NSFileManager.defaultManager;
+  const bins = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium"
+  ];
+  for (let i = 0; i < bins.length; i++) {
+    if (fm.isExecutableFileAtPath(nsStr(bins[i]))) return bins[i];
+  }
+  return null;
+}
+
+function buildMenuBar(app) {
+  const menubar = $.NSMenu.alloc.init;
+
+  // App menu
+  const appMenuItem = $.NSMenuItem.alloc.init;
+  menubar.addItem(appMenuItem);
+  const appMenu = $.NSMenu.alloc.initWithTitle(nsStr("Solas Client"));
+  appMenu.addItemWithTitleActionKeyEquivalent(nsStr("Quit Solas Client"), "terminate:", nsStr("q"));
+  appMenuItem.setSubmenu(appMenu);
+
+  // Edit menu (enables Cmd+C/V/X/A inside WebView inputs)
+  const editMenuItem = $.NSMenuItem.alloc.init;
+  menubar.addItem(editMenuItem);
+  const editMenu = $.NSMenu.alloc.initWithTitle(nsStr("Edit"));
+  editMenu.addItemWithTitleActionKeyEquivalent(nsStr("Undo"), "undo:", nsStr("z"));
+  editMenu.addItemWithTitleActionKeyEquivalent(nsStr("Redo"), "redo:", nsStr("Z"));
+  editMenu.addItem($.NSMenuItem.separatorItem);
+  editMenu.addItemWithTitleActionKeyEquivalent(nsStr("Cut"), "cut:", nsStr("x"));
+  editMenu.addItemWithTitleActionKeyEquivalent(nsStr("Copy"), "copy:", nsStr("c"));
+  editMenu.addItemWithTitleActionKeyEquivalent(nsStr("Paste"), "paste:", nsStr("v"));
+  editMenu.addItemWithTitleActionKeyEquivalent(nsStr("Select All"), "selectAll:", nsStr("a"));
+  editMenuItem.setSubmenu(editMenu);
+
+  // View menu
+  const viewMenuItem = $.NSMenuItem.alloc.init;
+  menubar.addItem(viewMenuItem);
+  const viewMenu = $.NSMenu.alloc.initWithTitle(nsStr("View"));
+  viewMenu.addItemWithTitleActionKeyEquivalent(nsStr("Toggle Full Screen"), "toggleFullScreen:", nsStr("f"));
+  viewMenuItem.setSubmenu(viewMenu);
+
+  app.setMainMenu(menubar);
+}
+
+function computeScreenRect(targetScreen, cfgObj) {
+  const scr = targetScreen || $.NSScreen.mainScreen;
+  const vf = scr ? scr.visibleFrame : $.NSMakeRect(0, 0, 1440, 900);
+  const availW = Math.max(640, Math.round(vf.size.width));
+  const availH = Math.max(420, Math.round(vf.size.height));
+  let w, h;
+  if (!cfgObj.userResized || !cfgObj.width || !cfgObj.height || cfgObj.width < 400 || cfgObj.height < 300) {
+    w = Math.round(availW * 0.90);
+    h = Math.round(availH * 0.90);
+  } else {
+    w = Math.max(640, Math.min(Math.round(cfgObj.width), availW));
+    h = Math.max(420, Math.min(Math.round(cfgObj.height), availH));
+  }
+  const x = Math.round(vf.origin.x + (availW - w) / 2);
+  const y = Math.round(vf.origin.y + (availH - h) / 2);
+  return $.NSMakeRect(x, y, w, h);
+}
+
+function run() {
+  const env = ObjC.unwrap($.NSProcessInfo.processInfo.environment);
+  const home = ObjC.unwrap($.NSHomeDirectory());
+  const resourcesDir = env.SOLAS_RESOURCES_DIR ? ObjC.unwrap(env.SOLAS_RESOURCES_DIR) : ".";
+  const supportDir = env.SOLAS_SUPPORT_DIR
+    ? ObjC.unwrap(env.SOLAS_SUPPORT_DIR)
+    : home + "/Library/Application Support/SolasClient";
+  const userscriptsDir = supportDir + "/userscripts";
+  const configPath = supportDir + "/config.json";
+  ensureDir(userscriptsDir);
+
+  let cfg = { url: "https://shellshock.io/", width: 0, height: 0, userResized: false, uncapFps: false };
+  const rawCfg = readUtf8(configPath);
+  if (rawCfg) {
+    try { cfg = Object.assign(cfg, JSON.parse(rawCfg)); } catch (_) {}
+  }
+  if (env.SOLAS_START_URL) {
+    cfg.url = ObjC.unwrap(env.SOLAS_START_URL);
+  }
+  writeUtf8(configPath, JSON.stringify(cfg, null, 2));
+
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
+  try {
+    const icnsPath = resourcesDir + "/AppIcon.icns";
+    if ($.NSFileManager.defaultManager.fileExistsAtPath(nsStr(icnsPath))) {
+      const iconImg = $.NSImage.alloc.initWithContentsOfFile(nsStr(icnsPath));
+      if (iconImg && !iconImg.isNil()) app.setApplicationIconImage(iconImg);
+    }
+  } catch (_) {}
+  buildMenuBar(app);
+
+  let win = null;
+  let webView = null;
+  let currentUrl = cfg.url;
+
+  if (!$.SolasWindowDelegate) {
+    ObjC.registerSubclass({
+      name: "SolasWindowDelegate",
+      superclass: "NSObject",
+      protocols: ["NSWindowDelegate"],
+      methods: {
+        "windowDidEndLiveResize:": {
+          types: ["void", ["id"]],
+          implementation: function () {
+            try {
+              if (!win) return;
+              if ((win.styleMask & $.NSWindowStyleMaskFullScreen) !== 0) return;
+              const f = win.frame;
+              cfg.width = Math.round(f.size.width);
+              cfg.height = Math.round(f.size.height);
+              cfg.userResized = true;
+              writeUtf8(configPath, JSON.stringify(cfg, null, 2));
+            } catch (_) {}
+          }
+        },
+        "windowWillClose:": {
+          types: ["void", ["id"]],
+          implementation: function () {
+            try {
+              if (win && (win.styleMask & $.NSWindowStyleMaskFullScreen) === 0) {
+                const f = win.frame;
+                cfg.width = Math.round(f.size.width);
+                cfg.height = Math.round(f.size.height);
+              }
+              writeUtf8(configPath, JSON.stringify(cfg, null, 2));
+            } catch (_) {}
+            $.NSApplication.sharedApplication.terminate(null);
+          }
+        }
+      }
+    });
+  }
+
+  if (!$.SolasIpcHandler) {
+    ObjC.registerSubclass({
+      name: "SolasIpcHandler",
+      superclass: "NSObject",
+      protocols: ["WKScriptMessageHandler"],
+      methods: {
+        "userContentController:didReceiveScriptMessage:": {
+          types: ["void", ["id", "id"]],
+          implementation: function (_ucc, message) {
+            try {
+              const raw = ObjC.unwrap(message.body);
+              const msg = typeof raw === "string" ? JSON.parse(raw) : raw;
+              if (!msg || !msg.cmd) return;
+              if (msg.cmd === "toggle_fullscreen" && win) {
+                win.toggleFullScreen(null);
+              } else if (msg.cmd === "fit_screen" && win) {
+                if ((win.styleMask & $.NSWindowStyleMaskFullScreen) !== 0) {
+                  win.toggleFullScreen(null);
+                }
+                cfg.userResized = false;
+                const r = computeScreenRect(win.screen, cfg);
+                win.setFrameDisplayAnimate(r, true, true);
+                cfg.width = Math.round(r.size.width);
+                cfg.height = Math.round(r.size.height);
+                writeUtf8(configPath, JSON.stringify(cfg, null, 2));
+              } else if (msg.cmd === "navigate" && msg.url && webView) {
+                currentUrl = String(msg.url);
+                cfg.url = currentUrl;
+                writeUtf8(configPath, JSON.stringify(cfg, null, 2));
+                webView.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString(nsStr(currentUrl))));
+              } else if (msg.cmd === "reload" && webView) {
+                webView.reload(null);
+              } else if (msg.cmd === "open_userscripts_folder") {
+                spawnProcess("/usr/bin/open", [userscriptsDir]);
+              } else if (msg.cmd === "save_userscript_file" && msg.filename && msg.code) {
+                writeUtf8(userscriptsDir + "/" + sanitizeFilename(msg.filename), String(msg.code));
+              } else if (msg.cmd === "delete_userscript_file" && msg.filename) {
+                $.NSFileManager.defaultManager.removeItemAtPathError(
+                  nsStr(userscriptsDir + "/" + sanitizeFilename(msg.filename)),
+                  $()
+                );
+              } else if (msg.cmd === "set_uncap_fps") {
+                cfg.uncapFps = !!msg.enabled;
+                writeUtf8(configPath, JSON.stringify(cfg, null, 2));
+              } else if (msg.cmd === "request_photobooth" && webView) {
+                const pbHtml = readUtf8(resourcesDir + "/solas_photobooth.html") || "";
+                const pbJs = "window.__shReceivePhotoboothHtml && window.__shReceivePhotoboothHtml(" + JSON.stringify(pbHtml) + ");";
+                webView.evaluateJavaScriptCompletionHandler(nsStr(pbJs), null);
+              } else if (msg.cmd === "launch_edge_app" || msg.cmd === "launch_browser_app") {
+                const bin = findBrowserApp();
+                if (bin) {
+                  const args = ["--app=" + currentUrl];
+                  if (cfg.uncapFps) args.push("--disable-frame-rate-limit", "--disable-gpu-vsync");
+                  args.push("--enable-gpu-rasterization", "--enable-zero-copy", "--ignore-gpu-blocklist");
+                  spawnProcess(bin, args);
+                } else {
+                  spawnProcess("/usr/bin/open", [currentUrl]);
+                }
+              }
+            } catch (_) {}
+          }
+        }
+      }
+    });
+  }
+
+  const rect = computeScreenRect(null, cfg);
+  const mask =
+    $.NSWindowStyleMaskTitled |
+    $.NSWindowStyleMaskClosable |
+    $.NSWindowStyleMaskMiniaturizable |
+    $.NSWindowStyleMaskResizable;
+
+  win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
+    rect,
+    mask,
+    $.NSBackingStoreBuffered,
+    false
+  );
+  win.setTitle(nsStr("Solas Client v1.0.0 — Shell Shockers"));
+  win.setMinSize($.NSMakeSize(640, 420));
+  win.setBackgroundColor($.NSColor.colorWithSRGBRedGreenBlueAlpha(0.043, 0.043, 0.051, 1.0));
+  win.setCollectionBehavior($.NSWindowCollectionBehaviorFullScreenPrimary);
+  win.setDelegate($.SolasWindowDelegate.alloc.init);
+  win.makeKeyAndOrderFront(null);
+  app.activateIgnoringOtherApps(true);
+
+  const ucc = $.WKUserContentController.alloc.init;
+  const ipcHandler = $.SolasIpcHandler.alloc.init;
+  ucc.addScriptMessageHandlerName(ipcHandler, nsStr("ipc"));
+
+  // Avoid copying megabytes across the JXA bridge: append NSString directly
+  const diskScripts = listUserScripts([userscriptsDir, resourcesDir + "/userscripts"]);
+  const bootstrapJson = JSON.stringify({
+    version: "1.0.0",
+    platform: "macos-webkit",
+    userscriptsDir: userscriptsDir,
+    diskScripts: diskScripts
+  });
+  const prefix =
+    "window.ipc = window.ipc || { postMessage: function(m) { try { window.webkit.messageHandlers.ipc.postMessage(String(m)); } catch(e) {} } };\n" +
+    "window.__SH_NATIVE_CLIENT__ = " + bootstrapJson + ";\n";
+  const coreNs = readNsStr(resourcesDir + "/solascore.user.js");
+  const initNs = coreNs ? nsStr(prefix).stringByAppendingString(coreNs) : nsStr(prefix);
+
+  const userScript = $.WKUserScript.alloc.initWithSourceInjectionTimeForMainFrameOnly(
+    initNs,
+    $.WKUserScriptInjectionTimeAtDocumentStart,
+    true
+  );
+  ucc.addUserScript(userScript);
+
+  const webCfg = $.WKWebViewConfiguration.alloc.init;
+  webCfg.setUserContentController(ucc);
+  webCfg.setWebsiteDataStore($.WKWebsiteDataStore.defaultDataStore);
+  try {
+    webCfg.preferences.setJavaScriptCanOpenWindowsAutomatically(true);
+    webCfg.preferences.setValueForKey($.NSNumber.numberWithBool(true), nsStr("fullScreenEnabled"));
+    if (cfg.uncapFps) {
+      // Unlock ProMotion 120Hz+ refresh rates only when Uncap FPS is explicitly enabled
+      webCfg.preferences.setValueForKey($.NSNumber.numberWithBool(false), nsStr("preferPageRenderingUpdatesNear60FPSEnabled"));
+    }
+  } catch (_) {}
+
+  webView = $.WKWebView.alloc.initWithFrameConfiguration(win.contentView.bounds, webCfg);
+  webView.setAutoresizingMask($.NSViewWidthSizable | $.NSViewHeightSizable);
+  try { webView.setValueForKey($.NSNumber.numberWithBool(false), nsStr("drawsBackground")); } catch (_) {}
+  win.contentView.addSubview(webView);
+
+  webView.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString(nsStr(currentUrl))));
+  app.run;
+}
+
+run();

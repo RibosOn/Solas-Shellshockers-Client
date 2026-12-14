@@ -1,0 +1,81 @@
+================================================================================
+SOLAS CLIENT — HOW TO LAUNCH (WINDOWS, macOS, LINUX: UBUNTU / DEBIAN / ARCH)
+*Not associated with BWD, made by @drag_los on discord.
+================================================================================
+
+PRESS RIGHT SHIFT (R-SHIFT) IN-GAME TO OPEN / CLOSE THE SOLAS MOD MENU.
+FPS IS CAPPED TO YOUR MONITOR VSYNC BY DEFAULT (turn on Uncap FPS in the
+Performance tab & restart only if you want uncapped frames).
+
+--------------------------------------------------------------------------------
+1. WINDOWS (Windows 10 / 11)
+--------------------------------------------------------------------------------
+1. Unzip the downloaded Solas Client folder (Right-click the .zip -> Extract All...).
+2. Open the extracted folder.
+3. Double-click "solasclient.exe" (make sure "WebView2Loader.dll" stays in the
+   same folder right next to it).
+4. If Windows Defender SmartScreen says "Windows protected your PC":
+   - Click "More info" (or "More details").
+   - Click "Run anyway".
+5. Wait for the Solas loading screen to finish launching Shell Shockers.
+6. Press RIGHT SHIFT anytime to open the Solas Client menu!
+
+--------------------------------------------------------------------------------
+2. macOS (Apple Silicon M1/M2/M3/M4 & Intel Macs)
+--------------------------------------------------------------------------------
+1. Double-click "Solas-Client-macOS.zip" to unzip it.
+2. Drag "Solas Client.app" into your "Applications" folder.
+3. Apple Gatekeeper blocks apps from unidentified online developers on the first
+   launch. Use ANY of these 3 ways to bypass the blocker cleanly:
+
+   Method A (Right-Click Open — Fastest):
+   - Open your Applications folder.
+   - Right-click (or hold Control + Click) on "Solas Client.app".
+   - Click "Open" in the popup menu, then click "Open" again to confirm.
+
+   Method B (System Settings -> Privacy & Security):
+   - Try opening "Solas Client.app" once, then click "Done" / "Cancel".
+   - Open Apple Menu -> System Settings -> Privacy & Security.
+   - Scroll down to the Security section and click "Open Anyway" next to
+     "Solas Client.app", then enter your Mac password if asked.
+
+   Method C (Terminal command — removes quarantine flag):
+   - Open Terminal and run:
+     xattr -cr "/Applications/Solas Client.app"
+   - Now double-click "Solas Client.app" normally!
+
+4. Once in-game, press RIGHT SHIFT to open the Solas Client menu!
+
+--------------------------------------------------------------------------------
+3. LINUX (UBUNTU, DEBIAN, ARCH LINUX)
+--------------------------------------------------------------------------------
+Pick the zip file that matches your Linux distro inside the client folder:
+  - Ubuntu:  Solas-Client-Ubuntu.zip
+  - Debian:  Solas-Client-Debian.zip
+  - Arch:    Solas-Client-Arch.zip
+
+UBUNTU:
+  unzip Solas-Client-Ubuntu.zip -d SolasClient
+  cd SolasClient
+  chmod +x install-ubuntu.sh solasclient build-ubuntu-rust.sh
+  ./install-ubuntu.sh
+  ./solasclient
+
+DEBIAN (Debian 11 / 12 / 13+):
+  unzip Solas-Client-Debian.zip -d SolasClient
+  cd SolasClient
+  chmod +x install-debian.sh solasclient build-debian-rust.sh
+  ./install-debian.sh
+  ./solasclient
+
+ARCH LINUX (and Manjaro / EndeavourOS / CachyOS):
+  unzip Solas-Client-Arch.zip -d SolasClient
+  cd SolasClient
+  chmod +x install-arch.sh solasclient build-arch-rust.sh
+  ./install-arch.sh
+  ./solasclient
+  (Or build the native Arch package with: makepkg -si)
+
+Press RIGHT SHIFT anytime in-game to open the Solas Client menu!
+================================================================================
+Made by Lanrad.

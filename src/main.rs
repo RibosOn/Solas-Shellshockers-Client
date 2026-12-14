@@ -1,0 +1,608 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use tao::{
+    dpi::{LogicalSize, PhysicalPosition},
+    event::{Event, WindowEvent},
+    event_loop::{ControlFlow, EventLoopBuilder},
+    keyboard::KeyCode,
+    monitor::MonitorHandle,
+    window::{Fullscreen, Icon, WindowBuilder},
+};
+use wry::{WebContext, WebViewBuilder};
+
+#[cfg(target_os = "windows")]
+use wry::WebViewBuilderExtWindows;
+
+const CORE_MOD_JS: &str = include_str!("../solascore.user.js");
+const PHOTOBOOTH_HTML: &str = include_str!("../solas_photobooth.html");
+const WINDOW_ICON_RGBA: &[u8] = include_bytes!("../assets/solas-icon-64.rgba");
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(target_os = "windows")]
+#[repr(C)]
+struct PowerThrottlingState {
+    version: u32,
+    control_mask: u32,
+    state_mask: u32,
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetCurrentProcess() -> *mut core::ffi::c_void;
+    fn SetPriorityClass(h_process: *mut core::ffi::c_void, dw_priority_class: u32) -> i32;
+    fn SetProcessWorkingSetSize(
+        h_process: *mut core::ffi::c_void,
+        dw_minimum_working_set_size: usize,
+        dw_maximum_working_set_size: usize,
+    ) -> i32;
+    fn SetProcessInformation(
+        h_process: *mut core::ffi::c_void,
+        process_information_class: u32,
+        process_information: *const core::ffi::c_void,
+        process_information_size: u32,
+    ) -> i32;
+    fn AttachConsole(dw_process_id: u32) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn boost_process_priority() {
+    const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x0000_8000;
+    const PROCESS_POWER_THROTTLING: u32 = 4;
+    const EXECUTION_SPEED: u32 = 0x1;
+    unsafe {
+        let h = GetCurrentProcess();
+        if !h.is_null() {
+            let _ = SetPriorityClass(h, ABOVE_NORMAL_PRIORITY_CLASS);
+            let pts = PowerThrottlingState {
+                version: 1,
+                control_mask: EXECUTION_SPEED,
+                state_mask: 0,
+            };
+            let _ = SetProcessInformation(
+                h,
+                PROCESS_POWER_THROTTLING,
+                (&pts as *const PowerThrottlingState).cast(),
+                core::mem::size_of::<PowerThrottlingState>() as u32,
+            );
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn boost_process_priority() {}
+
+#[cfg(target_os = "windows")]
+fn trim_working_set() {
+    unsafe {
+        let h = GetCurrentProcess();
+        if !h.is_null() {
+            let _ = SetProcessWorkingSetSize(h, usize::MAX, usize::MAX);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn trim_working_set() {}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct ClientConfig {
+    url: String,
+    fullscreen: bool,
+    maximized: bool,
+    width: u32,
+    height: u32,
+    user_resized: bool,
+    uncap_fps: bool,
+    fps_capped_default_v2: bool,
+}
+
+impl Default for ClientConfig {
+    fn default() -> Self {
+        Self {
+            url: "https://shellshock.io/".to_string(),
+            fullscreen: false,
+            maximized: false,
+            width: 0,
+            height: 0,
+            user_resized: false,
+            uncap_fps: false,
+            fps_capped_default_v2: false,
+        }
+    }
+}
+
+fn compute_window_geometry(
+    monitor: Option<MonitorHandle>,
+    cfg: &ClientConfig,
+) -> (LogicalSize<f64>, Option<PhysicalPosition<i32>>, LogicalSize<f64>) {
+    let (mon_pos, phys_w, phys_h, scale) = match monitor {
+        Some(m) => {
+            let s = m.size();
+            (m.position(), s.width, s.height, m.scale_factor().max(0.5))
+        }
+        None => (PhysicalPosition::new(0, 0), 1920, 1080, 1.0),
+    };
+
+    let mon_w = (phys_w as f64 / scale).round().max(640.0);
+    let mon_h = (phys_h as f64 / scale).round().max(480.0);
+    let min_size = LogicalSize::new(640.0_f64.min(mon_w * 0.9), 420.0_f64.min(mon_h * 0.85));
+
+    let (target_w, target_h) = if !cfg.user_resized || cfg.width < 400 || cfg.height < 300 {
+        ((mon_w * 0.88).round(), (mon_h * 0.86).round())
+    } else {
+        (
+            (cfg.width as f64).clamp(min_size.width, (mon_w * 0.96).round()),
+            (cfg.height as f64).clamp(min_size.height, (mon_h * 0.92).round()),
+        )
+    };
+
+    let win_phys_w = (target_w * scale).round() as i32;
+    let win_phys_h = (target_h * scale).round() as i32;
+    let cx = mon_pos.x + ((phys_w as i32 - win_phys_w).max(0) / 2);
+    let cy = mon_pos.y + (((phys_h as i32 - win_phys_h).max(0) as f64 * 0.42).round() as i32);
+
+    (
+        LogicalSize::new(target_w, target_h),
+        Some(PhysicalPosition::new(cx, cy)),
+        min_size,
+    )
+}
+
+#[derive(Debug, Serialize)]
+struct DiskScript {
+    filename: String,
+    code: String,
+}
+
+#[derive(Debug, Serialize)]
+struct NativeBootstrap {
+    version: String,
+    platform: String,
+    #[serde(rename = "userscriptsDir")]
+    userscripts_dir: String,
+    #[serde(rename = "diskScripts")]
+    disk_scripts: Vec<DiskScript>,
+}
+
+#[derive(Debug, Deserialize)]
+struct IpcMsg {
+    cmd: String,
+    url: Option<String>,
+    filename: Option<String>,
+    code: Option<String>,
+    enabled: Option<bool>,
+}
+
+fn app_data_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        let base = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        return base.join("SolasClient");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/tmp"));
+        return home.join("Library").join("Application Support").join("SolasClient");
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let base = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
+            .unwrap_or_else(|| PathBuf::from("/tmp"));
+        base.join("SolasClient")
+    }
+}
+
+fn load_config(path: &Path) -> ClientConfig {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<ClientConfig>(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_config(path: &Path, cfg: &ClientConfig) {
+    if let Ok(json) = serde_json::to_string_pretty(cfg) {
+        let _ = fs::write(path, json);
+    }
+}
+
+fn collect_userscripts(dirs: &[PathBuf]) -> Vec<DiskScript> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(dir) else { continue };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            if p.is_file() && name.ends_with(".user.js") && seen.insert(name.clone()) {
+                if let Ok(code) = fs::read_to_string(&p) {
+                    out.push(DiskScript { filename: name, code });
+                }
+            }
+        }
+    }
+    out
+}
+
+fn sanitize_filename(name: &str) -> String {
+    let clean: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '-' })
+        .collect();
+    if clean.ends_with(".user.js") {
+        clean
+    } else {
+        format!("{clean}.user.js")
+    }
+}
+
+fn find_browser_exe() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    let candidates = [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    ];
+    #[cfg(target_os = "macos")]
+    let candidates = [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    ];
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let candidates = [
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/brave-browser",
+        "/usr/bin/microsoft-edge",
+    ];
+    candidates.iter().map(PathBuf::from).find(|p| p.is_file())
+}
+
+fn launch_browser_app(url: &str, uncap_fps: bool) -> Result<(), String> {
+    let exe = find_browser_exe().ok_or_else(|| "No supported Chromium browser (Chrome/Brave/Edge) found".to_string())?;
+    let mut cmd = Command::new(exe);
+    cmd.arg(format!("--app={url}"))
+        .arg("--enable-gpu-rasterization")
+        .arg("--enable-zero-copy")
+        .arg("--ignore-gpu-blocklist");
+    if uncap_fps {
+        cmd.arg("--disable-frame-rate-limit").arg("--disable-gpu-vsync");
+    }
+    cmd.spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn build_init_script(userscripts_dir: &Path, extra_dirs: &[PathBuf]) -> String {
+    let mut search_dirs = vec![userscripts_dir.to_path_buf()];
+    search_dirs.extend_from_slice(extra_dirs);
+    let disk_scripts = collect_userscripts(&search_dirs);
+
+    let bootstrap = NativeBootstrap {
+        version: APP_VERSION.to_string(),
+        platform: format!("{}-rust", std::env::consts::OS),
+        userscripts_dir: userscripts_dir.to_string_lossy().into_owned(),
+        disk_scripts,
+    };
+    let boot_json = serde_json::to_string(&bootstrap).unwrap_or_else(|_| "{}".to_string());
+    format!(
+        "window.__SH_NATIVE_CLIENT__ = {boot_json};\n{CORE_MOD_JS}"
+    )
+}
+
+fn run_self_test() -> i32 {
+    #[cfg(target_os = "windows")]
+    unsafe {
+        const ATTACH_PARENT_PROCESS: u32 = 0xFFFF_FFFF;
+        let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+    let has_core = CORE_MOD_JS.contains("ShellHelperRegistry") && CORE_MOD_JS.contains("ShellHelperGM");
+    let has_pb = PHOTOBOOTH_HTML.contains("Solas Photobooth");
+    let icon_ok = WINDOW_ICON_RGBA.len() == 64 * 64 * 4;
+    println!("Solas Client v{APP_VERSION} ({})", std::env::consts::OS);
+    println!("Core Mod embedded bytes: {}", CORE_MOD_JS.len());
+    println!("Core Mod valid markers: {has_core}");
+    println!("Photobooth HTML valid: {has_pb} ({} bytes)", PHOTOBOOTH_HTML.len());
+    println!("Window icon RGBA bytes: {}", WINDOW_ICON_RGBA.len());
+
+    #[cfg(target_os = "windows")]
+    {
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| PathBuf::from("."));
+        let loader_dll = exe_dir.join("WebView2Loader.dll");
+        let has_dll = loader_dll.is_file();
+        println!("WebView2Loader.dll next to binary ({}): {has_dll}", loader_dll.display());
+        if has_core && has_pb && icon_ok && has_dll { 0 } else { 1 }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        if has_core && has_pb && icon_ok { 0 } else { 1 }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--version" || a == "--self-test") {
+        std::process::exit(run_self_test());
+    }
+
+    let data_dir = app_data_dir();
+    let profile_dir = data_dir.join("profile");
+    let userscripts_dir = data_dir.join("userscripts");
+    let config_path = data_dir.join("config.json");
+    let _ = fs::create_dir_all(&profile_dir);
+    let _ = fs::create_dir_all(&userscripts_dir);
+
+    let mut cfg = load_config(&config_path);
+    if !cfg.fps_capped_default_v2 {
+        cfg.uncap_fps = false;
+        cfg.fps_capped_default_v2 = true;
+    }
+    let mut i = 1;
+    let mut edge_mode = false;
+    while i < args.len() {
+        if args[i] == "--url" && i + 1 < args.len() {
+            cfg.url = args[i + 1].clone();
+            i += 2;
+        } else if args[i] == "--edge-app" || args[i] == "--browser-app" {
+            edge_mode = true;
+            i += 1;
+        } else {
+            i += 1;
+        }
+    }
+    save_config(&config_path, &cfg);
+
+    if edge_mode {
+        if let Err(e) = launch_browser_app(&cfg.url, cfg.uncap_fps) {
+            eprintln!("Failed to launch Browser App Mode: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    boost_process_priority();
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        trim_working_set();
+    });
+
+    let mut extra_dirs = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(p) = exe.parent() {
+            extra_dirs.push(p.join("userscripts"));
+            if let Some(contents) = p.parent() {
+                extra_dirs.push(contents.join("Resources").join("userscripts"));
+            }
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        extra_dirs.push(cwd.join("userscripts"));
+    }
+
+    let init_script = build_init_script(&userscripts_dir, &extra_dirs);
+
+    let event_loop: tao::event_loop::EventLoop<IpcMsg> = EventLoopBuilder::<IpcMsg>::with_user_event().build();
+    let primary_mon = event_loop
+        .primary_monitor()
+        .or_else(|| event_loop.available_monitors().next());
+    let (init_size, init_pos, min_size) = compute_window_geometry(primary_mon, &cfg);
+
+    let win_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
+    let window = WindowBuilder::new()
+        .with_title(format!("Solas Client v{APP_VERSION} — Shell Shockers"))
+        .with_inner_size(init_size)
+        .with_min_inner_size(min_size)
+        .with_window_icon(win_icon)
+        .build(&event_loop)
+        .expect("Failed to create Solas Client window");
+
+    if let Some(pos) = init_pos {
+        window.set_outer_position(pos);
+    }
+    if cfg.maximized && !cfg.fullscreen {
+        window.set_maximized(true);
+    }
+    if cfg.fullscreen {
+        window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+    }
+
+    let mut web_ctx = WebContext::new(Some(profile_dir));
+    let proxy = event_loop.create_proxy();
+
+    #[allow(unused_mut)]
+    let mut builder = WebViewBuilder::with_web_context(&mut web_ctx)
+        .with_url(&cfg.url)
+        .with_background_color((11, 11, 13, 255))
+        .with_initialization_script(&init_script)
+        .with_ipc_handler(move |req| {
+            let body = req.body();
+            if let Ok(msg) = serde_json::from_str::<IpcMsg>(body) {
+                let _ = proxy.send_event(msg);
+            }
+        });
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut browser_args = String::from(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+             --enable-features=CanvasOopRasterization,ThrottleDisplayNoneAndVisibilityHiddenCrossOriginIframes \
+             --enable-gpu-rasterization \
+             --enable-zero-copy \
+             --ignore-gpu-blocklist \
+             --renderer-process-limit=3 \
+             --js-flags=--max-old-space-size=768 \
+             --autoplay-policy=no-user-gesture-required",
+        );
+        if cfg.uncap_fps {
+            browser_args.push_str(" --disable-frame-rate-limit --disable-gpu-vsync");
+        }
+        builder = builder.with_additional_browser_args(&browser_args);
+    }
+
+    let webview = builder
+        .build(&window)
+        .expect("Failed to initialize WebView2");
+
+    let mut is_fullscreen = cfg.fullscreen;
+    let current_url = cfg.url.clone();
+    let mut initial_logical = (init_size.width.round() as u32, init_size.height.round() as u32);
+    let mut current_logical = initial_logical;
+    let mut user_resized = cfg.user_resized;
+
+    event_loop.run(move |event, _, control_flow| {
+        *control_flow = ControlFlow::Wait;
+
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::Resized(phys_size),
+                ..
+            } => {
+                if !is_fullscreen && !window.is_maximized() && phys_size.width > 0 && phys_size.height > 0 {
+                    let scale = window.scale_factor().max(0.5);
+                    let lw = (phys_size.width as f64 / scale).round().max(1.0) as u32;
+                    let lh = (phys_size.height as f64 / scale).round().max(1.0) as u32;
+                    current_logical = (lw, lh);
+                    if (lw as i32 - initial_logical.0 as i32).abs() > 12
+                        || (lh as i32 - initial_logical.1 as i32).abs() > 12
+                    {
+                        user_resized = true;
+                    }
+                }
+            }
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                let mut next_cfg = load_config(&config_path);
+                next_cfg.fullscreen = is_fullscreen;
+                next_cfg.maximized = window.is_maximized();
+                next_cfg.width = current_logical.0;
+                next_cfg.height = current_logical.1;
+                next_cfg.user_resized = user_resized;
+                save_config(&config_path, &next_cfg);
+                *control_flow = ControlFlow::Exit;
+            }
+            Event::WindowEvent {
+                event: WindowEvent::KeyboardInput { event: key_ev, .. },
+                ..
+            } => {
+                if key_ev.state == tao::event::ElementState::Pressed && !key_ev.repeat {
+                    if key_ev.physical_key == KeyCode::F11 {
+                        is_fullscreen = !is_fullscreen;
+                        window.set_fullscreen(if is_fullscreen { Some(Fullscreen::Borderless(None)) } else { None });
+                    } else if key_ev.physical_key == KeyCode::ShiftRight {
+                        let _ = webview.evaluate_script("window.__shToggleGui && window.__shToggleGui();");
+                    }
+                }
+            }
+            Event::UserEvent(msg) => {
+                match msg.cmd.as_str() {
+                    "toggle_fullscreen" => {
+                        is_fullscreen = !is_fullscreen;
+                        window.set_fullscreen(if is_fullscreen { Some(Fullscreen::Borderless(None)) } else { None });
+                        let mut next_cfg = load_config(&config_path);
+                        next_cfg.fullscreen = is_fullscreen;
+                        save_config(&config_path, &next_cfg);
+                    }
+                    "fit_screen" => {
+                        is_fullscreen = false;
+                        window.set_fullscreen(None);
+                        window.set_maximized(false);
+                        let mon = window
+                            .current_monitor()
+                            .or_else(|| window.primary_monitor());
+                        let mut next_cfg = load_config(&config_path);
+                        next_cfg.fullscreen = false;
+                        next_cfg.maximized = false;
+                        next_cfg.user_resized = false;
+                        let (fit_size, fit_pos, _) = compute_window_geometry(mon, &next_cfg);
+                        window.set_inner_size(fit_size);
+                        if let Some(pos) = fit_pos {
+                            window.set_outer_position(pos);
+                        }
+                        initial_logical = (fit_size.width.round() as u32, fit_size.height.round() as u32);
+                        current_logical = initial_logical;
+                        user_resized = false;
+                        next_cfg.width = current_logical.0;
+                        next_cfg.height = current_logical.1;
+                        save_config(&config_path, &next_cfg);
+                    }
+                    "navigate" => {
+                        if let Some(u) = msg.url {
+                            let _ = webview.load_url(&u);
+                            let mut next_cfg = load_config(&config_path);
+                            next_cfg.url = u;
+                            save_config(&config_path, &next_cfg);
+                        }
+                    }
+                    "reload" => {
+                        let _ = webview.evaluate_script("location.reload();");
+                    }
+                    "open_devtools" => {
+                        #[cfg(debug_assertions)]
+                        webview.open_devtools();
+                    }
+                    "open_userscripts_folder" => {
+                        #[cfg(target_os = "windows")]
+                        let _ = Command::new("explorer.exe").arg(&userscripts_dir).spawn();
+                        #[cfg(target_os = "macos")]
+                        let _ = Command::new("open").arg(&userscripts_dir).spawn();
+                        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+                        let _ = Command::new("xdg-open").arg(&userscripts_dir).spawn();
+                    }
+                    "save_userscript_file" => {
+                        if let (Some(fname), Some(code)) = (msg.filename, msg.code) {
+                            let target = userscripts_dir.join(sanitize_filename(&fname));
+                            let _ = fs::write(target, code);
+                        }
+                    }
+                    "delete_userscript_file" => {
+                        if let Some(fname) = msg.filename {
+                            let target = userscripts_dir.join(sanitize_filename(&fname));
+                            let _ = fs::remove_file(target);
+                        }
+                    }
+                    "launch_edge_app" | "launch_browser_app" => {
+                        let uncap = load_config(&config_path).uncap_fps;
+                        let _ = launch_browser_app(&current_url, uncap);
+                    }
+                    "set_uncap_fps" => {
+                        if let Some(on) = msg.enabled {
+                            let mut next_cfg = load_config(&config_path);
+                            if next_cfg.uncap_fps != on {
+                                next_cfg.uncap_fps = on;
+                                save_config(&config_path, &next_cfg);
+                            }
+                        }
+                    }
+                    "request_photobooth" => {
+                        let payload = serde_json::to_string(PHOTOBOOTH_HTML).unwrap_or_else(|_| "\"\"".to_string());
+                        let script = format!("window.__shReceivePhotoboothHtml && window.__shReceivePhotoboothHtml({payload});");
+                        let _ = webview.evaluate_script(&script);
+                    }
+                    "trim_ram" => {
+                        trim_working_set();
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    });
+}

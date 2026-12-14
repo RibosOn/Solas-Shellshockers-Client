@@ -1,0 +1,52 @@
+name: Build Solas Client (Windows + macOS Universal)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Bundle Solas Core & Build Universal macOS .app / .dmg
+        run: |
+          chmod +x macos/build-macos-rust.sh
+          ./macos/build-macos-rust.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Solas-Client-macOS
+          path: |
+            Solas-Client-macOS.dmg
+            macos/Solas Client.app
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Bundle Solas Core & Build Windows Binary
+        shell: pwsh
+        run: |
+          node scripts/bundle-core.mjs
+          node scripts/verify-core.mjs
+          cargo build --release
+          ./target/release/solasclient.exe --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Solas-Client-Windows
+          path: |
+            target/release/solasclient.exe
+            target/release/WebView2Loader.dll
+            solascore.user.js
+            solas_photobooth.html
