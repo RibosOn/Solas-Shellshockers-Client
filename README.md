@@ -1,4 +1,4 @@
-# Solas Shellshockers Client (`v1.0.0` — Clean Edition, No Account Switcher)
+# Solas Shellshockers Client (`v1.2.0` — Clean Edition, No Account Switcher)
 
 **Author:** Lanrad
 

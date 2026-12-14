@@ -20,7 +20,7 @@ copies or substantial portions of the Software.
   if (window.ssReplayMod || (window.top && window.top !== window)) return;
 
   const R = window.ShellHelperRegistry;
-  const VERSION = "1.0.0";
+  const VERSION = "1.2.0";
   const AUTHOR = "Lanrad";
   const CREDITS = "Based on ShellClips by DANDE (adapted from Virojet's userscript template)";
   const STORE = "ssReplayMod";

@@ -1,6 +1,6 @@
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations, Rust/Babylon Hooks
 
-const SH_CORE_VER = "1.0.0";
+const SH_CORE_VER = "1.2.0";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);

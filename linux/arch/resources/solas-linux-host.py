@@ -29,7 +29,7 @@ for _wk_ver in ("4.1", "4.0"):
 
 from gi.repository import Gdk, GLib, Gtk, WebKit2  # noqa: E402
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.2.0"
 
 
 def sanitize_filename(name: str) -> str:

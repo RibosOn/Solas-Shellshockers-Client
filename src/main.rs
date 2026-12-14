@@ -98,8 +98,12 @@ fn query_monitor_hz(monitor: Option<&MonitorHandle>) -> u32 {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn query_monitor_hz(_monitor: Option<&MonitorHandle>) -> u32 {
-    0
+fn query_monitor_hz(monitor: Option<&MonitorHandle>) -> u32 {
+    monitor
+        .and_then(|m| m.video_modes().map(|vm| vm.refresh_rate() as u32).max())
+        .filter(|&hz| hz >= 30)
+        .map(|hz| hz.clamp(30, 1000))
+        .unwrap_or(0)
 }
 
 #[cfg(target_os = "windows")]
@@ -486,6 +490,8 @@ fn main() {
     let mut builder = WebViewBuilder::with_web_context(&mut web_ctx)
         .with_url(&cfg.url)
         .with_background_color((11, 11, 13, 255))
+        .with_autoplay(true)
+        .with_back_forward_navigation_gestures(false)
         .with_initialization_script(&init_script)
         .with_ipc_handler(move |req| {
             let body = req.body();
@@ -493,6 +499,40 @@ fn main() {
                 let _ = proxy.send_event(msg);
             }
         });
+
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.with_download_started_handler(|_url, path| {
+            let downloads_dir = std::env::var_os("HOME")
+                .map(|h| PathBuf::from(h).join("Downloads"))
+                .unwrap_or_else(|| PathBuf::from("/tmp"));
+            let _ = fs::create_dir_all(&downloads_dir);
+            let raw_name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("solas-export");
+            let mut dest = downloads_dir.join(raw_name);
+            if dest.exists() {
+                let stem = Path::new(raw_name)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("solas-export");
+                let ext = Path::new(raw_name).extension().and_then(|e| e.to_str());
+                let mut n = 1u32;
+                while dest.exists() && n < 10000 {
+                    let candidate = match ext {
+                        Some(e) if !e.is_empty() => format!("{stem}-{n}.{e}"),
+                        _ => format!("{stem}-{n}"),
+                    };
+                    dest = downloads_dir.join(candidate);
+                    n += 1;
+                }
+            }
+            *path = dest;
+            true
+        });
+    }
 
     #[cfg(target_os = "windows")]
     {

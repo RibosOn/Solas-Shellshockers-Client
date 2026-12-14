@@ -11,7 +11,7 @@ window.ShellHelperGM = (function () {
     const meta = {
       name: "Untitled Userscript",
       namespace: "shell-helper",
-      version: "1.0.0",
+      version: "1.2.0",
       description: "",
       author: "Custom",
       matches: [],
@@ -136,7 +136,7 @@ window.ShellHelperGM = (function () {
 
     const gmInfo = {
       scriptHandler: "Shell Helper Core (TM Runtime)",
-      version: window.SH_VERSION || "1.0.0",
+      version: window.SH_VERSION || "1.2.0",
       script: {
         name: meta.name,
         namespace: meta.namespace,

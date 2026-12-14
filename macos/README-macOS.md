@@ -1,4 +1,4 @@
-# Solas Client for macOS (`v1.0.0`)
+# Solas Client for macOS (`v1.2.0`)
 
 > **Status: UNRELEASED (Not Yet Fully Released)**
 > The native macOS desktop build is currently unreleased / in development. Until it is finalized, Mac users are recommended to run [`solascore.user.js`](../solascore.user.js) in Chrome or Brave via Tampermonkey.
