@@ -5,6 +5,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+concurrency:
+  group: build-solas-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-macos:
     runs-on: macos-latest
@@ -16,7 +20,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - name: Bundle Solas Core & Build Universal macOS .app / .dmg
+      - name: Bundle Solas Core & Build Universal macOS .app / .zip / .dmg
         run: |
           chmod +x macos/build-macos-rust.sh
           ./macos/build-macos-rust.sh
@@ -24,8 +28,8 @@ jobs:
         with:
           name: Solas-Client-macOS
           path: |
+            Solas-Client-macOS.zip
             Solas-Client-macOS.dmg
-            macos/Solas Client.app
 
   build-windows:
     runs-on: windows-latest

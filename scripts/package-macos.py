@@ -62,7 +62,30 @@ def add_unix_file(zf: zipfile.ZipFile, file_path: Path, arc_name: str, executabl
     zf.writestr(zi, file_path.read_bytes())
 
 
+MACHO_MAGICS = (b"\xca\xfe\xba\xbe", b"\xcf\xfa\xed\xfe")
+
+
+def existing_zip_has_native_macho() -> bool:
+    if not ZIP_OUT.is_file():
+        return False
+    try:
+        with zipfile.ZipFile(ZIP_OUT, "r") as zf:
+            launcher_key = "Solas Client.app/Contents/MacOS/solasclient"
+            if launcher_key not in zf.namelist():
+                return False
+            header = zf.open(launcher_key).read(4)
+            return header in MACHO_MAGICS
+    except Exception:
+        return False
+
+
 def build_zip() -> None:
+    if existing_zip_has_native_macho() and "--force-jxa" not in sys.argv:
+        print(
+            f"[package-macos] Preserving existing {ZIP_OUT.name} (contains native Universal Mach-O binary; pass --force-jxa to overwrite)"
+        )
+        return
+
     if ZIP_OUT.exists():
         ZIP_OUT.unlink()
 
@@ -108,14 +131,18 @@ def verify_outputs() -> None:
         assert info.create_system == 3, f"Expected create_system=3, got {info.create_system}"
         assert unix_mode == 0o755, f"Expected mode 0o755 on launcher, got {oct(unix_mode)}"
         raw = zf.read(launcher_key)
-        assert raw.startswith(b"#!/bin/zsh\n") and b"\r" not in raw, "Launcher must use LF line endings"
+        if raw[:4] in MACHO_MAGICS:
+            assert "Solas Client.app/Contents/_CodeSignature/CodeResources" in infos, "CodeSignature missing from native macOS zip"
+            assert "Solas Client.app/Contents/Resources/AppIcon.icns" in infos, "AppIcon.icns missing from native macOS zip"
+        else:
+            assert raw.startswith(b"#!/bin/zsh\n") and b"\r" not in raw, "Launcher must use LF line endings"
 
-        core_key = "Solas Client.app/Contents/Resources/solascore.user.js"
-        assert core_key in infos, "solascore.user.js missing from macOS zip"
-        assert zf.read(core_key) == (ROOT / "solascore.user.js").read_bytes(), "Bundle mismatch in macOS zip"
+            core_key = "Solas Client.app/Contents/Resources/solascore.user.js"
+            assert core_key in infos, "solascore.user.js missing from macOS zip"
+            assert zf.read(core_key) == (ROOT / "solascore.user.js").read_bytes(), "Bundle mismatch in macOS zip"
 
-        jxa_key = "Solas Client.app/Contents/Resources/solas-macos-host.jxa"
-        assert b"\r" not in zf.read(jxa_key), "JXA host must use LF line endings"
+            jxa_key = "Solas Client.app/Contents/Resources/solas-macos-host.jxa"
+            assert b"\r" not in zf.read(jxa_key), "JXA host must use LF line endings"
 
     print(f"[package-macos] Built & verified {ZIP_OUT.name} ({ZIP_OUT.stat().st_size} bytes)")
 
