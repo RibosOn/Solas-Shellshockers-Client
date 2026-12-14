@@ -31,12 +31,12 @@ node scripts/bundle-core.mjs
 # 2. Run automated verification suite
 node scripts/verify-core.mjs
 
-# 3. Build native Rust launcher (reusing cached target directory)
-cargo build --release --target-dir "C:\Users\user\.gemini\antigravity\scratch\shell-helper-client\target"
+# 3. Build native Rust launcher
+cargo build --release
 
 # 4. Verify & launch
-.\solasclient.exe --self-test
-.\solasclient.exe
+.\target\release\solasclient.exe --self-test
+.\target\release\solasclient.exe
 ```
 
 You can also install `solascore.user.js` directly in Tampermonkey if playing in a regular browser.

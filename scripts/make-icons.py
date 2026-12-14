@@ -8,9 +8,6 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 MACOS_RES = ROOT / "macos" / "Solas Client.app" / "Contents" / "Resources"
-DEFAULT_UPLOADED = Path(
-    r"C:/Users/dylan/.gemini/antigravity/brain/bb7053ab-5520-41b1-975c-cd88b7b4f097/.user_uploaded/media_1797216088883_f8ed96bb.png"
-)
 
 
 def make_square_sun(src_path: Path) -> Image.Image:
@@ -41,9 +38,7 @@ def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     MACOS_RES.mkdir(parents=True, exist_ok=True)
 
-    src_arg = Path(sys.argv[1]) if len(sys.argv) > 1 else (
-        ASSETS / "solas-icon-source.png" if (ASSETS / "solas-icon-source.png").is_file() else DEFAULT_UPLOADED
-    )
+    src_arg = Path(sys.argv[1]) if len(sys.argv) > 1 else (ASSETS / "solas-icon-source.png")
     if not src_arg.is_file():
         raise FileNotFoundError(f"Source icon not found: {src_arg}")
 

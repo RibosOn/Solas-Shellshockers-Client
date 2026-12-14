@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -6,7 +7,7 @@ const SRC_JS = path.join(ROOT, "src-js");
 const TEMPLATE_FILE = path.join(SRC_JS, "photobooth", "template.html");
 const SOURCE_CANDIDATES = [
   TEMPLATE_FILE,
-  "C:\\Users\\dylan\\.gemini\\antigravity\\scratch\\shell-helper-client\\assets\\shell-helper-photobooth.html"
+  path.join(os.homedir(), ".gemini", "antigravity", "scratch", "shell-helper-client", "assets", "shell-helper-photobooth.html")
 ];
 
 function buildPhotobooth() {
