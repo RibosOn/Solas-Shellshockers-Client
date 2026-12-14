@@ -30,7 +30,7 @@ node scripts/bundle-core.mjs
 node scripts/verify-core.mjs
 
 # 3. Build native Rust launcher (reusing cached target directory)
-cargo build --release --target-dir "C:\Users\dylan\.gemini\antigravity\scratch\shell-helper-client\target"
+cargo build --release --target-dir "C:\Users\user\.gemini\antigravity\scratch\shell-helper-client\target"
 
 # 4. Verify & launch
 .\solasclient.exe --self-test
