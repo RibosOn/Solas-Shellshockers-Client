@@ -87,8 +87,9 @@
   }
 
   function closeShellHelperPhotobooth() {
-    // Fully destroy iframe + revoke Blob URL so Three.js & WebGL VRAM drop to 0 immediately
+    // Signal iframe to dispose WebGL + textures, then destroy iframe & Blob URL so VRAM drops to 0 immediately
     if (pbIframe) {
+      try { pbIframe.contentWindow && pbIframe.contentWindow.postMessage({ type: "sh-photobooth:unload" }, "*"); } catch (_) {}
       try { pbIframe.src = "about:blank"; } catch (_) {}
       pbIframe.remove();
       pbIframe = null;

@@ -1,7 +1,6 @@
             import * as THREE from 'three';
             import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
             import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-            import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
             import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 
             import { h, render } from 'preact';
@@ -563,14 +562,23 @@ void main() {
                     ? uf_filter(haystack, searchQuery).map(i => tabItems[i])
                     : tabItems;
 
-                const loadedRef = useRef({ scenes: {}, anims: {}, inflight: {} });
+                const TEX_KEYS = [
+                    'map', 'alphaMap', 'aoMap', 'bumpMap', 'displacementMap', 'emissiveMap',
+                    'envMap', 'lightMap', 'metalnessMap', 'normalMap', 'roughnessMap', 'specularMap'
+                ];
+
                 const textureRef = useRef(null);
                 const texturePromiseRef = useRef(null);
                 const dracoRef = useRef(null);
                 const dracoTimerRef = useRef(null);
                 const loaderRef = useRef(null);
                 const mirrorRef = useRef(null);
-                const activePrimaryGlbRef = useRef(null);
+                const inflightCountRef = useRef(0);
+                const slotSeqRef = useRef({});
+                const mounted3dRef = useRef(false);
+                const slotsRef = useRef({
+                    primary: false, secondary: false, hat: false, stamp: false, grenade: false, melee: false
+                });
                 const r = useRef({ down: false, rotY: 0, rotX: 0, lastX: 0, lastY: 0 });
 
                 const tryRender = () => {
@@ -578,14 +586,49 @@ void main() {
                         r.current.renderer.render(r.current.scene, r.current.camera);
                 };
 
-                const disposeTree = (obj) => {
+                const collectResources = (obj, out = new Set()) => {
+                    if (!obj) return out;
+                    obj.traverse(child => {
+                        if (!child.isMesh) return;
+                        if (child.geometry) out.add(child.geometry);
+                        const mats = Array.isArray(child.material) ? child.material : [child.material];
+                        for (const mat of mats) {
+                            if (!mat) continue;
+                            out.add(mat);
+                            for (const tk of TEX_KEYS) {
+                                if (mat[tk]) out.add(mat[tk]);
+                            }
+                            if (mat.uniforms) {
+                                for (const u of Object.values(mat.uniforms)) {
+                                    if (u && u.value && u.value.isTexture) out.add(u.value);
+                                }
+                            }
+                        }
+                    });
+                    return out;
+                };
+
+                const disposeTree = (obj, skipSet = null) => {
                     if (!obj) return;
                     obj.traverse(child => {
                         if (child.isSkinnedMesh) child.skeleton?.dispose();
                         if (!child.isMesh) return;
-                        child.geometry?.dispose();
-                        for (const mat of Array.isArray(child.material) ? child.material : [child.material]) mat?.dispose();
+                        if (child.geometry && (!skipSet || !skipSet.has(child.geometry))) {
+                            child.geometry.dispose();
+                        }
+                        const mats = Array.isArray(child.material) ? child.material : [child.material];
+                        for (const mat of mats) {
+                            if (!mat) continue;
+                            if (!skipSet || !skipSet.has(mat)) {
+                                for (const tk of TEX_KEYS) {
+                                    const tex = mat[tk];
+                                    if (tex && (!skipSet || !skipSet.has(tex))) tex.dispose();
+                                }
+                                mat.dispose();
+                            }
+                        }
                     });
+                    r.current.renderer?.renderLists?.dispose();
                 };
 
                 function getDracoLoader() {
@@ -613,11 +656,11 @@ void main() {
                 function scheduleDracoCleanup() {
                     if (dracoTimerRef.current) clearTimeout(dracoTimerRef.current);
                     dracoTimerRef.current = setTimeout(() => {
-                        if (Object.keys(loadedRef.current.inflight).length === 0 && dracoRef.current) {
+                        if (inflightCountRef.current <= 0 && dracoRef.current) {
                             dracoRef.current.dispose();
                             dracoRef.current = null;
                         }
-                    }, 1500);
+                    }, 600);
                 }
 
                 function buildDoll(mirror, hatsScene) {
@@ -643,41 +686,53 @@ void main() {
                     return d;
                 }
 
-                function ensureGlb(key) {
-                    const { scenes, anims, inflight } = loadedRef.current;
-                    if (scenes[key]) return Promise.resolve(scenes[key]);
-                    if (inflight[key]) return inflight[key];
-
+                function loadGlbAndExtract(key, slot, seq, extractor) {
                     setLoadingLabel(`Loading ${key.replace('_', ' ')}...`);
+                    inflightCountRef.current += 1;
                     const gltfLoader = getDracoLoader();
-                    const p = new Promise((res) => {
+                    return new Promise((res) => {
                         gltfLoader.load(
                             LOFT_URL + `/models/${key}.glb?ftc=1`,
                             g => {
-                                g.scene.traverse(child => {
-                                    const mat = child.material;
-                                    if (!mat) return;
-                                    for (const m of Array.isArray(mat) ? mat : [mat]) m.side = THREE.DoubleSide;
-                                });
-                                scenes[key] = g.scene;
-                                anims[key] = g.animations;
-                                delete inflight[key];
+                                inflightCountRef.current = Math.max(0, inflightCountRef.current - 1);
                                 setLoadingLabel('');
+                                const stale = (slotSeqRef.current[slot] !== seq) ||
+                                    (slot !== 'base' && (!mounted3dRef.current || !r.current.doll));
+                                if (stale) {
+                                    disposeTree(g.scene);
+                                    scheduleDracoCleanup();
+                                    res(null);
+                                    return;
+                                }
+                                let extracted = null;
+                                try {
+                                    extracted = extractor(g.scene, g.animations);
+                                } catch (err) {
+                                    console.error('extract failed:', key, err);
+                                }
+                                if (extracted) {
+                                    extracted.traverse(child => {
+                                        const mat = child.material;
+                                        if (!mat) return;
+                                        for (const m of Array.isArray(mat) ? mat : [mat]) m.side = THREE.DoubleSide;
+                                    });
+                                }
+                                const kept = collectResources(extracted);
+                                if (mirrorRef.current) collectResources(mirrorRef.current, kept);
+                                disposeTree(g.scene, kept);
                                 scheduleDracoCleanup();
-                                res(g.scene);
+                                res(extracted);
                             },
                             undefined,
                             e => {
                                 console.error('failed:', key, e);
-                                delete inflight[key];
+                                inflightCountRef.current = Math.max(0, inflightCountRef.current - 1);
                                 setLoadingLabel('');
                                 scheduleDracoCleanup();
                                 res(null);
                             }
                         );
                     });
-                    inflight[key] = p;
-                    return p;
                 }
 
                 function ensureStampTexture() {
@@ -690,7 +745,6 @@ void main() {
                         img.decoding = 'async';
                         img.onload = () => {
                             try {
-                                // Downscale 4096x4096 -> 2048x2048 to cut VRAM by 75%
                                 const c = document.createElement('canvas');
                                 c.width = 2048;
                                 c.height = 2048;
@@ -701,19 +755,26 @@ void main() {
                                 tex.generateMipmaps = false;
                                 tex.minFilter = THREE.LinearFilter;
                                 tex.needsUpdate = true;
-                                textureRef.current = tex;
-                                if (r.current.doll) {
-                                    for (const m of r.current.doll.stampMats) m.uniforms.stampMap.value = tex;
+                                if (!mounted3dRef.current || !slotsRef.current.stamp || !r.current.doll) {
+                                    tex.dispose();
+                                    texturePromiseRef.current = null;
+                                    setLoadingLabel('');
+                                    resolve(null);
+                                    img.src = '';
+                                    return;
                                 }
+                                textureRef.current = tex;
+                                for (const m of r.current.doll.stampMats) m.uniforms.stampMap.value = tex;
                                 setLoadingLabel('');
                                 resolve(tex);
                             } catch (_) {
                                 setLoadingLabel('');
+                                texturePromiseRef.current = null;
                                 resolve(null);
                             }
                             img.src = '';
                         };
-                        img.onerror = () => { setLoadingLabel(''); resolve(null); };
+                        img.onerror = () => { setLoadingLabel(''); texturePromiseRef.current = null; resolve(null); };
                         img.src = LOFT_URL + '/items/stamps.png?ftc=1';
                     });
                     return texturePromiseRef.current;
@@ -721,37 +782,43 @@ void main() {
 
                 // Initialize WebGLRenderer & base egg rig ONLY once user clicks an item
                 useEffect(() => {
-                    if (!active3d) return;
+                    if (!active3d) {
+                        mounted3dRef.current = false;
+                        return;
+                    }
                     const el = mountRef.current;
                     if (!el) return;
 
-                    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'low-power' });
-                    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-                    renderer.setSize(el.clientWidth, el.clientHeight);
+                    mounted3dRef.current = true;
+                    const renderer = new THREE.WebGLRenderer({
+                        antialias: false, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: false
+                    });
+                    renderer.setPixelRatio(1);
+                    renderer.setSize(el.clientWidth || 480, el.clientHeight || 480);
                     renderer.outputColorSpace = THREE.SRGBColorSpace;
                     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                    renderer.toneMappingExposure = 1.1;
+                    renderer.toneMappingExposure = 1.05;
                     el.prepend(renderer.domElement);
                     r.current.renderer = renderer;
 
                     const scene = new THREE.Scene();
                     r.current.scene = scene;
 
-                    const pmrem = new THREE.PMREMGenerator(renderer);
-                    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
-                    scene.environment = envRT.texture;
-                    pmrem.dispose();
-
-                    const camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(0.5), el.clientWidth / el.clientHeight, 0.1, 10);
+                    const camera = new THREE.PerspectiveCamera(
+                        THREE.MathUtils.radToDeg(0.5),
+                        Math.max(0.5, (el.clientWidth || 480) / (el.clientHeight || 480)),
+                        0.1,
+                        10
+                    );
                     camera.position.set(0, 0.35 + 3.4 * Math.cos(1.5), -3.4 * Math.sin(1.5));
                     camera.lookAt(0, 0.35, 0);
                     r.current.camera = camera;
 
-                    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
-                    const sun = new THREE.DirectionalLight(0xffffff, 2.5);
+                    scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.0));
+                    const sun = new THREE.DirectionalLight(0xffffff, 2.3);
                     sun.position.copy(SUN_DIR);
                     scene.add(sun);
-                    const fill = new THREE.DirectionalLight(0xadd8e6, 0.6);
+                    const fill = new THREE.DirectionalLight(0xadd8e6, 0.65);
                     fill.position.set(1, 0.5, -0.5);
                     scene.add(fill);
 
@@ -761,17 +828,20 @@ void main() {
                     mirrorRef.current = mirror;
 
                     const shadow = new THREE.Mesh(
-                        new THREE.CircleGeometry(0.25, 32),
-                        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false })
+                        new THREE.CircleGeometry(0.25, 24),
+                        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false })
                     );
                     shadow.rotation.x = -Math.PI / 2;
                     mirror.add(shadow);
                     r.current.shadow = shadow;
 
-                    let mounted = true;
-                    ensureGlb('hats').then((hatsScene) => {
-                        if (!mounted) return;
+                    const baseSeq = slotSeqRef.current.base = (slotSeqRef.current.base || 0) + 1;
+                    loadGlbAndExtract('hats', 'base', baseSeq, (hatsScene) => {
+                        if (!mounted3dRef.current) return null;
                         r.current.doll = buildDoll(mirror, hatsScene);
+                        return mirror;
+                    }).then((built) => {
+                        if (!mounted3dRef.current || !built) return;
                         setReady3d(true);
                         tryRender();
                     });
@@ -815,17 +885,20 @@ void main() {
                     cvs.addEventListener('pointerleave', onUp);
 
                     const ro = new ResizeObserver(() => {
-                        if (!el) return;
-                        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-                        renderer.setSize(el.clientWidth, el.clientHeight);
-                        camera.aspect = el.clientWidth / el.clientHeight;
+                        if (!el || !mounted3dRef.current) return;
+                        const w = el.clientWidth || 480;
+                        const h = el.clientHeight || 480;
+                        renderer.setPixelRatio(1);
+                        renderer.setSize(w, h);
+                        camera.aspect = w / h;
                         camera.updateProjectionMatrix();
                         renderer.render(scene, camera);
                     });
                     ro.observe(el);
 
                     return () => {
-                        mounted = false;
+                        mounted3dRef.current = false;
+                        setReady3d(false);
                         if (r.current.raf) cancelAnimationFrame(r.current.raf);
                         if (dracoTimerRef.current) clearTimeout(dracoTimerRef.current);
                         cvs.removeEventListener('pointerdown', onDown);
@@ -835,14 +908,19 @@ void main() {
                         ro.disconnect();
 
                         disposeTree(mirror);
-                        for (const g of Object.values(loadedRef.current.scenes)) disposeTree(g);
-                        loadedRef.current = { scenes: {}, anims: {}, inflight: {} };
+                        mirrorRef.current = null;
+                        r.current.doll = null;
+                        r.current.renderer = null;
+                        r.current.scene = null;
+                        r.current.camera = null;
 
                         shadow.geometry.dispose();
                         shadow.material.dispose();
-                        envRT.dispose();
                         textureRef.current?.dispose();
+                        textureRef.current = null;
+                        texturePromiseRef.current = null;
                         scene.clear();
+                        renderer.renderLists?.dispose();
                         renderer.dispose();
                         renderer.forceContextLoss();
                         dracoRef.current?.dispose();
@@ -852,6 +930,67 @@ void main() {
                     };
                 }, [active3d]);
 
+                const unloadAll3d = () => {
+                    for (const k of ['base', 'primary', 'secondary', 'hat', 'stamp', 'grenade', 'melee']) {
+                        slotSeqRef.current[k] = (slotSeqRef.current[k] || 0) + 1;
+                    }
+                    const blank = { primary: false, secondary: false, hat: false, stamp: false, grenade: false, melee: false };
+                    slotsRef.current = blank;
+                    setActivatedSlots(blank);
+                    setSelectedPreviewItem(null);
+                    setLoadingLabel('');
+                    setReady3d(false);
+                    setActive3d(false);
+                };
+
+                const unloadSlot = (slot) => {
+                    slotSeqRef.current[slot] = (slotSeqRef.current[slot] || 0) + 1;
+                    const d = r.current.doll;
+                    if (d) {
+                        if (slot === 'primary' && d.primary) {
+                            d.avatar.gunCtr.remove(d.primary);
+                            disposeTree(d.primary);
+                            d.primary = undefined;
+                        } else if (slot === 'secondary' && d.secondary) {
+                            d.dual.gunCtr.remove(d.secondary);
+                            disposeTree(d.secondary);
+                            d.secondary = undefined;
+                        } else if (slot === 'hat' && d.hat) {
+                            d.egg?.remove(d.hat);
+                            disposeTree(d.hat);
+                            d.hat = undefined;
+                        } else if (slot === 'grenade' && d.grenade) {
+                            d.grenade.parent?.remove(d.grenade);
+                            disposeTree(d.grenade);
+                            d.grenade = undefined;
+                        } else if (slot === 'melee' && d.melee) {
+                            d.melee.parent?.remove(d.melee);
+                            disposeTree(d.melee);
+                            d.melee = undefined;
+                        } else if (slot === 'stamp') {
+                            for (const m of d.stampMats) {
+                                m.uniforms.stampEnabled.value = 0;
+                                m.uniforms.stampMap.value = null;
+                            }
+                            textureRef.current?.dispose();
+                            textureRef.current = null;
+                            texturePromiseRef.current = null;
+                        }
+                    }
+
+                    const nextSlots = { ...slotsRef.current, [slot]: false };
+                    slotsRef.current = nextSlots;
+                    setActivatedSlots(nextSlots);
+                    setPose(p => ({ ...p, [slot]: false }));
+
+                    if (!Object.values(nextSlots).some(Boolean)) {
+                        unloadAll3d();
+                    } else if (d) {
+                        applyPose(d, { ...pose, [slot]: false });
+                        tryRender();
+                    }
+                };
+
                 const swapGun = async (itemId, primaryGunID) => {
                     const d = r.current.doll;
                     if (!d) return;
@@ -859,33 +998,27 @@ void main() {
                     if (!item) return;
 
                     const isPrimary = typeof primaryGunID === 'number';
+                    const slot = isPrimary ? 'primary' : 'secondary';
+                    const seq = slotSeqRef.current[slot] = (slotSeqRef.current[slot] || 0) + 1;
                     const glbKey = isPrimary ? MODELS[primaryGunID] : 'gun_secondary';
-                    const current = d[isPrimary ? 'primary' : 'secondary'];
                     const parent = d[isPrimary ? 'avatar' : 'dual'].gunCtr;
-
-                    // Evict unused primary weapon GLB pack to keep memory low
-                    if (isPrimary && activePrimaryGlbRef.current && activePrimaryGlbRef.current !== glbKey) {
-                        const oldKey = activePrimaryGlbRef.current;
-                        if (loadedRef.current.scenes[oldKey]) {
-                            disposeTree(loadedRef.current.scenes[oldKey]);
-                            delete loadedRef.current.scenes[oldKey];
-                            delete loadedRef.current.anims[oldKey];
-                        }
-                    }
-
-                    const src = await ensureGlb(glbKey);
-                    if (!src || !r.current.doll) return;
-                    if (isPrimary) activePrimaryGlbRef.current = glbKey;
-
-                    const { anims } = loadedRef.current;
+                    const current = d[slot];
                     if (current) {
                         parent.remove(current);
                         disposeTree(current);
+                        d[slot] = undefined;
                     }
-                    const next = makeWeapon(src, item.item_data.meshName, anims[glbKey]);
+
+                    const next = await loadGlbAndExtract(glbKey, slot, seq, (src, anims) =>
+                        makeWeapon(src, item.item_data.meshName, anims)
+                    );
+                    if (!next || !mounted3dRef.current || !r.current.doll || !slotsRef.current[slot] || slotSeqRef.current[slot] !== seq) {
+                        if (next) disposeTree(next);
+                        return;
+                    }
                     parent.add(next);
-                    d[isPrimary ? 'primary' : 'secondary'] = next;
-                    applyPose(d, pose);
+                    r.current.doll[slot] = next;
+                    applyPose(r.current.doll, pose);
                     tryRender();
                 };
 
@@ -894,51 +1027,76 @@ void main() {
                     if (!d) return;
                     const item = itemsById.get(itemId);
                     if (!item) return;
-                    const src = await ensureGlb('melees');
-                    if (!src || !r.current.doll) return;
-                    const { anims } = loadedRef.current;
-                    if (d.melee) { d.melee.parent?.remove(d.melee); disposeTree(d.melee); }
-                    d.melee = makeWeapon(src, item.item_data.meshName, anims['melees']);
-                    if (d.meleeHolder) {
-                        const centre = new THREE.Box3().setFromObject(d.melee).getCenter(new THREE.Vector3());
-                        d.meleeHolder.userData.offset = centre.clone().negate();
+                    const seq = slotSeqRef.current.melee = (slotSeqRef.current.melee || 0) + 1;
+                    if (d.melee) {
+                        d.melee.parent?.remove(d.melee);
+                        disposeTree(d.melee);
+                        d.melee = undefined;
                     }
-                    applyPose(d, pose);
+                    const next = await loadGlbAndExtract('melees', 'melee', seq, (src, anims) =>
+                        makeWeapon(src, item.item_data.meshName, anims)
+                    );
+                    if (!next || !mounted3dRef.current || !r.current.doll || !slotsRef.current.melee || slotSeqRef.current.melee !== seq) {
+                        if (next) disposeTree(next);
+                        return;
+                    }
+                    r.current.doll.melee = next;
+                    if (r.current.doll.meleeHolder) {
+                        const centre = new THREE.Box3().setFromObject(next).getCenter(new THREE.Vector3());
+                        r.current.doll.meleeHolder.userData.offset = centre.clone().negate();
+                    }
+                    applyPose(r.current.doll, pose);
                     tryRender();
                 };
 
                 const swapHat = async (itemId) => {
                     const d = r.current.doll;
                     if (!d || !d.egg) return;
-                    const hatsScene = await ensureGlb('hats');
-                    if (!hatsScene || !r.current.doll) return;
-                    if (d.hat) { d.egg.remove(d.hat); disposeTree(d.hat); d.hat = undefined; }
                     const item = itemsById.get(itemId);
                     if (!item) return;
-                    const hatSrc = hatsScene.getObjectByName(item.item_data.meshName);
-                    if (!hatSrc) return;
-                    const hat = hatSrc.clone();
+                    const seq = slotSeqRef.current.hat = (slotSeqRef.current.hat || 0) + 1;
+                    if (d.hat) {
+                        d.egg.remove(d.hat);
+                        disposeTree(d.hat);
+                        d.hat = undefined;
+                    }
+                    const hat = await loadGlbAndExtract('hats', 'hat', seq, (src) => {
+                        const hatSrc = src.getObjectByName(item.item_data.meshName);
+                        return hatSrc ? hatSrc.clone() : null;
+                    });
+                    if (!hat || !mounted3dRef.current || !r.current.doll || !slotsRef.current.hat || slotSeqRef.current.hat !== seq) {
+                        if (hat) disposeTree(hat);
+                        return;
+                    }
                     hat.position.y = -0.02;
-                    d.egg.add(hat);
-                    d.hat = hat;
-                    applyPose(d, pose);
+                    r.current.doll.egg.add(hat);
+                    r.current.doll.hat = hat;
+                    applyPose(r.current.doll, pose);
                     tryRender();
                 };
 
                 const swapGrenade = async (itemId) => {
                     const d = r.current.doll;
                     if (!d) return;
-                    const src = await ensureGlb('grenades');
-                    if (!src || !r.current.doll) return;
-                    if (d.grenade) { d.grenade.parent?.remove(d.grenade); disposeTree(d.grenade); d.grenade = undefined; }
                     const item = itemsById.get(itemId);
                     if (!item) return;
-                    const grenadeSrc = src.getObjectByName(item.item_data.meshName);
-                    if (!grenadeSrc) return;
-                    const grenade = grenadeSrc.clone();
-                    d.dual.root.add(grenade);
-                    d.grenade = grenade;
-                    applyPose(d, pose);
+                    const seq = slotSeqRef.current.grenade = (slotSeqRef.current.grenade || 0) + 1;
+                    if (d.grenade) {
+                        d.grenade.parent?.remove(d.grenade);
+                        disposeTree(d.grenade);
+                        d.grenade = undefined;
+                    }
+                    const grenade = await loadGlbAndExtract('grenades', 'grenade', seq, (src) => {
+                        const gSrc = src.getObjectByName(item.item_data.meshName);
+                        return gSrc ? gSrc.clone() : null;
+                    });
+                    if (!grenade || !mounted3dRef.current || !r.current.doll || !slotsRef.current.grenade || slotSeqRef.current.grenade !== seq) {
+                        if (grenade) disposeTree(grenade);
+                        return;
+                    }
+                    r.current.doll.dual.root.add(grenade);
+                    r.current.doll.grenade = grenade;
+                    applyPose(r.current.doll, pose);
                     tryRender();
                 };
 
@@ -968,8 +1126,8 @@ void main() {
                     if (!ready3d || !r.current.doll || !activatedSlots.stamp) return;
                     const item = itemsById.get(stampItem);
                     if (item) {
-                        ensureStampTexture().then(() => {
-                            if (!r.current.doll) return;
+                        ensureStampTexture().then((tex) => {
+                            if (!tex || !mounted3dRef.current || !r.current.doll || !slotsRef.current.stamp) return;
                             for (const m of r.current.doll.stampMats) m.uniforms.stampRect.value = stampRect(item.item_data.x, item.item_data.y);
                             applyPose(r.current.doll, pose);
                             tryRender();
@@ -983,29 +1141,55 @@ void main() {
                 useEffect(() => { if (ready3d && activatedSlots.grenade) swapGrenade(grenadeItem); }, [ready3d, activatedSlots.grenade, grenadeItem]);
                 useEffect(() => { if (ready3d && activatedSlots.melee) swapMelee(meleeItem); }, [ready3d, activatedSlots.melee, meleeItem]);
 
+                const slotForItem = (item) => {
+                    if (!item) return null;
+                    if (item.item_type_name === 'Hat') return 'hat';
+                    if (item.item_type_name === 'Stamp') return 'stamp';
+                    if (item.item_type_name === 'Primary') return 'primary';
+                    if (item.item_type_name === 'Secondary') return 'secondary';
+                    if (item.item_type_name === 'Grenade') return 'grenade';
+                    if (item.item_type_name === 'Melee') return 'melee';
+                    return null;
+                };
+
+                const isItemLoadedIn3d = (item) => {
+                    const slot = slotForItem(item);
+                    if (!slot || !activatedSlots[slot]) return false;
+                    if (slot === 'hat') return item.id === hatItem;
+                    if (slot === 'stamp') return item.id === stampItem;
+                    if (slot === 'primary') return item.exclusive_for_class === selectedGunID && item.id === primaryItems[selectedGunID];
+                    if (slot === 'secondary') return item.id === secondaryItem;
+                    if (slot === 'grenade') return item.id === grenadeItem;
+                    if (slot === 'melee') return item.id === meleeItem;
+                    return false;
+                };
+
                 const selectAndActivateItem = (item) => {
-                    if (!item) return;
+                    const slot = slotForItem(item);
+                    if (!slot) return;
+                    const nextSlots = { ...slotsRef.current, [slot]: true };
+                    slotsRef.current = nextSlots;
+                    setActivatedSlots(nextSlots);
+                    setPose(p => ({ ...p, [slot]: true }));
                     setSelectedPreviewItem(item);
                     setActive3d(true);
-                    if (item.item_type_name === 'Hat') {
-                        setActivatedSlots(s => ({ ...s, hat: true }));
-                        setHatItem(item.id);
-                    } else if (item.item_type_name === 'Stamp') {
-                        setActivatedSlots(s => ({ ...s, stamp: true }));
-                        setStampItem(item.id);
-                    } else if (item.item_type_name === 'Primary' && typeof item.exclusive_for_class === 'number') {
-                        setActivatedSlots(s => ({ ...s, primary: true }));
+                    if (slot === 'hat') setHatItem(item.id);
+                    else if (slot === 'stamp') setStampItem(item.id);
+                    else if (slot === 'primary' && typeof item.exclusive_for_class === 'number') {
                         setSelectedGunID(item.exclusive_for_class);
                         setPrimaryItems(o => { const next = [...o]; next[item.exclusive_for_class] = item.id; return next; });
-                    } else if (item.item_type_name === 'Secondary') {
-                        setActivatedSlots(s => ({ ...s, secondary: true }));
-                        setSecondaryItem(item.id);
-                    } else if (item.item_type_name === 'Grenade') {
-                        setActivatedSlots(s => ({ ...s, grenade: true }));
-                        setGrenadeItem(item.id);
-                    } else if (item.item_type_name === 'Melee') {
-                        setActivatedSlots(s => ({ ...s, melee: true }));
-                        setMeleeItem(item.id);
+                    } else if (slot === 'secondary') setSecondaryItem(item.id);
+                    else if (slot === 'grenade') setGrenadeItem(item.id);
+                    else if (slot === 'melee') setMeleeItem(item.id);
+                };
+
+                const toggleItemSelection = (item) => {
+                    const slot = slotForItem(item);
+                    if (!slot) return;
+                    if (isItemLoadedIn3d(item)) {
+                        unloadSlot(slot);
+                    } else {
+                        selectAndActivateItem(item);
                     }
                 };
 
@@ -1015,9 +1199,17 @@ void main() {
                         if (!d || typeof d !== 'object') return;
                         if (d.type === 'sh-photobooth:color' && d.color) setEggColor(d.color);
                         if (d.type === 'sh-photobooth:equip' && d.item) selectAndActivateItem(d.item);
+                        if (d.type === 'sh-photobooth:unload') unloadAll3d();
                     };
+                    const onHide = () => { if (document.hidden) unloadAll3d(); };
                     window.addEventListener('message', onMsg);
-                    return () => window.removeEventListener('message', onMsg);
+                    window.addEventListener('pagehide', unloadAll3d);
+                    document.addEventListener('visibilitychange', onHide);
+                    return () => {
+                        window.removeEventListener('message', onMsg);
+                        window.removeEventListener('pagehide', unloadAll3d);
+                        document.removeEventListener('visibilitychange', onHide);
+                    };
                 }, []);
 
                 useEffect(() => {
@@ -1088,8 +1280,20 @@ void main() {
             ${poseRows.map(([label, key]) => html`
               <div class="check-field" key=${label}>
                 <span class="checkbox">
-                  <input type="checkbox" id=${`cb-${label}`} checked=${pose[key]}
-                    onChange=${e => { setPose(p => ({ ...p, [key]: e.target.checked })); if (isMobile) setMobileView('egg'); }} />
+                  <input type="checkbox" id=${`cb-${label}`} checked=${activatedSlots[key] && pose[key]}
+                    onChange=${e => {
+                      const on = e.target.checked;
+                      if (!on) {
+                        unloadSlot(key);
+                      } else {
+                        const nextSlots = { ...slotsRef.current, [key]: true };
+                        slotsRef.current = nextSlots;
+                        setActivatedSlots(nextSlots);
+                        setPose(p => ({ ...p, [key]: true }));
+                        setActive3d(true);
+                      }
+                      if (isMobile) setMobileView('egg');
+                    }} />
                   <span class="box"><${CheckIconSvg}/></span>
                 </span>
                 <label for=${`cb-${label}`}>${label}</label>
@@ -1163,14 +1367,19 @@ void main() {
         </div>
 
         ${!active3d && html`
-          <div style="position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;max-width:340px;gap:12px;border-radius:12px;border:1px solid var(--border);background:rgba(16,16,20,0.86);backdrop-filter:blur(8px);">
-            <div style="font-size:13px;font-weight:700;color:var(--foreground);">Low-RAM Compressed Preview Mode</div>
+          <div style="position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;max-width:360px;gap:12px;border-radius:12px;border:1px solid var(--border);background:rgba(16,16,20,0.88);backdrop-filter:blur(8px);">
+            <div style="font-size:13px;font-weight:700;color:var(--foreground);">Picture Mode (0% 3D GPU)</div>
             <div style="font-size:12px;color:var(--muted-foreground);line-height:1.45;">
-              3D models are disabled until you select an item so RAM & GPU usage stay near zero.
+              Click any item to load its 3D model; click again to unload.
             </div>
-            ${selectedPreviewItem && html`<img src=${LOFT_URL + `/items/${selectedPreviewItem.id}.png`} style="width:96px;height:96px;object-fit:contain;" />`}
-            <button type="button" class="btn btn-default btn-sm" onClick=${() => setActive3d(true)}>Load 3D Egg Stage</button>
+            ${selectedPreviewItem && html`<img src=${LOFT_URL + `/items/${selectedPreviewItem.id}.png`} style="width:112px;height:112px;object-fit:contain;" />`}
           </div>
+        `}
+
+        ${active3d && html`
+          <button type="button" class="btn btn-outline btn-sm"
+            style="position:absolute;top:14px;right:14px;z-index:6;background:rgba(12,12,16,0.86);"
+            onClick=${unloadAll3d}>Unload 3D / Back to Pictures</button>
         `}
 
         ${active3d && loadingLabel && html`
@@ -1218,18 +1427,25 @@ void main() {
         <div class="item-grid" ref=${itemGridRef} onScroll=${hideTip}>
           ${itemTab === 'Hat' && html`<span class="hat-note">bug reports for mispositioned hats are accepted only if at least half of the hat is hidden.</span>`}
 
-          ${visibleItems.map(item => html`
-            <${CompressedThumb} key=${item.id} url=${LOFT_URL + `/items/${item.id}.png`}
-              className="item-thumb"
-              style=${{ padding: item.item_type_name === 'Stamp' ? '16px' : item.item_type_name === 'Grenade' ? '12px' : item.item_type_name === 'Melee' ? '8px' : '4px' }}
-              onMouseEnter=${e => showTip(e, `${item.name} #${item.id}`)}
-              onMouseLeave=${hideTip}
-              onClick=${() => {
-                            selectAndActivateItem(item);
-                            hideTip();
-                            setMobileView('egg');
-                        }} />
-          `)}
+          ${visibleItems.map(item => {
+            const loaded = isItemLoadedIn3d(item);
+            return html`
+              <${CompressedThumb} key=${item.id} url=${LOFT_URL + `/items/${item.id}.png`}
+                className="item-thumb"
+                style=${{
+                  padding: item.item_type_name === 'Stamp' ? '16px' : item.item_type_name === 'Grenade' ? '12px' : item.item_type_name === 'Melee' ? '8px' : '4px',
+                  borderColor: loaded ? 'var(--blue)' : undefined,
+                  boxShadow: loaded ? '0 0 0 1px var(--blue)' : undefined
+                }}
+                onMouseEnter=${e => showTip(e, `${item.name} #${item.id}${loaded ? ' (Loaded — Click to Unload)' : ' (Picture — Click for 3D)'}`)}
+                onMouseLeave=${hideTip}
+                onClick=${() => {
+                  toggleItemSelection(item);
+                  hideTip();
+                  setMobileView('egg');
+                }} />
+            `;
+          })}
         </div>
 
         <div style="display:flex;flex-direction:column;gap:8px">
