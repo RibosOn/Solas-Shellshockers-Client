@@ -11,6 +11,7 @@ if command -v node >/dev/null 2>&1; then
 fi
 
 echo "[solas-macos] Compiling Universal macOS Rust binary (arm64 + x86_64)..."
+export CARGO_ENCODED_RUSTFLAGS="$(printf '%s\x1f%s' "--remap-path-prefix=$HOME=/user" "--remap-path-prefix=$ROOT=/solas")"
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 cargo build --release --manifest-path "$ROOT/Cargo.toml" --target aarch64-apple-darwin
 cargo build --release --manifest-path "$ROOT/Cargo.toml" --target x86_64-apple-darwin

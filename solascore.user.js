@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.0.0
+// @version      1.2.0
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Shell Helper Item Organizer, 3D Photobooth, Account Switcher, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -95,7 +95,7 @@ const __SH_PHOTOBOOTH_HTML__ = "<!doctype html>\n<script>\n    /*\n        Solas
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations, Rust/Babylon Hooks
 
-const SH_CORE_VER = "1.0.0";
+const SH_CORE_VER = "1.2.0";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -1488,7 +1488,7 @@ window.ShellHelperGM = (function () {
     const meta = {
       name: "Untitled Userscript",
       namespace: "shell-helper",
-      version: "1.0.0",
+      version: "1.2.0",
       description: "",
       author: "Custom",
       matches: [],
@@ -1613,7 +1613,7 @@ window.ShellHelperGM = (function () {
 
     const gmInfo = {
       scriptHandler: "Shell Helper Core (TM Runtime)",
-      version: window.SH_VERSION || "1.0.0",
+      version: window.SH_VERSION || "1.2.0",
       script: {
         name: meta.name,
         namespace: meta.namespace,
@@ -5655,7 +5655,7 @@ copies or substantial portions of the Software.
   if (window.ssReplayMod || (window.top && window.top !== window)) return;
 
   const R = window.ShellHelperRegistry;
-  const VERSION = "1.0.0";
+  const VERSION = "1.2.0";
   const AUTHOR = "Lanrad";
   const CREDITS = "Based on ShellClips by DANDE (adapted from Virojet's userscript template)";
   const STORE = "ssReplayMod";

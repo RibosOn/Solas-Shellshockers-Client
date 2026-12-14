@@ -168,7 +168,7 @@ for arg in "$@"; do
     if [[ -x "$RUST_BIN" ]]; then
       exec "$RUST_BIN" "$@"
     fi
-    echo "Solas Client v1.0.0 (linux)"
+    echo "Solas Client v1.2.0 (linux)"
     echo "Core Mod present: $([[ -f "$CORE_JS" ]] && echo true || echo false)"
     echo "Host runtime present: $([[ -f "$HOST_PY" ]] && echo true || echo false)"
     exit 0
@@ -229,7 +229,7 @@ StartupNotify=true
 """
 
 ARCH_PKGBUILD = """pkgname=solas-client
-pkgver=1.0.0
+pkgver=1.2.0
 pkgrel=1
 pkgdesc="Solas Client for Shell Shockers (GTK3 + WebKit2GTK runtime)"
 arch=('x86_64' 'aarch64')

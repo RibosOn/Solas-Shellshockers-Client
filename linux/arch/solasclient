@@ -17,7 +17,7 @@ for arg in "$@"; do
     if [[ -x "$RUST_BIN" ]]; then
       exec "$RUST_BIN" "$@"
     fi
-    echo "Solas Client v1.0.0 (linux)"
+    echo "Solas Client v1.2.0 (linux)"
     echo "Core Mod present: $([[ -f "$CORE_JS" ]] && echo true || echo false)"
     echo "Host runtime present: $([[ -f "$HOST_PY" ]] && echo true || echo false)"
     exit 0
