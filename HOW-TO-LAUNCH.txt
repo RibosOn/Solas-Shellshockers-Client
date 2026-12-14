@@ -12,7 +12,11 @@ See the "Instructions/" folder for full per-OS guides!
    Click "More info" (or "More details") -> Click "Run anyway".
 4. Press RIGHT SHIFT in-game to open the Solas Client menu!
 
-[macOS]
+[macOS — UNRELEASED / NOT YET FULLY RELEASED]
+NOTE: The native macOS build is still UNRELEASED (not yet fully released).
+Mac users are recommended to run solascore.user.js in Chrome/Brave with
+Tampermonkey until the official macOS desktop release ships.
+(Preview package steps if testing experimental build):
 1. Unzip "Solas-Client-macOS.zip" and drag "Solas Client.app" to Applications.
 2. Bypass the macOS unidentified developer blocker:
    Right-click "Solas Client.app" -> Open -> Open

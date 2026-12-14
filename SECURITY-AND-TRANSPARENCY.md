@@ -88,7 +88,8 @@ Of everything in the client, this is the only feature that handles credentials, 
 | `%LOCALAPPDATA%\SolasClient\config.json` | Window size, start URL, FPS-uncap flag. No credentials |
 | `%LOCALAPPDATA%\SolasClient\profile\` | The WebView2 browser profile. **This holds the game's own login session, as any browser would.** Solas does not read it |
 | `%LOCALAPPDATA%\SolasClient\userscripts\` | Userscripts you install |
-| Browser storage (`localStorage` in that profile) | Mod toggles, keybinds, crosshair profiles, theme, telemetry averages, cached feedback username. **No passwords or tokens** |
+| Browser storage (`localStorage` in that profile) | Mod toggles, keybinds, crosshair profiles, theme, telemetry averages, replay settings, cached feedback username. **No passwords or tokens** |
+| Browser `IndexedDB` (`ssReplayMod`) | Local replays & full-session recordings saved only on your device until you delete them or export MP4/MKV to your Downloads folder (never uploaded) |
 
 Telemetry (average FPS, ping, play time per map) is stored locally and leaves your computer only if **you** press Send in the feedback box, where it is attached as a summary line.
 
@@ -157,7 +158,7 @@ I would rather state these than have them found later:
 - **The Userscripts feature runs whatever scripts you install.** Solas itself does not steal anything, but a malicious `.user.js` you install yourself could. Only install scripts you have read or trust. That is true of Tampermonkey too.
 - **The `.exe` is unsigned.** Windows will warn about it.
 - **The Account Switcher does handle passwords** (section 3). It sends them only to Google, but if you are uncomfortable typing a password into any third-party tool, do not use it.
-- **Third-party code** (Photobooth, Valorant sound engine, stats logic) is adapted from other authors' public projects, credited in the source.
+- **Third-party code** (Photobooth, Valorant sound engine, ShellClips replay engine, stats logic) is adapted from other authors' public projects, credited in the source.
 
 If you find something that contradicts this document, please open an issue on the GitHub repository. A discrepancy would be a bug in the code or in this document, and either one should be fixed.
 

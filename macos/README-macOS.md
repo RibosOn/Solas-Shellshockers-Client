@@ -1,6 +1,9 @@
 # Solas Client for macOS (`v1.0.0`)
 
-## Quick Start (Apple Silicon & Intel Macs)
+> **Status: UNRELEASED (Not Yet Fully Released)**
+> The native macOS desktop build is currently unreleased / in development. Until it is finalized, Mac users are recommended to run [`solascore.user.js`](../solascore.user.js) in Chrome or Brave via Tampermonkey.
+
+## Quick Start (Experimental / Preview)
 1. Unzip **`Solas-Client-macOS.zip`** and drag **`Solas Client.app`** into your **`/Applications`** folder.
 2. **First-time Gatekeeper note** *(since the app isn't Apple-notarized)*:
    Right-click **`Solas Client.app`** -> **Open**, or run once in Terminal:

@@ -21,8 +21,13 @@ Performance tab & restart only if you want uncapped frames).
 6. Press RIGHT SHIFT anytime to open the Solas Client menu!
 
 --------------------------------------------------------------------------------
-2. macOS (Apple Silicon M1/M2/M3/M4 & Intel Macs)
+2. macOS — UNRELEASED (NOT YET FULLY RELEASED)
 --------------------------------------------------------------------------------
+NOTE: The native macOS desktop build is still UNRELEASED (in development).
+MacBook users should use Tampermonkey + "solascore.user.js" in Chrome or Brave
+for full performance and replay support until the native macOS release ships.
+
+(Preview / unreleased build notes):
 1. Double-click "Solas-Client-macOS.zip" to unzip it.
 2. Drag "Solas Client.app" into your "Applications" folder.
 3. Apple Gatekeeper blocks apps from unidentified online developers on the first

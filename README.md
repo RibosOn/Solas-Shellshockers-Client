@@ -15,7 +15,7 @@ A native **Rust (WebView2)** desktop launcher and **100% fair-play** modular cli
 - **Right-Shift (`ShiftRight`) Minimalist GUI** *(every mod has an ON/OFF toggle & custom Keybind)*:
   - **Combat**: Custom Crosshair Pro (arms, dot/plus/static, presets), Per-Weapon Crosshair, Hide Dot on Shotgun, Hide Sniper Scope Lines, Quick Zoom & FOV Lock (`60°–90°`), Killstreak Style Rank (`D→SSS`) & Web Audio Kill Synth.
   - **World**: **Toggle Skin Visibility (On / Off)** (legit visual clarity mode — zero cheats/bypasses), World Atmosphere & Shaders (Crisp, Synthwave, Comic, CRT, Cyberpunk, Streak-Reactive), Particle & Splat Toggles, Legacy Weapon Sounds.
-  - **HUD & Stats (Lanrad's Stats Mod v3.0 Basis)**: Live K/D/KDR & Team Tracker (with Rust Worker backup), Draggable Live Leaderboard, 2-Team Match Report PNG Export, Discord Live Rich Embed + `gameFeed.txt` Sync, Streaming Layouts, plus non-overlapping Better UI HUD readouts (Frametime `ms`, Session Timer, Pause Volume/FOV Sliders, HUD Element Hider & Scaler).
+  - **HUD & Stats (Lanrad's Stats Mod v3.0 Basis)**: Live K/D/KDR & Team Tracker (with Rust Worker backup), Draggable Live Leaderboard, 2-Team Match Report PNG Export, Discord Live Rich Embed + `gameFeed.txt` Sync, Streaming Layouts, **ShellShockers Replay Mod** (by Lanrad, credits: DANDE's ShellClips — max 1080p 60 FPS instant replays & full-session MP4/MKV export to Downloads), plus non-overlapping Better UI HUD readouts (Frametime `ms`, Session Timer, Pause Volume/FOV Sliders, HUD Element Hider & Scaler).
   - **Automation**: Auto-Pick Best Server, Auto-Record Stats, `?STATS` & `?SAVE` Chat Commands, Quick Private Map Creator, 1-Click Castle Teams Lobby, Auto-Fullscreen.
   - **Fun**: Item Popup Redeemer (`extern.catalog.findItemById` + `showGiveStuffPopup`) with Single/Multi ID, Smart Randomizer, Rare Sets (*Albino Country Singer*, *Buck Rogers*, *Flame*, *Spore*, *2019*, *Clan Hats & MVP Stamps*), **Valorant Kill Sounds & Banners** (5 Web Audio synth packs, 15 Valorant skin packs, custom audio file upload, & beat-synced glowing kill banners), and Comic Kill Popups.
   - **Shell Helper**: Item Organizer & Loadout Folders, **3D Solas Photobooth** (replaces in-game Photobooth), **Non-Google & Google Account Switcher** (with duplicate-email safety guard), Population Records & Mirror Switcher.
@@ -42,7 +42,7 @@ cargo build --release --target-dir "C:\Users\user\.gemini\antigravity\scratch\sh
 You can also install `solascore.user.js` directly in Tampermonkey if playing in a regular browser.
 
 ## macOS & Linux Versions
-- **macOS (`Solas-Client-macOS.zip`)**: Unzip, drag **`Solas Client.app`** to **`/Applications`**, and see `Instructions/macOS-Instructions.txt` for Gatekeeper bypass (`Right-Click -> Open` or `xattr -cr`).
+- **macOS — UNRELEASED (Not Yet Fully Released)**: The native macOS `.app` / `.zip` build is currently **unreleased** and still in development. Mac users should use Tampermonkey + [`solascore.user.js`](solascore.user.js) in Chrome or Brave until the full macOS desktop release is ready. *(Experimental build files are in [`macos/`](macos/) and [`Instructions/macOS-Instructions.txt`](Instructions/macOS-Instructions.txt).)*
 - **Linux (`Solas-Client-Ubuntu.zip`, `Solas-Client-Debian.zip`, `Solas-Client-Arch.zip`)**: Pick the archive for your distro, run its `install-*.sh` script, and launch `./solasclient`. See `Instructions/HOW-TO-LAUNCH-ALL-OS.txt` (or root `HOW-TO-LAUNCH.txt`).
 
 *Not associated with BWD, made by @drag_los on discord.

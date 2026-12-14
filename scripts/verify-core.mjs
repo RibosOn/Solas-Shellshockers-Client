@@ -453,5 +453,37 @@ R.setEnabled("valorant-kill-sounds", false, true);
 assert.equal(ks.status().running, false, "ssKillSounds should stop cleanly when disabled");
 assert.equal(ks.status().hooked, false, "ssKillSounds should unhook when disabled");
 
+console.log("[verify] 10. Testing ShellShockers Replay Mod (caps, full session, credits, lifecycle)...");
+const replayMod = R.getMod("shellshockers-replay-mod");
+assert.ok(replayMod && replayMod.section === "hud_stats", "shellshockers-replay-mod missing from hud_stats section");
+assert.equal(replayMod.name, "ShellShockers Replay Mod", "Replay mod name mismatch");
+assert.equal(replayMod.enabled, false, "shellshockers-replay-mod must default to OFF");
+
+const sr = sandbox.ssReplayMod;
+assert.ok(sr && sr === sandbox.ssShellClips, "ssReplayMod API or legacy alias missing");
+assert.equal(sr.author, "Lanrad", "Replay mod author must be Lanrad");
+assert.ok(String(sr.credits || "").includes("DANDE"), "Replay mod credits must credit DANDE");
+assert.equal(sr.maxResolution, 1080, "Replay maxResolution must be 1080");
+assert.equal(sr.maxFps, 60, "Replay maxFps must be 60");
+assert.deepEqual(Array.from(sr.rates), [30, 60], "Replay FPS options must be capped at 60 FPS");
+assert.deepEqual(Array.from(sr.resolutions), [720, 1080], "Replay resolution options must be capped at 1080p");
+
+const clamped = sr.set({ resolution: 2160, fps: 120, fullSession: true, format: "mkv", autoDownloadSession: true });
+assert.equal(clamped.resolution, 1080, "Resolution > 1080p must clamp strictly to 1080");
+assert.equal(clamped.fps, 60, "FPS > 60 must clamp strictly to 60");
+assert.equal(clamped.fullSession, true, "fullSession toggle failed to persist");
+assert.equal(clamped.format, "mkv", "MKV export format toggle failed");
+assert.equal(clamped.autoDownloadSession, true, "autoDownloadSession toggle failed");
+
+R.setEnabled("shellshockers-replay-mod", true, true);
+assert.equal(sr.status().running, true, "ssReplayMod should be running when enabled");
+assert.equal(sr.status().fullSession, true, "ssReplayMod fullSession status mismatch");
+const srStyle = doc.getElementById("ss-replay-mod-style");
+assert.ok(srStyle && srStyle._text.includes("#ss-replay-mod") && !emojiRe.test(srStyle._text), "Redesigned #ss-replay-mod CSS missing or contains emoji");
+
+R.setEnabled("shellshockers-replay-mod", false, true);
+assert.equal(sr.status().running, false, "ssReplayMod should stop cleanly when disabled");
+sr.set({ fullSession: false, format: "mp4", resolution: 720, fps: 60 });
+
 console.log("[verify] ALL CHECKS PASSED!");
 process.exit(0);

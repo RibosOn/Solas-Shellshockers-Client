@@ -1,8 +1,14 @@
 ================================================================================
 SOLAS CLIENT — macOS LAUNCH INSTRUCTIONS
+[STATUS: UNRELEASED — NOT YET FULLY RELEASED]
 *Not associated with BWD, made by @drag_los on discord.
 ================================================================================
 
+NOTE: The native macOS desktop release of Solas Client is still UNRELEASED.
+Until the signed native Universal macOS release is published, Mac users are
+encouraged to load "solascore.user.js" in Chrome/Brave via Tampermonkey.
+
+Preview / unreleased bundle steps:
 1. Double-click "Solas-Client-macOS.zip" in Downloads to unzip it.
 2. Drag "Solas Client.app" into your "Applications" folder.
 3. Bypassing the macOS Unknown Developer ("Apple could not verify") Blocker:

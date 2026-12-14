@@ -11,11 +11,8 @@ concurrency:
 
 jobs:
   build-macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-26-intel]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,7 +27,7 @@ jobs:
           ./macos/build-macos-rust.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Solas-Client-macOS-${{ matrix.os }}
+          name: Solas-Client-macOS
           path: |
             Solas-Client-macOS.zip
             Solas-Client-macOS.dmg
