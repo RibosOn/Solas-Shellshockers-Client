@@ -29,6 +29,10 @@ const photoNoCdn = photoHtml.replaceAll("https://x.yolkbot.xyz", "");
 assert.ok(!/yolkbot/i.test(photoNoCdn), "Unexpected 'yolkbot' string remained in rebranded photobooth HTML");
 assert.ok(photoHtml.includes("<title>Solas Photobooth</title>"), "Photobooth title not rebranded");
 assert.ok(!photoHtml.includes("MODELS.map"), "Photobooth must NOT eagerly load all 3D MODELS at startup");
+assert.ok(!photoHtml.includes("PMREMGenerator") && !photoHtml.includes("RoomEnvironment"), "Photobooth must NOT run heavy PMREM cubemap bake");
+assert.ok(photoHtml.includes("unloadSlot") && photoHtml.includes("unloadAll3d") && photoHtml.includes("forceContextLoss"), "Photobooth must support true 3D unload on deselect");
+assert.ok(!photoHtml.includes("loadedRef.current.scenes"), "Photobooth must NOT retain full multi-mesh GLB packs in memory");
+assert.ok(photoHtml.includes("TEX_KEYS"), "Photobooth disposeTree must dispose GPU textures");
 assert.ok(!photoHtml.includes("function blobify") && !photoHtml.includes('type="text/plain"'), "Photobooth must use clean W3C importmap without blobify");
 assert.ok(fs.statSync(CORE_FILE).size < 700 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes); Photobooth libs leaked into core`);
 
