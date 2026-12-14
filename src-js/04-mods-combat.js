@@ -275,13 +275,32 @@
   // 2. Per-Weapon Crosshair Switcher
   // ---------------------------------------------------------------------------
   const WEAPONS = ["EggK-47", "Dozen Gauge", "CSG-1", "RPEGG", "SMEGG", "M2DZ", "TriHard", "Cluck 9mm"];
+  const GUN_CLASS_MAP = {
+    EggK47: "EggK-47",
+    DozenGauge: "Dozen Gauge",
+    CSG1: "CSG-1",
+    Cluck9mm: "Cluck 9mm",
+    RPEGG: "RPEGG",
+    SMG: "SMEGG",
+    M24: "M2DZ",
+    AUG: "TriHard"
+  };
   let weaponPollStop = null;
+
+  function detectActiveWeaponName() {
+    const S = window.__shState;
+    if (S) {
+      if (S.gunClass && GUN_CLASS_MAP[S.gunClass]) return GUN_CLASS_MAP[S.gunClass];
+      if (S.weaponName) return String(S.weaponName).trim();
+    }
+    const wEl = document.getElementById("weaponName");
+    return wEl && document.pointerLockElement ? String(wEl.textContent || "").trim() : "";
+  }
 
   function syncPerWeapon() {
     const pw = R.getMod("per-weapon-crosshair");
     const sg = R.getMod("shotgun-hide-dot");
-    const wEl = document.getElementById("weaponName");
-    const wName = wEl && document.pointerLockElement ? String(wEl.textContent || "").trim() : "";
+    const wName = document.pointerLockElement ? detectActiveWeaponName() : "";
 
     if (pw && pw.enabled && wName) {
       const map = window.__shLSJson("sh-ch-weapon-map", {});
@@ -293,8 +312,16 @@
     }
     applyCrosshair();
 
-    const hideSg = !!(sg && sg.enabled && /^\s*Dozen Gauge\s*$/i.test(wName) && document.pointerLockElement);
+    const hideSg = !!(sg && sg.enabled && ((window.__shState && window.__shState.gunClass === "DozenGauge") || /^\s*Dozen Gauge\s*$/i.test(wName)) && document.pointerLockElement);
     setStyleTag("sh-sg-hide-dot", hideSg ? "#reticleDot, #sh-ch-static-cont { display: none !important; visibility: hidden !important; }" : "");
+  }
+
+  if (window.__shOnWeaponChange) {
+    window.__shOnWeaponChange(() => {
+      const pw = R.getMod("per-weapon-crosshair");
+      const sg = R.getMod("shotgun-hide-dot");
+      if ((pw && pw.enabled) || (sg && sg.enabled)) syncPerWeapon();
+    });
   }
 
   R.registerMod({
@@ -364,17 +391,15 @@
     id: "hide-scope-lines",
     section: "combat",
     name: "Hide Sniper Scope Lines",
-    description: "Removes black CSG-1 / M2DZ scope crosshairs while scoped.",
+    description: "Softens sniper scope border vignette and hides AUG red-dot reticle while scoped.",
     defaultEnabled: false,
     defaultBind: "",
     onEnable() {
       window.__shPerfState.hideScopeLines = true;
-      window.__shApplyParticles && window.__shApplyParticles();
-      setStyleTag("sh-scope-css", "#scopeBorder, .scope-lines { opacity: 0.25; }");
+      setStyleTag("sh-scope-css", "#scopeBorder { opacity: 0.18 !important; } #redDotReticle { display: none !important; }");
     },
     onDisable() {
       window.__shPerfState.hideScopeLines = false;
-      window.__shApplyParticles && window.__shApplyParticles();
       setStyleTag("sh-scope-css", "");
     }
   });

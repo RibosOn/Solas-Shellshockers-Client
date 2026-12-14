@@ -90,7 +90,7 @@
     }
 
     setStyleTag("sh-atmosphere-css", `
-      #canvas, canvas.babylonjs-canvas, #game_screen canvas {
+      #rustCanvas, #canvas, #game_screen canvas {
         filter: ${filter} !important;
       }
     `);
@@ -174,7 +174,7 @@
   registerEffectToggle("hide-yolk-burst", "Hide Yolk Burst", "Hides yolk splash particles on egg hits & kills.", "hideYolk", false);
   registerEffectToggle("hide-damage-splats", "Hide Damage Splats", "Hides damage hit particle splats.", "hideSplats", false);
   registerEffectToggle("hide-shell-burst", "Hide Shell Burst", "Hides flying broken shell fragments on egg shatter.", "hideShellBurst", false);
-  registerEffectToggle("hide-bullets", "Hide Bullet Projectiles", "Hides 3D tracer meshes for cleaner long-range sightlines.", "noBulletProjectiles", false);
+  registerEffectToggle("hide-bullets", "Hide Bullet Projectiles", "Hides 3D tracer meshes for cleaner long-range sightlines (takes effect on match join).", "noBulletProjectiles", false);
   registerEffectToggle("disable-particles", "Disable All Particles", "Turns off scene particle emitters for maximum FPS.", "noParticles", false);
 
   // ---------------------------------------------------------------------------
