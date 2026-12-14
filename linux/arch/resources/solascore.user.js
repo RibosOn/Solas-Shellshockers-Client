@@ -378,13 +378,19 @@ window.__shPerfState = window.__shPerfState || {
   }
 
   if (!window.aiptag) {
-    window.aiptag = {
-      cmd: {
-        display: { push: () => {} },
-        player: { push: () => {} }
-      },
-      subid: ""
-    };
+    const cmd = [];
+    cmd.display = [];
+    cmd.player = [];
+    window.aiptag = { cmd, subid: "" };
+  } else {
+    if (!Array.isArray(window.aiptag.cmd)) {
+      const cmd = [];
+      cmd.display = (window.aiptag.cmd && window.aiptag.cmd.display) || [];
+      cmd.player = (window.aiptag.cmd && window.aiptag.cmd.player) || [];
+      window.aiptag.cmd = cmd;
+    }
+    if (!window.aiptag.cmd.display) window.aiptag.cmd.display = [];
+    if (!window.aiptag.cmd.player) window.aiptag.cmd.player = [];
   }
 
   window.__shApplyAdBlock = function (on) {
@@ -398,16 +404,41 @@ window.__shPerfState = window.__shPerfState || {
           cssEl = document.createElement("style");
           cssEl.id = "solas-adblock-css";
           cssEl.textContent = `
-            #respawn-ad-one, #respawn-ad-two, #respawn-ad-three,
-            .display-ad-header, .display-ad-container, .pause-ad-wrap,
-            #house-ad, #preroll, #aipPreroll,
-            [id^="div-gpt-ad"], [id^="adinplay"], [id^="shellshock-io_"],
-            .ad-unit, .ad-box, .ad-container, .ss_ad {
-              display: none !important; visibility: hidden !important;
-              width: 0 !important; height: 0 !important; pointer-events: none !important;
+            #respawn-ad-one,
+            #respawn-ad-two,
+            #respawn-ad-three,
+            #shellshock-io_respawn_three,
+            #shellshock-io_728x90_HP_wrap,
+            #shellshock-io_728x90_HP,
+            #shellshockers_respawn_banner-new,
+            #shellshockers_respawn_banner-new_ad,
+            #shellshockers_respawn_banner_2_ad,
+            #shellshockers_respawn_banner_spinner,
+            #ShellShockers_LoadingScreen_HouseAds,
+            #videoAdContainer,
+            #preroll,
+            #aipPreroll,
+            #big-house-ad,
+            #house-ad,
+            .display-ad-header,
+            .display-ad-container,
+            .house-ad-wrapper,
+            [id^="div-gpt-ad"],
+            [id^="adinplay"],
+            [id^="shellshock-io_"] {
+              display: none !important;
+              visibility: hidden !important;
+              width: 0 !important;
+              height: 0 !important;
+              pointer-events: none !important;
             }
-            #pausePopupWrap #respawn-group { grid-template-columns: auto !important; min-width: 0 !important; }
-            #pausePopupWrap > .pause-container { margin-left: 0 !important; top: 50% !important; transform: translate(-50%, -50%) !important; }
+            #pausePopupWrap #respawn-group {
+              grid-template-columns: auto !important;
+              min-width: 0 !important;
+            }
+            #respawn-menu > .display-grid > .player-challenges-aside {
+              align-self: start;
+            }
           `;
           p.appendChild(cssEl);
         }
