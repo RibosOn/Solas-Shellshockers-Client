@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+RESOURCES_DIR="$SCRIPT_DIR/resources"
+XDG_DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+APP_SUPPORT="$XDG_DATA/SolasClient"
+USERSCRIPTS_DIR="$APP_SUPPORT/userscripts"
+mkdir -p "$USERSCRIPTS_DIR"
+
+RUST_BIN="$SCRIPT_DIR/solasclient-rust"
+CORE_JS="$RESOURCES_DIR/solascore.user.js"
+HOST_PY="$RESOURCES_DIR/solas-linux-host.py"
+
+for arg in "$@"; do
+  if [[ "$arg" == "--self-test" || "$arg" == "--version" ]]; then
+    if [[ -x "$RUST_BIN" ]]; then
+      exec "$RUST_BIN" "$@"
+    fi
+    echo "Solas Client v1.0.0 (linux)"
+    echo "Core Mod present: $([[ -f "$CORE_JS" ]] && echo true || echo false)"
+    echo "Host runtime present: $([[ -f "$HOST_PY" ]] && echo true || echo false)"
+    exit 0
+  fi
+done
+
+if [[ -x "$RUST_BIN" ]]; then
+  exec "$RUST_BIN" "$@"
+fi
+
+TARGET_URL="https://shellshock.io/"
+BROWSER_APP=0
+args=("$@")
+i=0
+while [[ $i -lt $# ]]; do
+  if [[ "${args[$i]}" == "--url" && $((i + 1)) -lt $# ]]; then
+    TARGET_URL="${args[$((i + 1))]}"
+    i=$((i + 2))
+  elif [[ "${args[$i]}" == "--browser-app" || "${args[$i]}" == "--edge-app" ]]; then
+    BROWSER_APP=1
+    i=$((i + 1))
+  else
+    i=$((i + 1))
+  fi
+done
+
+if [[ "$BROWSER_APP" -eq 1 ]]; then
+  UNCAP_ARGS=()
+  CFG_FILE="$APP_SUPPORT/config.json"
+  if [[ -f "$CFG_FILE" ]] && grep -Eq '"uncap(_fps|Fps)"[[:space:]]*:[[:space:]]*true' "$CFG_FILE"; then
+    UNCAP_ARGS=(--disable-frame-rate-limit --disable-gpu-vsync)
+  fi
+  for BIN in google-chrome google-chrome-stable brave brave-browser chromium chromium-browser microsoft-edge; do
+    if command -v "$BIN" >/dev/null 2>&1; then
+      exec "$BIN" --app="$TARGET_URL" "${UNCAP_ARGS[@]}" --enable-gpu-rasterization --enable-zero-copy --ignore-gpu-blocklist
+    fi
+  done
+  echo "No Chromium browser (Chrome/Brave/Chromium/Edge) found on PATH." >&2
+  exit 1
+fi
+
+export SOLAS_RESOURCES_DIR="$RESOURCES_DIR"
+export SOLAS_SUPPORT_DIR="$APP_SUPPORT"
+export SOLAS_START_URL="$TARGET_URL"
+
+exec python3 "$HOST_PY"

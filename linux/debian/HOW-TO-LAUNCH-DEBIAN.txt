@@ -1,0 +1,19 @@
+================================================================================
+SOLAS CLIENT — DEBIAN LAUNCH INSTRUCTIONS (Debian 11 / 12 / 13+)
+*Not associated with BWD, made by @drag_los on discord.
+================================================================================
+
+1. Extract "Solas-Client-Debian.zip":
+   unzip Solas-Client-Debian.zip -d ~/SolasClient
+   cd ~/SolasClient
+
+2. Make executable & install Debian runtime packages:
+   chmod +x install-debian.sh solasclient build-debian-rust.sh
+   ./install-debian.sh
+
+3. Launch Solas Client:
+   ./solasclient
+   (Or launch "Solas Client" from your desktop applications menu.)
+
+4. Press RIGHT SHIFT anytime in-game to open the Solas mod menu!
+================================================================================

@@ -1,0 +1,494 @@
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import crypto from "node:crypto";
+import assert from "node:assert/strict";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const SRC_JS = path.join(ROOT, "src-js");
+const CORE_FILE = path.join(ROOT, "solascore.user.js");
+const PHOTO_FILE = path.join(ROOT, "solas_photobooth.html");
+
+console.log("[verify] 1. Checking forbidden cheat/bypass & residual brand strings...");
+const allJsFiles = fs.readdirSync(SRC_JS).filter((f) => f.endsWith(".js")).map((f) => path.join(SRC_JS, f));
+for (const f of [...allJsFiles, CORE_FILE]) {
+  const txt = fs.readFileSync(f, "utf8");
+  assert.ok(!/this\.inventory\[/.test(txt), `Forbidden inventory bypass found in ${f}`);
+  assert.ok(!/adsBlocked\s*=/.test(txt), `Forbidden adblock bypass found in ${f}`);
+  assert.ok(!/aimbot|wallhack/i.test(txt), `Forbidden cheat string found in ${f}`);
+  assert.ok(!/identitytoolkit\.googleapis\.com/i.test(txt), `Forbidden Firebase Identity endpoint found in ${f}`);
+  assert.ok(!/linkWithPopup/i.test(txt), `Forbidden Google linkWithPopup auth call found in ${f}`);
+  assert.ok(!/sh-account-switcher/i.test(txt), `Removed sh-account-switcher found in ${f}`);
+  assert.ok(!/DEFAULT_FIREBASE_KEY/.test(txt), `Removed DEFAULT_FIREBASE_KEY found in ${f}`);
+}
+
+const coreText = fs.readFileSync(CORE_FILE, "utf8");
+const coreNoCdn = coreText.replaceAll("https://x.yolkbot.xyz", "");
+assert.ok(!/yolkbot/i.test(coreNoCdn), "Unexpected 'yolkbot' string remained in bundled core script");
+
+assert.ok(!/discord\.com\/api\/webhooks\/\d+/i.test(coreText), "Plaintext Discord webhook token found in bundled core script");
+assert.ok(!coreText.includes("abacus.jasoncameron.dev"), "External install counter telemetry must be omitted");
+const photoHtml = fs.readFileSync(PHOTO_FILE, "utf8");
+const photoNoCdn = photoHtml.replaceAll("https://x.yolkbot.xyz", "");
+assert.ok(!/yolkbot/i.test(photoNoCdn), "Unexpected 'yolkbot' string remained in rebranded photobooth HTML");
+assert.ok(photoHtml.includes("<title>Solas Photobooth</title>"), "Photobooth title not rebranded");
+assert.ok(!photoHtml.includes("MODELS.map"), "Photobooth must NOT eagerly load all 3D MODELS at startup");
+assert.ok(!photoHtml.includes("function blobify") && !photoHtml.includes('type="text/plain"'), "Photobooth must use clean W3C importmap without blobify");
+assert.ok(fs.statSync(CORE_FILE).size < 700 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes); Photobooth libs leaked into core`);
+
+console.log("[verify] 2. Simulating browser DOM & executing solascore.user.js...");
+
+class MockElement {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase();
+    this.id = "";
+    this.className = "";
+    this.style = {
+      _props: {},
+      setProperty(k, v) { this._props[k] = v; },
+      getPropertyValue(k) { return this._props[k] || ""; },
+      removeProperty(k) { delete this._props[k]; }
+    };
+    this.attributes = {};
+    this.dataset = {};
+    this.children = [];
+    this.parentNode = null;
+    this.isConnected = false;
+    this.listeners = {};
+    this._text = "";
+    this._html = "";
+    this.value = "";
+    this.checked = false;
+    this.type = "";
+    this.options = [];
+    this.classList = {
+      _set: new Set(),
+      add: (...c) => c.forEach((x) => this.classList._set.add(x)),
+      remove: (...c) => c.forEach((x) => this.classList._set.delete(x)),
+      toggle: (c, f) => (f === undefined ? (this.classList._set.has(c) ? this.classList._set.delete(c) : this.classList._set.add(c)) : (f ? this.classList._set.add(c) : this.classList._set.delete(c))),
+      contains: (c) => this.classList._set.has(c)
+    };
+  }
+  setAttribute(k, v) {
+    this.attributes[k] = String(v);
+    if (k === "id") this.id = String(v);
+    if (k.startsWith("data-")) this.dataset[k.slice(5)] = String(v);
+  }
+  getAttribute(k) { return this.attributes[k] ?? null; }
+  appendChild(ch) {
+    if (!ch) return ch;
+    ch.parentNode = this;
+    ch.isConnected = this.isConnected || this.tagName === "HTML" || this.tagName === "HEAD" || this.tagName === "BODY";
+    if (!this.children.includes(ch)) this.children.push(ch);
+    const mark = (n, conn) => { n.isConnected = conn; (n.children || []).forEach((c) => mark(c, conn)); };
+    mark(ch, ch.isConnected);
+    return ch;
+  }
+  append(...nodes) { nodes.forEach((n) => this.appendChild(n)); }
+  remove() {
+    if (this.parentNode) {
+      this.parentNode.children = this.parentNode.children.filter((c) => c !== this);
+      this.parentNode = null;
+    }
+    this.isConnected = false;
+  }
+  addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  removeEventListener(ev, fn) { if (this.listeners[ev]) this.listeners[ev] = this.listeners[ev].filter((f) => f !== fn); }
+  dispatchEvent(ev) {
+    (this.listeners[ev.type] || []).forEach((fn) => fn(ev));
+    return true;
+  }
+  get firstElementChild() { return this.children[0] || null; }
+  get lastElementChild() { return this.children[this.children.length - 1] || null; }
+  set textContent(v) { this._text = String(v); }
+  get textContent() { return this._text; }
+  set innerText(v) { this._text = String(v); }
+  get innerText() { return this._text; }
+  set innerHTML(v) {
+    this._html = String(v);
+    this.children = [];
+    const stack = [this];
+    const tagRe = /<\/?([a-zA-Z0-9-]+)([^>]*)>/g;
+    let m;
+    while ((m = tagRe.exec(this._html)) !== null) {
+      const full = m[0];
+      const tag = m[1].toUpperCase();
+      const attrsStr = m[2] || "";
+      if (full.startsWith("</")) {
+        if (stack.length > 1) stack.pop();
+        continue;
+      }
+      const el = new MockElement(tag);
+      const attrRe = /([a-zA-Z0-9_-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
+      let am;
+      while ((am = attrRe.exec(attrsStr)) !== null) {
+        const ak = am[1];
+        const av = am[2] ?? am[3] ?? "";
+        el.setAttribute(ak, av);
+        if (ak === "class") el.className = av;
+      }
+      stack[stack.length - 1].appendChild(el);
+      const voidTags = new Set(["INPUT", "IMG", "BR", "HR"]);
+      if (!attrsStr.endsWith("/") && !voidTags.has(tag)) stack.push(el);
+    }
+  }
+  get innerHTML() { return this._html; }
+  closest() { return null; }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  querySelectorAll(sel) {
+    const out = [];
+    const walk = (node) => {
+      for (const ch of node.children || []) {
+        if (sel.startsWith("#") && ch.id === sel.slice(1)) out.push(ch);
+        else if (sel.startsWith(".") && ch.className.split(/\s+/).includes(sel.slice(1))) out.push(ch);
+        else if (/^[a-zA-Z0-9-]+$/.test(sel) && ch.tagName === sel.toUpperCase()) out.push(ch);
+        else if (/^([a-zA-Z0-9-]+)\[([^=\]]+)(?:="([^"]*)")?\]$/.test(sel)) {
+          const m = /^([a-zA-Z0-9-]+)\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(sel);
+          if (ch.tagName === m[1].toUpperCase() && ch.getAttribute(m[2]) !== null && (!m[3] || ch.getAttribute(m[2]) === m[3])) out.push(ch);
+        } else if (sel.startsWith("[") && sel.endsWith("]")) {
+          const m = /^\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(sel);
+          if (m && ch.getAttribute(m[1]) !== null && (!m[2] || ch.getAttribute(m[1]) === m[2])) out.push(ch);
+        }
+        walk(ch);
+      }
+    };
+    walk(this);
+    return out;
+  }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; }
+  getClientRects() { return [{ width: 100, height: 100 }]; }
+}
+
+const lsMap = new Map();
+const docListeners = {};
+const winListeners = {};
+const doc = {
+  readyState: "complete",
+  hidden: false,
+  pointerLockElement: null,
+  activeElement: null,
+  documentElement: new MockElement("html"),
+  head: new MockElement("head"),
+  body: new MockElement("body"),
+  createElement: (t) => new MockElement(t),
+  getElementById(id) { return this.documentElement.querySelector("#" + id); },
+  querySelector(sel) { return this.documentElement.querySelector(sel); },
+  querySelectorAll(sel) { return this.documentElement.querySelectorAll(sel); },
+  addEventListener(ev, fn) { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+  removeEventListener(ev, fn) { if (docListeners[ev]) docListeners[ev] = docListeners[ev].filter((f) => f !== fn); },
+  dispatchEvent(ev) { (docListeners[ev.type] || []).forEach((fn) => fn(ev)); },
+  exitPointerLock() {}
+};
+doc.documentElement.isConnected = true;
+doc.documentElement.appendChild(doc.head);
+doc.documentElement.appendChild(doc.body);
+
+let origPhotoCalls = 0;
+let origNotifyCalls = 0;
+const fetchCalls = [];
+const sandbox = {
+  console,
+  innerWidth: 1920,
+  innerHeight: 1080,
+  devicePixelRatio: 1,
+  setTimeout,
+  clearTimeout,
+  setInterval,
+  clearInterval,
+  queueMicrotask,
+  URL: { createObjectURL: () => "blob:mock-photobooth", revokeObjectURL() {} },
+  Blob: class MockBlob { constructor(parts, opts) { this.parts = parts; this.opts = opts; } },
+  Event: class MockEvent { constructor(type) { this.type = type; } preventDefault() {} stopPropagation() {} stopImmediatePropagation() {} },
+  KeyboardEvent: class MockKeyEvent { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } preventDefault() {} stopPropagation() {} },
+  MutationObserver: class MockMO { observe() {} disconnect() {} },
+  MessageChannel: class MockMC { constructor() { this.port1 = { onmessage: null }; this.port2 = { postMessage: () => {} }; } },
+  HTMLCanvasElement: class MockCanvas {},
+  HTMLScriptElement: class MockScript {},
+  HTMLElement: MockElement,
+  Node: MockElement,
+  requestAnimationFrame: (fn) => setTimeout(() => fn(performance.now()), 16),
+  cancelAnimationFrame: (id) => clearTimeout(id),
+  performance,
+  localStorage: {
+    getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
+    setItem: (k, v) => lsMap.set(k, String(v)),
+    removeItem: (k) => lsMap.delete(k)
+  },
+  document: doc,
+  location: { href: "https://shellshock.io/" },
+  fetch: (url, init) => {
+    fetchCalls.push({ url: String(url), init });
+    return Promise.resolve({ ok: true, status: 204, json: () => Promise.resolve([]), text: () => Promise.resolve("") });
+  },
+  vueApp: { openPhotoBooth: () => { origPhotoCalls++; }, shellIngameNotification: () => { origNotifyCalls++; } },
+  extern: { openPhotoBooth: () => { origPhotoCalls++; }, catalog: { findItemById: (id) => ({ id, name: "Item " + id, item_type_name: "Primary" }) } },
+  addEventListener: (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); },
+  removeEventListener: () => {}
+};
+sandbox.window = sandbox;
+sandbox.self = sandbox;
+sandbox.HTMLElement.prototype.appendChild = MockElement.prototype.appendChild;
+sandbox.Node.prototype.textContent = "";
+
+vm.runInNewContext(coreText, sandbox, { filename: "solascore.user.js" });
+
+const R = sandbox.ShellHelperRegistry;
+const GM = sandbox.ShellHelperGM;
+const T = sandbox.SolasThemes;
+assert.ok(R, "ShellHelperRegistry missing");
+assert.ok(GM, "ShellHelperGM missing");
+assert.ok(T, "SolasThemes missing");
+
+const uncapDefault = R.getMod("uncap-fps").enabled;
+assert.equal(uncapDefault, false, "uncap-fps must be OFF by default");
+assert.equal(sandbox.__shPerfState.uncapFps, false, "__shPerfState.uncapFps must be false by default");
+assert.equal(sandbox.__shPerfState.defaultFpsCap, 0, "__shPerfState.defaultFpsCap must default to 0 (Auto Monitor Hz)");
+sandbox.__shSetMonitorHz(240);
+assert.equal(sandbox.__shPerfState.monitorHz, 240, "__shSetMonitorHz(240) failed");
+assert.equal(sandbox.__shEffectiveMonitorHz(), 240, "__shEffectiveMonitorHz() should return 240");
+assert.equal(R.getMod("builtin-adblock").enabled, true, "builtin-adblock must be ON by default");
+const adCss = doc.getElementById("solas-adblock-css");
+assert.ok(adCss, "#solas-adblock-css missing");
+const adHideSelectors = adCss._text.split("{")[0];
+assert.ok(!adHideSelectors.includes(".pause-ad-wrap"), "#solas-adblock-css must never hide .pause-ad-wrap");
+assert.ok(!adHideSelectors.includes("#respawn-menu"), "#solas-adblock-css must never hide #respawn-menu");
+assert.ok(!adHideSelectors.includes("#weapon_select"), "#solas-adblock-css must never hide #weapon_select");
+assert.ok(!adHideSelectors.includes("#inGameUI"), "#solas-adblock-css must never hide #inGameUI");
+assert.ok(Array.isArray(sandbox.aiptag.cmd) && typeof sandbox.aiptag.cmd.push === "function", "window.aiptag.cmd must be an Array");
+const splashEl = doc.getElementById("solas-boot-splash");
+assert.ok(splashEl && splashEl._html.includes("*Not associated with BWD, made by @drag_los on discord."), "Boot splash or disclaimer missing");
+assert.equal(sandbox.__shIsBlockedAdUrl("https://api.adinplay.com/libs/aiptag/pub/abc.js"), true, "AdBlock failed to block adinplay URL");
+assert.equal(sandbox.__shIsBlockedAdUrl("https://shellshock.io/js/shellshock.js"), false, "AdBlock wrongly blocked game URL");
+
+const expectedSections = ["combat", "world", "hud_stats", "automation", "fun", "shell_helper", "themes", "userscripts", "performance"];
+assert.deepEqual(Array.from(R.SECTIONS.map((s) => s.id)), expectedSections, "Section IDs mismatch");
+const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+for (const sec of R.SECTIONS) {
+  assert.ok(!emojiRe.test(sec.label), `Emoji found in section label: ${sec.label}`);
+  if (sec.id !== "userscripts" && sec.id !== "themes") {
+    assert.ok(R.getBySection(sec.id).length > 0, `Section '${sec.id}' has no mods!`);
+  }
+}
+
+console.log(`[verify] 3. Testing Right-Shift GUI toggle, emoji-free chrome, & Theme Uploader (${R.getMods().length} mods)...`);
+const rootEl = doc.getElementById("sh-client-root");
+assert.ok(rootEl, "#sh-client-root not mounted");
+
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftLeft" }));
+assert.notEqual(rootEl.style.display, "flex", "ShiftLeft wrongly opened GUI!");
+
+const dummyInput = new MockElement("input");
+doc.activeElement = dummyInput;
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight", target: dummyInput }));
+assert.equal(rootEl.style.display, "flex", "ShiftRight failed to open GUI when input focused");
+assert.ok(!emojiRe.test(rootEl._html), "Emoji found inside Solas GUI shell!");
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight", target: dummyInput }));
+assert.equal(rootEl.style.display, "none", "Second ShiftRight failed to close GUI");
+doc.activeElement = null;
+
+// Verify SolasThemes preset + uploaded CSS theme lifecycle
+T.applyPreset("graphite_ice");
+assert.equal(doc.documentElement.style.getPropertyValue("--solas-accent"), "#7dd3fc", "Theme preset accent CSS var mismatch");
+const cssEntry = T.addCssTheme("Test Sakura", "body { color: pink; }", true);
+assert.equal(doc.querySelectorAll('style[data-solas-uploaded-theme]').length, 1, "Uploaded CSS theme style tag missing");
+T.toggleCssTheme(cssEntry.id, false);
+assert.equal(doc.querySelectorAll('style[data-solas-uploaded-theme]').length, 0, "Disabling uploaded CSS theme did not remove style tag");
+
+console.log("[verify] 4. Testing toggle + custom keybind on every non-action mod...");
+for (const mod of R.getMods()) {
+  if (mod.kind === "action") continue;
+  const orig = mod.enabled;
+  R.toggle(mod.id, true);
+  assert.equal(mod.enabled, !orig, `Mod ${mod.id} did not toggle`);
+  R.setBind(mod.id, "KeyK");
+  doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "KeyK" }));
+  assert.equal(mod.enabled, orig, `Mod ${mod.id} keybind failed to toggle back`);
+  R.setBind(mod.id, "");
+}
+
+console.log("[verify] 5. Testing Core Mod Tampermonkey GM_* userscript engine...");
+let menuCalled = false;
+sandbox.__testHook = () => { menuCalled = true; };
+const entry = GM.install(`// ==UserScript==
+// @name Test Verification Script
+// @match *://*.shellshock.io/*
+// ==/UserScript==
+GM_setValue("k", 42);
+if (GM_getValue("k") !== 42) throw new Error("GM_getValue mismatch");
+GM_addStyle("body { outline: 1px solid gold; }");
+GM_registerMenuCommand("Trigger", () => window.__testHook());
+`);
+assert.equal(GM.isRunning(entry.id), true, "Installed userscript did not run: " + (entry.lastError || "url mismatch"));
+assert.equal(doc.querySelectorAll('[data-sh-userscript]').length, 1, "GM_addStyle element missing");
+const cmds = GM.getMenuCommands(entry.id);
+assert.equal(cmds.length, 1, "GM_registerMenuCommand count mismatch");
+cmds[0].fn();
+assert.equal(menuCalled, true, "Menu command callback failed");
+GM.setEnabled(entry.id, false);
+assert.equal(doc.querySelectorAll('[data-sh-userscript]').length, 0, "Disabling userscript did not remove its style");
+
+console.log("[verify] 6. Testing In-Game Photobooth replacer & clean restore...");
+doc.dispatchEvent({ type: "DOMContentLoaded" });
+sandbox.vueApp.openPhotoBooth();
+const pbModal = doc.getElementById("sh-photobooth-modal");
+assert.ok(pbModal, "Photobooth modal did not open when replaced");
+assert.equal(origPhotoCalls, 0, "Original game photobooth should not fire while replacer is ON");
+R.setEnabled("sh-photobooth-replacer", false, true);
+sandbox.vueApp.openPhotoBooth();
+assert.equal(origPhotoCalls, 1, "Original photobooth not restored when replacer turned OFF");
+
+console.log("[verify] 7. Testing screen-resolution & DPI adaptive GUI scaling...");
+const SolasRes = sandbox.SolasResolution;
+assert.ok(SolasRes, "SolasResolution API missing");
+const shellEl = doc.getElementById("sh-client-shell");
+assert.ok(shellEl, "#sh-client-shell not mounted");
+
+const waitResize = () => new Promise((resolve) => setTimeout(resolve, 65));
+
+// Small Laptop (1280x720)
+sandbox.innerWidth = 1280;
+sandbox.innerHeight = 720;
+(winListeners.resize || []).forEach((fn) => fn());
+await waitResize();
+const mSmall = SolasRes.getMetrics();
+assert.ok(mSmall.scale < 1.0, `Expected scale < 1.0 at 1280x720, got ${mSmall.scale}`);
+assert.ok(mSmall.localW * mSmall.scale <= 1280 * 0.95, "Shell width overflows 1280x720");
+assert.ok(mSmall.localH * mSmall.scale <= 720 * 0.91, "Shell height overflows 1280x720");
+
+// Compact Split-Screen (760x540)
+sandbox.innerWidth = 760;
+sandbox.innerHeight = 540;
+(winListeners.resize || []).forEach((fn) => fn());
+await waitResize();
+assert.ok(shellEl.classList.contains("sh-compact"), "Expected sh-compact class at 760x540");
+assert.ok(shellEl.classList.contains("sh-short"), "Expected sh-short class at 760x540");
+
+// 1440p QHD (2560x1440)
+sandbox.innerWidth = 2560;
+sandbox.innerHeight = 1440;
+(winListeners.resize || []).forEach((fn) => fn());
+await waitResize();
+const mQhd = SolasRes.getMetrics();
+assert.ok(mQhd.scale > 1.15, `Expected scale > 1.15 at 2560x1440, got ${mQhd.scale}`);
+assert.ok(shellEl.classList.contains("sh-wide"), "Expected sh-wide class at 2560x1440");
+
+// Ultrawide 21:9 (3440x1440)
+sandbox.innerWidth = 3440;
+sandbox.innerHeight = 1440;
+(winListeners.resize || []).forEach((fn) => fn());
+await waitResize();
+assert.ok(shellEl.classList.contains("sh-ultrawide"), "Expected sh-ultrawide class at 3440x1440");
+const mUw = SolasRes.getMetrics();
+assert.ok(mUw.localW * mUw.scale <= 3440 * 0.95, "Shell width overflows ultrawide 3440x1440");
+
+// CSS isolation checks against global game styling leaks
+const guiCssEl = doc.getElementById("sh-client-gui-css");
+assert.ok(guiCssEl && guiCssEl._text.includes("#sh-client-root") && guiCssEl._text.includes(".sh-tab > span") && guiCssEl._text.includes("!important"), "CSS isolation rules missing");
+
+// Manual Override (100%) and restore to Auto (0)
+R.setValue("ui-resolution-scaler", "uiScalePct", 100);
+assert.equal(SolasRes.getMetrics().scale, 1, "Manual uiScalePct=100 override failed");
+R.setValue("ui-resolution-scaler", "uiScalePct", 0);
+
+console.log("[verify] 8. Testing Playtime Telemetry mod & Discord Feedback + Slur Filter...");
+const telMod = R.getMod("playtime-telemetry");
+assert.ok(telMod && telMod.section === "performance" && telMod.enabled === true, "playtime-telemetry mod missing or misconfigured");
+sandbox.SolasTelemetry.reset();
+sandbox.SolasTelemetry.recordSampleForTest({ fps: 140, ping: 32, mapName: "Castle", dtMs: 60000, newSession: true });
+const tSum = sandbox.SolasTelemetry.recordSampleForTest({ fps: 100, ping: 40, mapName: "Castle", dtMs: 60000, newSession: false });
+assert.equal(tSum.avgFps, 120, "Telemetry avgFps mismatch");
+assert.equal(tSum.avgPing, 36, "Telemetry avgPing mismatch");
+assert.ok(tSum.maps["Castle"] && tSum.maps["Castle"].sessions === 1 && tSum.maps["Castle"].avgMs === 120000, "Telemetry per-map average mismatch");
+
+const dockEl = doc.getElementById("sh-corner-dock");
+const fbBtnEl = doc.getElementById("sh-feedback-btn");
+assert.ok(dockEl && fbBtnEl, "Bottom-right #sh-corner-dock or #sh-feedback-btn missing");
+fbBtnEl.onclick();
+const fbModalEl = doc.getElementById("sh-feedback-modal");
+assert.ok(fbModalEl && fbModalEl.style.display === "flex", "Feedback modal failed to open");
+
+// Slur filter tests (test vectors decoded from Base64)
+const SF = sandbox.SolasSlurFilter;
+assert.ok(SF, "SolasSlurFilter missing");
+for (const b64 of ["bjFnZzNy", "Zi5hLmcuZy5vLnQ=", "UiBlIFQgYSBSIGQ="]) {
+  const sample = Buffer.from(b64, "base64").toString("utf8");
+  assert.equal(SF.containsSlur(sample), true, `Slur filter missed obfuscated test vector (${b64})`);
+}
+assert.equal(SF.containsSlur("Castle performance on ultrawide class sniper trigger is awesome!"), false, "Slur filter false-positive on normal words");
+
+// Blocked slur submission must NOT post to webhook
+const beforeCalls = fetchCalls.length;
+fbModalEl.querySelector("#sh-fb-username").value = "Player1";
+fbModalEl.querySelector("#sh-fb-message").value = Buffer.from("bjFnZzNy", "base64").toString("utf8");
+await fbModalEl.querySelector("#sh-fb-submit").onclick();
+assert.equal(fetchCalls.length, beforeCalls, "Blocked slur feedback wrongly sent webhook request!");
+
+// Valid submission posts to exact Discord webhook with @everyone disabled
+fbModalEl.querySelector("#sh-fb-username").value = "SolasTester";
+fbModalEl.querySelector("#sh-fb-message").value = "Love the new low-RAM Photobooth and telemetry! @everyone";
+await fbModalEl.querySelector("#sh-fb-submit").onclick();
+const EXPECTED_WEBHOOK_SHA256 = "6b2993869e22beb8cb5477d965a36f0f945766bcfd05f7b586426afe263fa433";
+const whCall = fetchCalls.find((c) => crypto.createHash("sha256").update(String(c.url)).digest("hex") === EXPECTED_WEBHOOK_SHA256);
+assert.ok(whCall, "Feedback webhook POST missing or endpoint hash mismatch");
+const sentBody = JSON.parse(whCall.init.body);
+assert.deepEqual(sentBody.allowed_mentions, { parse: [] }, "Webhook allowed_mentions safety missing");
+assert.ok(!sentBody.embeds[0].description.includes("@everyone"), "Failed to neutralize @everyone mention");
+
+console.log("[verify] 9. Testing Fun tab Valorant Kill Sounds & Banners...");
+const vksMod = R.getMod("valorant-kill-sounds");
+assert.ok(vksMod && vksMod.section === "fun", "valorant-kill-sounds mod missing from Fun section");
+assert.equal(vksMod.enabled, false, "valorant-kill-sounds must default to OFF until selected");
+const ks = sandbox.ssKillSounds;
+assert.ok(ks && Array.isArray(ks.packs) && ks.packs.length === 22, "ssKillSounds packs count mismatch (expected 22)");
+
+R.setEnabled("valorant-kill-sounds", true, true);
+assert.equal(ks.status().running, true, "ssKillSounds should be running when enabled");
+assert.equal(ks.status().hooked, true, "ssKillSounds should hook shellIngameNotification when enabled");
+
+sandbox.vueApp.shellIngameNotification({ type: 0, streak: 3 });
+assert.equal(origNotifyCalls, 1, "Original shellIngameNotification must still be invoked");
+
+const updatedKs = ks.set({ pack: "reaver", volume: 0.65, banner: false });
+assert.equal(updatedKs.pack, "reaver", "ssKillSounds pack update failed");
+assert.equal(updatedKs.volume, 0.65, "ssKillSounds volume update failed");
+assert.equal(updatedKs.banner, false, "ssKillSounds banner toggle failed");
+
+R.setEnabled("valorant-kill-sounds", false, true);
+assert.equal(ks.status().running, false, "ssKillSounds should stop cleanly when disabled");
+assert.equal(ks.status().hooked, false, "ssKillSounds should unhook when disabled");
+
+console.log("[verify] 10. Testing ShellShockers Replay Mod (caps, full session, credits, lifecycle)...");
+const replayMod = R.getMod("shellshockers-replay-mod");
+assert.equal(R.getMod("sh-account-switcher"), undefined, "sh-account-switcher must be removed in Clean Edition");
+assert.ok(replayMod && replayMod.section === "hud_stats", "shellshockers-replay-mod missing from hud_stats section");
+assert.equal(replayMod.name, "ShellShockers Replay Mod", "Replay mod name mismatch");
+assert.equal(replayMod.enabled, false, "shellshockers-replay-mod must default to OFF");
+
+const sr = sandbox.ssReplayMod;
+assert.ok(sr && sr === sandbox.ssShellClips, "ssReplayMod API or legacy alias missing");
+assert.equal(sr.author, "Lanrad", "Replay mod author must be Lanrad");
+assert.ok(String(sr.credits || "").includes("DANDE"), "Replay mod credits must credit DANDE");
+assert.equal(sr.maxResolution, 1080, "Replay maxResolution must be 1080");
+assert.equal(sr.maxFps, 60, "Replay maxFps must be 60");
+assert.deepEqual(Array.from(sr.rates), [30, 60], "Replay FPS options must be capped at 60 FPS");
+assert.deepEqual(Array.from(sr.resolutions), [720, 1080], "Replay resolution options must be capped at 1080p");
+
+const clamped = sr.set({ resolution: 2160, fps: 120, fullSession: true, format: "mkv", autoDownloadSession: true });
+assert.equal(clamped.resolution, 1080, "Resolution > 1080p must clamp strictly to 1080");
+assert.equal(clamped.fps, 60, "FPS > 60 must clamp strictly to 60");
+assert.equal(clamped.fullSession, true, "fullSession toggle failed to persist");
+assert.equal(clamped.format, "mkv", "MKV export format toggle failed");
+assert.equal(clamped.autoDownloadSession, true, "autoDownloadSession toggle failed");
+
+R.setEnabled("shellshockers-replay-mod", true, true);
+assert.equal(sr.status().running, true, "ssReplayMod should be running when enabled");
+assert.equal(sr.status().fullSession, true, "ssReplayMod fullSession status mismatch");
+const srStyle = doc.getElementById("ss-replay-mod-style");
+assert.ok(srStyle && srStyle._text.includes("#ss-replay-mod") && !emojiRe.test(srStyle._text), "Redesigned #ss-replay-mod CSS missing or contains emoji");
+
+R.setEnabled("shellshockers-replay-mod", false, true);
+assert.equal(sr.status().running, false, "ssReplayMod should stop cleanly when disabled");
+sr.set({ fullSession: false, format: "mp4", resolution: 720, fps: 60 });
+
+console.log("[verify] ALL CHECKS PASSED!");
+process.exit(0);

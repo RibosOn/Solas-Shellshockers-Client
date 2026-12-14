@@ -1,0 +1,50 @@
+# Solas Shellshockers Client (`v1.0.0` — Clean Edition, No Account Switcher)
+
+**Author:** Lanrad
+
+A native **Rust (WebView2)** desktop launcher and **100% fair-play** modular client for **Shell Shockers** — featuring a sleek **Right-Shift (`R-Shift`) Mod Menu**, **Theme Studio & Multi-Format Theme/Wallpaper Uploader**, built-in **Tampermonkey `GM_*` Userscript Engine**, **Lanrad's Stats Mod v3.0**, **Crosshair Pro**, **FPS/GPU/Audio Optimizations** (FPS automatically capped to your monitor refresh rate by default: 60Hz = 60 FPS, 144Hz = 144 FPS, 240Hz = 240 FPS, etc.), and the **3D Solas Photobooth**.
+
+> **Is this an account stealer? No.** Read the full audit: [SECURITY-AND-TRANSPARENCY.md](SECURITY-AND-TRANSPARENCY.md) (every network call listed, how to verify it yourself).
+
+## Highlights
+- **Native Rust WebView2 Launcher (`solasclient.exe`)**:
+  - Launches `https://shellshock.io/` (or any mirror via `--url <url>`) with hardware GPU rasterization, zero-copy compositing, process-limit & V8 memory caps (`--renderer-process-limit=3`, `--js-flags=--max-old-space-size=768`), Windows working-set RAM trimming, and FPS automatically capped to your monitor's refresh rate by default (`60Hz = 60 FPS`, `144Hz = 144 FPS`, `240Hz = 240 FPS`; `--disable-frame-rate-limit` / `--disable-gpu-vsync` are added only when **Uncap FPS** is turned on in **Performance** and the client is restarted).
+  - **Resolution & DPI Adaptive**: Automatically scales the launcher window and in-game Solas GUI/overlays to match your monitor resolution (720p laptops through 1440p/4K and 21:9/32:9 ultrawide displays), persists user resizes safely, and includes a **Fit Window to Screen** control.
+  - Optional `--edge-app` mode to launch Microsoft Edge in borderless app mode.
+  - Silently loads `solascore.user.js` + any drop-in `.user.js` files inside `userscripts/` at `document-start`.
+- **Right-Shift (`ShiftRight`) Minimalist GUI** *(every mod has an ON/OFF toggle & custom Keybind)*:
+  - **Combat**: Custom Crosshair Pro (arms, dot/plus/static, presets), Per-Weapon Crosshair, Hide Dot on Shotgun, Hide Sniper Scope Lines, Quick Zoom & FOV Lock (`60°–90°`), Killstreak Style Rank (`D→SSS`) & Web Audio Kill Synth.
+  - **World**: **Toggle Skin Visibility (On / Off)** (legit visual clarity mode — zero cheats/bypasses), World Atmosphere & Shaders (Crisp, Synthwave, Comic, CRT, Cyberpunk, Streak-Reactive), Particle & Splat Toggles, Legacy Weapon Sounds.
+  - **HUD & Stats (Lanrad's Stats Mod v3.0 Basis)**: Live K/D/KDR & Team Tracker (with Rust Worker backup), Draggable Live Leaderboard, 2-Team Match Report PNG Export, Discord Live Rich Embed + `gameFeed.txt` Sync, Streaming Layouts, **ShellShockers Replay Mod** (by Lanrad, credits: DANDE's ShellClips — max 1080p 60 FPS instant replays & full-session MP4/MKV export to Downloads), plus non-overlapping Better UI HUD readouts (Frametime `ms`, Session Timer, Pause Volume/FOV Sliders, HUD Element Hider & Scaler).
+  - **Automation**: Auto-Pick Best Server, Auto-Record Stats, `?STATS` & `?SAVE` Chat Commands, Quick Private Map Creator, 1-Click Castle Teams Lobby, Auto-Fullscreen.
+  - **Fun**: Item Popup Redeemer (`extern.catalog.findItemById` + `showGiveStuffPopup`) with Single/Multi ID, Smart Randomizer, Rare Sets (*Albino Country Singer*, *Buck Rogers*, *Flame*, *Spore*, *2019*, *Clan Hats & MVP Stamps*), **Valorant Kill Sounds & Banners** (5 Web Audio synth packs, 15 Valorant skin packs, custom audio file upload, & beat-synced glowing kill banners), and Comic Kill Popups.
+  - **Shell Helper**: Item Organizer & Loadout Folders, **3D Solas Photobooth** (replaces in-game Photobooth), Population Records & Mirror Switcher.
+  - **Themes**: 6 curated minimalist presets (*Obsidian*, *Graphite Ice*, *Vanta Rose*, *Emerald Sage*, *Amber Carbon*, *Frosted Glass*), drag-and-drop **Theme & Wallpaper Uploader** (`.css`, `.json`, `.png`/`.jpg`/`.webp`, URL/raw CSS), live color/radius/blur customizer, and `.solas.json` export.
+  - **Userscripts (TM Core)**: Full `==UserScript==` parser & `GM_*` / `GM.*` runtime with per-script toggles & keybinds.
+  - **Performance**: **Built-In In-Game AdBlocker** (ON by default), **Uncap FPS & Frame Pacer** (OFF / automatically matched to monitor refresh rate by default), **3D Resolution & Ultrawide Scaler** (Auto Smart HiDPI + 21:9/32:9 HUD safe-zone), **Playtime FPS, Ping & Map Analytics**, **Display & Resolution Scaling**, **RAM & Background GPU Optimizer** (0% background GPU + instant working-set trim), Disable AA, High-Perf GPU, BAWK 3D Audio CPU Optimizer, Live FPS & GPU Diagnostic Check, plus a bottom-right **Feedback** button (with built-in slur filter).
+
+## Build & Run
+```powershell
+# 1. Rebrand photobooth & bundle solascore.user.js
+node scripts/bundle-core.mjs
+
+# 2. Run automated verification suite
+node scripts/verify-core.mjs
+
+# 3. Build native Rust launcher
+cargo build --release
+
+# 4. Verify & launch
+.\target\release\solasclient.exe --self-test
+.\target\release\solasclient.exe
+```
+
+You can also install `solascore.user.js` directly in Tampermonkey if playing in a regular browser.
+
+## macOS & Linux Versions
+- **macOS — UNRELEASED (Not Yet Fully Released)**: The native macOS `.app` / `.zip` build is currently **unreleased** and still in development. Mac users should use Tampermonkey + [`solascore.user.js`](solascore.user.js) in Chrome or Brave until the full macOS desktop release is ready. *(Experimental build files are in [`macos/`](macos/) and [`Instructions/macOS-Instructions.txt`](Instructions/macOS-Instructions.txt).)*
+- **Linux (`Solas-Client-Ubuntu.zip`, `Solas-Client-Debian.zip`, `Solas-Client-Arch.zip`)**: Pick the archive for your distro, run its `install-*.sh` script, and launch `./solasclient`. See `Instructions/HOW-TO-LAUNCH-ALL-OS.txt` (or root `HOW-TO-LAUNCH.txt`).
+
+*Not associated with BWD, made by @drag_los on discord.
+
+Made by Lanrad.

@@ -1,0 +1,21 @@
+================================================================================
+SOLAS CLIENT — UBUNTU LAUNCH INSTRUCTIONS
+*Not associated with BWD, made by @drag_los on discord.
+================================================================================
+
+1. Extract "Solas-Client-Ubuntu.zip":
+   unzip Solas-Client-Ubuntu.zip -d ~/SolasClient
+   cd ~/SolasClient
+
+2. Make executable & install Ubuntu runtime packages:
+   chmod +x install-ubuntu.sh solasclient build-ubuntu-rust.sh
+   ./install-ubuntu.sh
+
+3. Launch Solas Client:
+   ./solasclient
+   (Or launch "Solas Client" from your Ubuntu application grid.)
+
+4. Press RIGHT SHIFT anytime in-game to open the Solas mod menu!
+   Optional: Run ./build-ubuntu-rust.sh if you have Rust installed and want a
+   native compiled binary instead of the lightweight GTK/WebKit2 wrapper.
+================================================================================

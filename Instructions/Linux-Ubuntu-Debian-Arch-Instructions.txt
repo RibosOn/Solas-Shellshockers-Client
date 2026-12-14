@@ -1,0 +1,34 @@
+================================================================================
+SOLAS CLIENT — LINUX INSTRUCTIONS (UBUNTU / DEBIAN / ARCH)
+*Not associated with BWD, made by @drag_los on discord.
+================================================================================
+
+Download/copy the zip matching your Linux distribution:
+  - Ubuntu:  Solas-Client-Ubuntu.zip
+  - Debian:  Solas-Client-Debian.zip
+  - Arch:    Solas-Client-Arch.zip
+
+1. UBUNTU (22.04 / 24.04+)
+   unzip Solas-Client-Ubuntu.zip -d ~/SolasClient
+   cd ~/SolasClient
+   chmod +x install-ubuntu.sh solasclient build-ubuntu-rust.sh
+   ./install-ubuntu.sh
+   ./solasclient
+
+2. DEBIAN (11 / 12 / 13+)
+   unzip Solas-Client-Debian.zip -d ~/SolasClient
+   cd ~/SolasClient
+   chmod +x install-debian.sh solasclient build-debian-rust.sh
+   ./install-debian.sh
+   ./solasclient
+
+3. ARCH LINUX / MANJARO / ENDEAVOUROS
+   unzip Solas-Client-Arch.zip -d ~/SolasClient
+   cd ~/SolasClient
+   chmod +x install-arch.sh solasclient build-arch-rust.sh
+   ./install-arch.sh
+   ./solasclient
+   (Optional native Rust binary: run ./build-arch-rust.sh or makepkg -si)
+
+4. Once in-game, press RIGHT SHIFT (R-SHIFT) to open the Solas mod menu!
+================================================================================

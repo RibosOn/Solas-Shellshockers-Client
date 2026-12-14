@@ -1,0 +1,20 @@
+================================================================================
+SOLAS CLIENT — WINDOWS LAUNCH INSTRUCTIONS
+*Not associated with BWD, made by @drag_los on discord.
+================================================================================
+
+1. Right-click the downloaded .zip archive and click "Extract All..." to unzip it.
+   (Do NOT run the .exe directly from inside the compressed zip window.)
+2. Open the extracted Solas Client folder.
+3. Keep "WebView2Loader.dll" next to "solasclient.exe" in the same folder.
+4. Double-click "solasclient.exe" to launch.
+5. If Windows SmartScreen blocks launch ("Windows protected your PC"):
+   - Click "More info" (or "More details") under the message.
+   - Click the "Run anyway" button that appears at the bottom.
+6. Press RIGHT SHIFT (R-SHIFT) in-game to toggle the Solas mod menu!
+
+Notes:
+- FPS is VSync-capped by default to keep GPU and RAM usage low.
+- Built-In AdBlocker is enabled by default under Performance.
+- Photobooth 3D models only load on-demand when an item is selected.
+================================================================================

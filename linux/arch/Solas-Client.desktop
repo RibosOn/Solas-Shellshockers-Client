@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Solas Client
+Comment=Solas Client for Shell Shockers (Not associated with BWD, made by @drag_los on discord.)
+Exec=__SOLAS_DIR__/solasclient
+Icon=solas-client
+Terminal=false
+Categories=Game;ActionGame;
+StartupNotify=true
