@@ -1,4 +1,4 @@
-// 01-engine-patches.js — Engine Backbone, Performance Optimizations, Rust/Babylon Hooks
+// 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
 const SH_CORE_VER = "1.2.0";
 window.SH_VERSION = SH_CORE_VER;
@@ -124,6 +124,7 @@ window.__shPerfState = window.__shPerfState || {
   hideShellBurst: false,
   noBulletProjectiles: false,
   noParticles: false,
+  driverVsyncBypassed: false,
   showMs: false,
   hideFps: false
 };
@@ -417,7 +418,10 @@ try {
 
 window.__shSetMonitorHz = function (hz) {
   const n = Math.round(Number(hz) || 0);
-  if (n >= 30 && n <= 1000) window.__shPerfState.monitorHz = n;
+  if (n >= 30 && n <= 1000) {
+    window.__shPerfState.monitorHz = n;
+    window.__shSyncRustWorker && window.__shSyncRustWorker();
+  }
 };
 
 window.__shEffectiveMonitorHz = function () {
@@ -468,8 +472,14 @@ window.__shEffectiveMonitorHz = function () {
               }
             }
             const S = window.__shPerfState;
+            const prevBypass = driverVsyncBypassed;
+            const prevHz = S.detectedHz;
             S.detectedHz = snapped;
             driverVsyncBypassed = S.monitorHz >= 30 && rawHz > S.monitorHz * 1.15;
+            S.driverVsyncBypassed = driverVsyncBypassed;
+            if ((driverVsyncBypassed !== prevBypass || snapped !== prevHz) && window.__shSyncRustWorker) {
+              window.__shSyncRustWorker();
+            }
           }
         }
       }
@@ -617,10 +627,9 @@ window.__shEffectiveMonitorHz = function () {
 })();
 
 // 3. Engine Detection & Poll Scheduler
-window.__shRustGame = function (src) {
-  if (typeof src === "string") return src.indexOf("rust/worker.js") >= 0 || src.indexOf("Rust engine") >= 0;
-  if (window.__shEngine) return window.__shEngine === "rust";
-  return !!window.extern && !(window.P && window.P.scene);
+window.__shEngine = "rust";
+window.__shRustGame = function () {
+  return true;
 };
 
 window.__shPoll = (function () {
@@ -701,7 +710,7 @@ window.__shPatches = (function () {
     const missed = [];
     const skipped = [];
     const t0 = performance.now();
-    window.__shEngine = window.__shRustGame(src) ? "rust" : (window.__shEngine || "babylon");
+    window.__shEngine = "rust";
 
     for (let i = 0; i < patches.length; i++) {
       try {
@@ -789,21 +798,31 @@ window.__shPatches = (function () {
   };
 })();
 
-// Live state & kill event bus consumed by Lanrad Stats, Combo Meter, and Comic Popups
+// Live state & event buses consumed by Lanrad Stats, Crosshair Pro, Combo Meter, and Comic Popups
 window.__shState = {
   players: [],
   myPlayerIdx: null,
   myName: "",
+  gunClass: "",
+  weaponName: "",
+  scoped: false,
+  inPlay: false,
   mapName: "",
   serverUrl: "",
   liveFps: 0,
   lastFpsAt: 0,
-  killListeners: new Set()
+  killListeners: new Set(),
+  weaponListeners: new Set()
 };
 
 window.__shOnKillEvent = function (fn) {
   window.__shState.killListeners.add(fn);
   return () => window.__shState.killListeners.delete(fn);
+};
+
+window.__shOnWeaponChange = function (fn) {
+  window.__shState.weaponListeners.add(fn);
+  return () => window.__shState.weaponListeners.delete(fn);
 };
 
 window.__shKill = function (killer, victim, weaponName) {
@@ -812,13 +831,11 @@ window.__shKill = function (killer, victim, weaponName) {
   });
 };
 
-// Fair-play shellshock.js patches
+// Fair-play shellshock.js patches (Rust/WASM engine)
 (function registerGamePatches() {
   const W = window.__shPatches;
-  const R = (s) => window.__shRustGame(s);
   const once = (s, t) => { const a = s.indexOf(t); return a >= 0 && s.indexOf(t, a + t.length) < 0 ? a : -1; };
   const put = (s, at, t) => s.slice(0, at) + t + s.slice(at);
-  const replaceAll = String.prototype.replaceAll;
 
   window.__shFormatFps = function (val) {
     const rawNum = parseFloat(val);
@@ -828,30 +845,20 @@ window.__shKill = function (killer, victim, weaponName) {
     }
     const S = window.__shPerfState;
     if (S.hideFps) return "";
-    if (S.showMs) {
-      if (rawNum > 0) return (1000 / rawNum).toFixed(1);
-    }
+    if (S.showMs && rawNum > 0) return (1000 / rawNum).toFixed(1);
     return val;
-  };
-
-  window.__shScopeMask = function () {
-    return window.__shPerfState.hideScopeLines ? 0 : 536870912;
   };
 
   W.add("fps-display", (i) => {
     const k = once(i, 'this.text("FPS",');
-    if (k >= 0) {
-      const s = k + 16;
-      let depth = 1, j = s;
-      for (; j < i.length && depth && j - s < 300; j++) {
-        if (i[j] === "(") depth++;
-        else if (i[j] === ")") depth--;
-      }
-      if (!depth) return put(put(i, j - 1, ")"), s, "window.__shFormatFps(");
+    if (k < 0) return null;
+    const s = k + 16;
+    let depth = 1, j = s;
+    for (; j < i.length && depth && j - s < 300; j++) {
+      if (i[j] === "(") depth++;
+      else if (i[j] === ")") depth--;
     }
-    if (R(i)) return i;
-    const r = /(document\.getElementById\("FPS"\)\.innerText=)(.*?)}/.exec(i);
-    return r ? replaceAll.call(i, r[0], `${r[1]}window.__shFormatFps(${r[2]})}`) : i;
+    return !depth ? put(put(i, j - 1, ")"), s, "window.__shFormatFps(") : i;
   });
 
   W.add("players", (i) => {
@@ -859,71 +866,17 @@ window.__shKill = function (killer, victim, weaponName) {
     if (r && once(i, r[0]) >= 0) {
       return put(i, r.index + r[0].length - 1, ",window.__shRoster&&window.__shRoster(this)");
     }
-    if (R(i)) return i;
-    const k = i.indexOf("[this.playerIdx]");
-    let j = k;
-    for (; j > 0 && /[\w$]/.test(i[j - 1]);) j--;
-    if (k < 1 || j === k) return i;
-    const l = i.slice(j, k);
-    return replaceAll.call(i, `${l}=[]`, `${l}=[],window.players=${l}`);
-  });
-
-  W.add("my-player-idx", (i) => {
-    if (R(i)) return null;
-    const s = /gameJoined_ received"\),(\w+)=\w+\.unPackInt8U\(\)/.exec(i) || /([A-Z]{2})=[A-Za-z$_]+\.unPackInt8U\(\)/.exec(i);
-    return s ? replaceAll.call(i, s[0], `${s[0]},window.myPlayerIdx=${s[1]}`) : i;
+    return null;
   });
 
   W.add("trade-kills", (i) => {
     if (i.includes("__shRosterKill") || i.includes("__shKill")) return i;
     const o = /onKilled\(([\w$]+),([\w$]+)\)\{/.exec(i);
-    if (o && once(i, o[0]) >= 0) {
-      let out = put(i, o.index + o[0].length, `window.__shRosterKill&&window.__shRosterKill(this,${o[1]});`);
-      const c = /countKill:([\w$]+)=>\{const ([\w$]+)=([\w$]+)\[\1\.dmgType\]\?\3\[\1\.dmgType\]\.name:"";/.exec(out);
-      return c && once(out, c[0]) >= 0 ? put(out, c.index + c[0].length, `window.__shDmgTypes=${c[3]};`) : out;
-    }
-    if (R(i)) return i;
-    const a = i.indexOf(".isDead()||(");
-    if (a < 0 || i.indexOf(".isDead()||(", a + 1) >= 0) return i;
-    let j = a;
-    for (; j > 0 && /[\w$]/.test(i[j - 1]);) j--;
-    const k = i.slice(j, a);
-    if (!k || i[j - 1] === "." || !i.startsWith(k + ".scoreKill()", a + 12)) return i;
-    const esc = (n) => n.replace(/\$/g, "\\$");
-    const v = RegExp("[^\\w$]" + esc(k) + "&&([\\w$]+)&&[\\w$]+\\(" + esc(k) + ",\\1\\)").exec(i.slice(a, a + 4000));
-    return v ? i.slice(0, j) + `(typeof window.__shKill=="function"&&window.__shKill(${k},${v[1]}),` + i.slice(j, a + 9) + ")" + i.slice(a + 9) : i;
+    if (!o || once(i, o[0]) < 0) return null;
+    let out = put(i, o.index + o[0].length, `window.__shRosterKill&&window.__shRosterKill(this,${o[1]});`);
+    const c = /countKill:([\w$]+)=>\{const ([\w$]+)=([\w$]+)\[\1\.dmgType\]\?\3\[\1\.dmgType\]\.name:"";/.exec(out);
+    return c && once(out, c[0]) >= 0 ? put(out, c.index + c[0].length, `window.__shDmgTypes=${c[3]};`) : out;
   });
-
-  W.add("scope-lines", (src) => {
-    if (R(src)) return null;
-    const a = /,this\.(..)\.position\.z=2/.exec(src);
-    if (!a || !a[1]) return src;
-    const r = a[1];
-    return replaceAll.call(
-      src,
-      `this.${r}.applyFog=!1,this.${r}.layerMask=536870912,`,
-      `this.${r}.applyFog=!1,this.${r}.layerMask=window.__shScopeMask(),this.${r}._shScopeMesh=1,`
-    );
-  });
-
-  W.add("bullet-splats", (src) => {
-    if (R(src)) return null;
-    const mark = "/*sh-bullet-splats*/";
-    if (src.includes(mark)) return src;
-    const anchor = "if(this.hitsMap){";
-    const at = src.indexOf(anchor);
-    if (at < 0 || src.indexOf(anchor, at + anchor.length) >= 0) return src;
-    const block = src.slice(at, at + 850);
-    const matches = Array.from(block.matchAll(/;!function\([\w$,]+\)\{var ([\w$]+)=([\w$]+)\.getSprite\(0\);\1\.animLength=20\*Math\.random\(\)\+30,/g));
-    if (matches.length !== 1 || !block.includes("this.remove()")) return src;
-    const point = at + matches[0].index + 1;
-    return src.slice(0, point) + mark + "!window.__shHideBulletSplats&&function" + src.slice(point + "!function".length);
-  });
-
-  W.add("menu-stutter", (i) => R(i) ? null : i.replace(
-    /new\(window\[([\w$]+)\("0x0"\)\]\)\(\(?[\w$]+\)?=>\{[^{}]*\{[^{}]*>3e6[^{}]*\}\}\)\)\[\1\("0x5"\)\]\(document,\{childList:!0,subtree:!0\}\)/,
-    "void 0"
-  ));
 })();
 
 // 5. Rust Engine Web Worker Telemetry Wrapper (read-only observation for live stats & HUD)
@@ -1016,6 +969,183 @@ window.__shKill = function (killer, victim, weaponName) {
     });
   };
 
+  window.__shPatchRustWorker = function (code) {
+    let out = String(code || "");
+    if (out.includes("self.__shOnCfg")) return out;
+    out = out.replace(
+      'GL_OPTIONS={antialias:!1,alpha:!0,premultipliedAlpha:!0,stencil:!1,preserveDrawingBuffer:!1,powerPreference:"default"}',
+      'GL_OPTIONS={antialias:!1,alpha:!0,premultipliedAlpha:!0,stencil:!1,preserveDrawingBuffer:!1,powerPreference:(self.__shCfg&&self.__shCfg.gpuHighPerf?"high-performance":"default")}'
+    );
+    out = out.replace(
+      'nextFrame="function"==typeof requestAnimationFrame?t=>requestAnimationFrame(t):t=>setTimeout((()=>t(performance.now())),16)',
+      'nextFrame=t=>(self.__shNextFrame?self.__shNextFrame(t):requestAnimationFrame(t))'
+    );
+    out = out.replace(
+      'fit(t){const e=this.canvas,s=Math.max(1,Math.round(this.cssW*t)),i=Math.max(1,Math.round(this.cssH*t));',
+      'fit(t){const e=this.canvas,m=self.__shResScale?self.__shResScale(this.cssW,this.cssH):1,s=Math.max(1,Math.round(this.cssW*t*m)),i=Math.max(1,Math.round(this.cssH*t*m));'
+    );
+    out = out.replace(
+      'v.add_props(y,"bullet","glow",!1)',
+      '(d._shMunitions=y,!(self.__shCfg&&self.__shCfg.noBulletProjectiles)&&(v.add_props(y,"bullet","glow",!1),d._shBulletsAdded=!0))'
+    );
+    out = out.replace(
+      'v.set_particle_atlas(R),v.set_skybox(...M);for(const t of[R,...M])t.close();',
+      '(this._shSaveParticles&&this._shSaveParticles(R),v.set_particle_atlas(R),v.set_skybox(...M));for(const t of M)t.close();this._shApplyParticles&&this._shApplyParticles(v);'
+    );
+    out = out.replace(
+      'self.onmessage=t=>engine.receive(t.data)',
+      'self.onmessage=t=>engine.receive(t.data);engine._shLastParticleKey=0;engine._shSaveParticles=function(R){try{this._shRawParticles&&this._shRawParticles!==R&&this._shRawParticles.close()}catch(_){}this._shRawParticles=R};engine._shApplyParticles=function(g){self.__shApplyParticlesToEngine&&self.__shApplyParticlesToEngine(this,g)};self.__shOnCfg=function(cfg){try{if(cfg.hidden!==undefined&&cfg.bgGpuSaver)engine.setVisible(!cfg.hidden);engine._shApplyParticles();if(engine.match&&engine.match.game&&engine.match._shMunitions&&!engine.match._shBulletsAdded&&!cfg.noBulletProjectiles){engine.match.game.add_props(engine.match._shMunitions,"bullet","glow",!1);engine.match._shBulletsAdded=!0}if(engine.match&&engine.match.running)engine.wake()}catch(_){}}'
+    );
+    return out;
+  };
+
+  function buildWorkerCfgSnapshot() {
+    const S = window.__shPerfState;
+    return {
+      uncapFps: !!S.uncapFps,
+      defaultFpsCap: Number(S.defaultFpsCap) || 0,
+      monitorHz: Number(S.monitorHz) || 0,
+      driverVsyncBypassed: !!S.driverVsyncBypassed,
+      targetFps: Number(S.targetFps) || 0,
+      menuFps: Number(S.menuFps) || 0,
+      gpuHighPerf: S.gpuHighPerf !== false,
+      bgGpuSaver: S.bgGpuSaver !== false,
+      renderScaleEnabled: S.renderScaleEnabled !== false,
+      renderScalePct: Number(S.renderScalePct) || 0,
+      hideBulletSplats: !!S.hideBulletSplats,
+      hideExplosionFire: !!S.hideExplosionFire,
+      hideYolk: !!S.hideYolk,
+      hideSplats: !!S.hideSplats,
+      hideShellBurst: !!S.hideShellBurst,
+      noBulletProjectiles: !!S.noBulletProjectiles,
+      noParticles: !!S.noParticles,
+      hidden: typeof document !== "undefined" ? !!document.hidden : false,
+      pointerLocked: typeof document !== "undefined" ? !!document.pointerLockElement : false
+    };
+  }
+
+  function buildRustBootstrapSource(absWorkerUrl, initCfg) {
+    return `(async function(){
+self.__shCfg=${JSON.stringify(initCfg)};
+const nRAF="function"==typeof requestAnimationFrame?requestAnimationFrame.bind(self):cb=>setTimeout(()=>cb(performance.now()),16);
+let mc=null,lastAt=0,nextCapAt=0;
+self.__shResScale=function(w,h){
+  const c=self.__shCfg;
+  if(!c.renderScaleEnabled)return 1;
+  if(c.renderScalePct>0)return Math.max(0.5,Math.min(1,c.renderScalePct/100));
+  return w*h>2600000?Math.max(0.65,Math.min(1,Math.sqrt(2073600/(w*h)))):1;
+};
+function scheduleFast(cb){
+  if(typeof MessageChannel==="function"){
+    if(!mc)mc=new MessageChannel();
+    mc.port1.onmessage=()=>cb(performance.now());
+    mc.port2.postMessage(null);
+  }else setTimeout(()=>cb(performance.now()),0);
+}
+self.__shNextFrame=function(cb){
+  const c=self.__shCfg;
+  if(c.hidden&&c.bgGpuSaver)return setTimeout(()=>cb(performance.now()),500);
+  if(!c.uncapFps){
+    const cap=c.defaultFpsCap>=30?c.defaultFpsCap:(c.driverVsyncBypassed&&c.monitorHz>=30?c.monitorHz:0);
+    if(cap<=0){nextCapAt=0;return nRAF(cb);}
+    const interval=1000/cap,jitter=Math.min(1.6,interval*0.22);
+    const tick=now=>{
+      const t=now>0?now:performance.now();
+      if(nextCapAt<=0||t-nextCapAt>interval*2)nextCapAt=t+interval;
+      else if(t+jitter<nextCapAt)return nRAF(tick);
+      else nextCapAt+=interval;
+      cb(t);
+    };
+    return nRAF(tick);
+  }
+  nextCapAt=0;
+  const cap=(!c.pointerLocked&&c.menuFps>0)?c.menuFps:(c.targetFps>0?c.targetFps:0);
+  if(cap<=0)return scheduleFast(now=>{lastAt=now;cb(now);});
+  const interval=1000/cap,rem=interval-(performance.now()-lastAt);
+  if(rem>=1.2)return setTimeout(()=>scheduleFast(now=>{lastAt=now;cb(now);}),Math.max(1,Math.floor(rem-0.5)));
+  return scheduleFast(now=>{lastAt=now;cb(now);});
+};
+const GROUPS=[
+  ["hideShellBurst",[[0,0],[3,0],[4,0],[5,0],[6,0]]],
+  ["hideYolk",[[2,0],[7,0]]],
+  ["hideExplosionFire",[[1,0],[0,1],[8,1],[10,1],[14,1],[15,1],[0,2],[8,2]]],
+  ["hideSplats",[[1,2],[4,3]]],
+  ["hideBulletSplats",[[3,2],[8,0],[9,0],[10,0],[11,0],[12,0],[13,0],[14,0],[15,0]]]
+];
+self.__shApplyParticlesToEngine=function(eng,gameOver){
+  const g=gameOver||(eng.match&&eng.match.game),raw=eng._shRawParticles;
+  if(!g||!raw)return;
+  const c=self.__shCfg;
+  let key=c.noParticles?1:0;
+  for(let i=0;i<GROUPS.length;i++)if(c[GROUPS[i][0]])key|=(1<<(i+1));
+  if(key===eng._shLastParticleKey&&!gameOver)return;
+  eng._shLastParticleKey=key;
+  if(key===0){try{g.set_particle_atlas(raw);}catch(_){}return;}
+  if(typeof OffscreenCanvas!=="function"||typeof createImageBitmap!=="function")return;
+  if(c.noParticles){
+    const oc=new OffscreenCanvas(16,16);
+    createImageBitmap(oc).then(b=>{try{if(eng.match&&(!eng.match.game||eng.match.game===g))g.set_particle_atlas(b);}finally{b.close();}}).catch(()=>{});
+    return;
+  }
+  const oc=eng._shPCanvas||(eng._shPCanvas=new OffscreenCanvas(raw.width,raw.height));
+  if(oc.width!==raw.width||oc.height!==raw.height){oc.width=raw.width;oc.height=raw.height;}
+  const ctx=oc.getContext("2d");
+  if(!ctx)return;
+  ctx.clearRect(0,0,oc.width,oc.height);
+  ctx.drawImage(raw,0,0);
+  for(const [flag,cells] of GROUPS){
+    if(!c[flag])continue;
+    for(const [cx,cy] of cells)ctx.clearRect(cx*128,cy*128,128,128);
+  }
+  createImageBitmap(oc).then(b=>{try{if(eng.match&&(!eng.match.game||eng.match.game===g))g.set_particle_atlas(b);}finally{b.close();}}).catch(()=>{});
+};
+const patchFn=${window.__shPatchRustWorker.toString()};
+const q=[];
+self.onmessage=ev=>q.push(ev);
+const workerUrl=${JSON.stringify(absWorkerUrl)};
+try{
+  const r=await fetch(workerUrl);
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const patched=patchFn(await r.text());
+  const b=URL.createObjectURL(new Blob([patched],{type:"text/javascript"}));
+  try{await import(b);}finally{URL.revokeObjectURL(b);}
+}catch(_){
+  await import(workerUrl);
+}
+const realOnMsg=self.onmessage;
+self.onmessage=ev=>{
+  const d=ev&&ev.data;
+  if(Array.isArray(d)&&d[0]==="__shCfg"){
+    Object.assign(self.__shCfg,d[1]||{});
+    self.__shOnCfg&&self.__shOnCfg(self.__shCfg);
+    return;
+  }
+  return realOnMsg&&realOnMsg.call(self,ev);
+};
+self.__shOnCfg&&self.__shOnCfg(self.__shCfg);
+while(q.length)self.onmessage(q.shift());
+})();`;
+  }
+
+  let activeRust = null;
+  window.__shSyncRustWorker = function () {
+    if (!activeRust || !activeRust.post) return;
+    try { activeRust.post(["__shCfg", buildWorkerCfgSnapshot()]); } catch (_) {}
+  };
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => window.__shSyncRustWorker());
+    document.addEventListener("pointerlockchange", () => window.__shSyncRustWorker());
+  }
+
+  function resolveAbsUrl(href) {
+    try {
+      if (typeof URL === "function") {
+        return new URL(href, (window.location && window.location.href) || (typeof document !== "undefined" && document.baseURI) || "https://shellshock.io/").href;
+      }
+    } catch (_) {}
+    return String(href || "");
+  }
+
   if (typeof window.Worker === "function" && !window.Worker.__shWrapped) {
     const NativeWorker = window.Worker;
     const WORKER_RX = /(?:^|\/)rust\/worker\.js(?:[?#]|$)/;
@@ -1023,12 +1153,27 @@ window.__shKill = function (killer, victim, weaponName) {
       const href = String(url || "");
       const isRust = WORKER_RX.test(href);
       if (isRust) window.__shEngine = "rust";
-      const w = arguments.length > 1 ? new NativeWorker(url, opts) : new NativeWorker(url);
+      let w;
+      if (isRust && typeof Blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        try {
+          const absUrl = resolveAbsUrl(href);
+          const boot = buildRustBootstrapSource(absUrl, buildWorkerCfgSnapshot());
+          const blobUrl = URL.createObjectURL(new Blob([boot], { type: "text/javascript" }));
+          w = new NativeWorker(blobUrl, Object.assign({}, opts || {}, { type: "module" }));
+          setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (_) {} }, 15000);
+        } catch (_) {
+          w = arguments.length > 1 ? new NativeWorker(url, opts) : new NativeWorker(url);
+        }
+      } else {
+        w = arguments.length > 1 ? new NativeWorker(url, opts) : new NativeWorker(url);
+      }
       if (!isRust) return w;
 
       try {
         const clients = new Map();
         const nativePost = w.postMessage.bind(w);
+        activeRust = { worker: w, post: nativePost, lastW: 0, lastH: 0 };
+        window.__shActiveRustWorker = activeRust;
         const getClient = (id) => {
           let c = clients.get(id);
           if (!c) clients.set(id, (c = { slow: { roster: [] }, hud: null }));
@@ -1037,7 +1182,10 @@ window.__shKill = function (killer, victim, weaponName) {
         w.postMessage = function (msg) {
           try {
             if (Array.isArray(msg)) {
-              if (msg[0] === "wsOpen" && typeof msg[2] === "string") window.__shState.serverUrl = msg[2];
+              if (msg[0] === "size") {
+                activeRust.lastW = Number(msg[1]) || 0;
+                activeRust.lastH = Number(msg[2]) || 0;
+              } else if (msg[0] === "wsOpen" && typeof msg[2] === "string") window.__shState.serverUrl = msg[2];
               else if (msg[0] === "match" && typeof msg[3] === "string") {
                 const m = /"name"\s*:\s*"([^"]+)"/.exec(msg[3]);
                 if (m) window.__shState.mapName = m[1];
@@ -1053,7 +1201,22 @@ window.__shKill = function (killer, victim, weaponName) {
           if (!Array.isArray(msg) || msg[0] !== "frame") return;
           try {
             const c = getClient(msg[1]);
-            if (typeof msg[4] === "string" && msg[4]) c.hud = JSON.parse(msg[4]);
+            if (typeof msg[4] === "string" && msg[4]) {
+              c.hud = JSON.parse(msg[4]);
+              if (c.hud && typeof c.hud === "object") {
+                const prevGun = window.__shState.gunClass;
+                const prevWep = window.__shState.weaponName;
+                if (typeof c.hud.gunClass === "string") window.__shState.gunClass = c.hud.gunClass;
+                if (typeof c.hud.weaponName === "string") window.__shState.weaponName = c.hud.weaponName;
+                window.__shState.scoped = !!c.hud.scoped;
+                window.__shState.inPlay = !!c.hud.inPlay;
+                if (window.__shState.gunClass !== prevGun || window.__shState.weaponName !== prevWep) {
+                  window.__shState.weaponListeners.forEach((fn) => {
+                    try { fn(window.__shState.gunClass, window.__shState.weaponName); } catch (_) {}
+                  });
+                }
+              }
+            }
             if (typeof msg[5] === "string" && msg[5]) {
               c.slow = JSON.parse(msg[5]);
               window.__shRoster(c);
@@ -1206,16 +1369,8 @@ window.__shKill = function (killer, victim, weaponName) {
   };
 })();
 
-// 7. Babylon Scene Optimization, Render Scale, & Particle/Scope Sync
-(function installSceneSync() {
-  let hookedEngine = null;
-  let origSetScaling = null;
-  let lastScene = null;
-
-  function getScene() {
-    return window.P && window.P.scene ? window.P.scene : null;
-  }
-
+// 7. Rust/WASM Renderer Optimization, Render Scale, & Particle Sync
+(function installRustRendererSync() {
   function applyUltrawideCss() {
     if (typeof document === "undefined") return;
     const on = !!(window.__shPerfState.renderScaleEnabled && window.__shPerfState.ultrawideHud !== false);
@@ -1227,7 +1382,7 @@ window.__shKill = function (killer, victim, weaponName) {
           cssEl = document.createElement("style");
           cssEl.id = "solas-ultrawide-css";
           cssEl.textContent = `
-            #canvas { width: 100vw !important; height: 100vh !important; }
+            #rustCanvas, #canvas { width: 100vw !important; height: 100vh !important; }
             @media (min-aspect-ratio: 20/9) {
               #inGameUI, #pausePopupWrap, .home-screen-ui {
                 max-width: min(100vw, calc(100vh * 1.9)) !important;
@@ -1248,90 +1403,26 @@ window.__shKill = function (killer, victim, weaponName) {
 
   window.__shApplyRenderScale = function () {
     applyUltrawideCss();
-    const sc = getScene();
-    const eng = sc && sc.getEngine ? sc.getEngine() : null;
-    if (!eng || typeof eng.setHardwareScalingLevel !== "function") return;
-    const scaleRatio = (Number(window.__shNativeDpr) || 1) / Math.max(0.45, computeEffectiveGameDpr());
-    const extra = Math.max(0.5, Math.min(2.0, Number(window.__shPerfState.renderScale) || 1));
-    const targetLevel = Math.max(0.5, Math.min(2.5, scaleRatio * extra));
-    if (eng !== hookedEngine) {
-      hookedEngine = eng;
-      origSetScaling = eng.setHardwareScalingLevel;
-      eng.setHardwareScalingLevel = function (lvl) {
-        const sr = (Number(window.__shNativeDpr) || 1) / Math.max(0.45, computeEffectiveGameDpr());
-        const ex = Math.max(0.5, Math.min(2.0, Number(window.__shPerfState.renderScale) || 1));
-        return origSetScaling.call(this, (+lvl || 1) * sr * ex);
-      };
-    }
-    origSetScaling.call(eng, targetLevel);
-    if (typeof eng.resize === "function") {
-      try { eng.resize(); } catch (_) {}
+    window.__shSyncRustWorker && window.__shSyncRustWorker();
+    const ar = window.__shActiveRustWorker;
+    if (ar && ar.post && ar.lastW > 0 && ar.lastH > 0) {
+      try { ar.post(["size", ar.lastW, ar.lastH]); } catch (_) {}
     }
   };
 
-  let lastDpr = Number(window.devicePixelRatio) || 1;
   window.__shSyncCanvasResolution = function () {
-    const curDpr = Number(window.devicePixelRatio) || 1;
-    const sc = getScene();
-    const eng = sc && sc.getEngine ? sc.getEngine() : null;
-    if (eng && typeof eng.resize === "function") {
-      try { eng.resize(); } catch (_) {}
-    }
-    if (curDpr !== lastDpr) {
-      lastDpr = curDpr;
-      window.__shApplyRenderScale();
-    }
+    window.__shApplyRenderScale();
   };
 
   window.__shApplyParticles = function () {
     const S = window.__shPerfState;
     window.__shHideBulletSplats = !!(S.hideBulletSplats || S.noParticles);
-    const sc = getScene();
-    if (!sc) return;
-    try { sc.particlesEnabled = !S.noParticles; } catch (_) {}
-    try {
-      const sm = sc.spriteManagers || [];
-      for (let i = 0; i < sm.length; i++) {
-        const mgr = sm[i];
-        if (!mgr || !mgr.sprites) continue;
-        if (!mgr._shOrigRender && typeof mgr.oldRender === "function") {
-          mgr._shOrigRender = mgr.oldRender;
-          const len = mgr.sprites.length;
-          mgr._shKind = len === 300 && mgr.blendMode === 1 ? "fire" : len === 400 ? "shell" : len === 100 ? "yolk" : len === 20 ? "splat" : "other";
-          mgr.oldRender = function () {
-            if (!mgr._shSuppress) mgr._shOrigRender.apply(this, arguments);
-          };
-        }
-        if (mgr._shOrigRender) {
-          const k = mgr._shKind;
-          mgr._shSuppress = S.noParticles || (k === "fire" && S.hideExplosionFire) || (k === "shell" && S.hideShellBurst) || (k === "yolk" && S.hideYolk) || (k === "splat" && S.hideSplats);
-        }
-      }
-      const meshes = sc.meshes || [];
-      for (let i = 0; i < meshes.length; i++) {
-        const m = meshes[i];
-        if (m && m._shScopeMesh) m.layerMask = window.__shScopeMask();
-        if (m && m._sourceMesh !== undefined && m.name === "") {
-          m.isVisible = !(S.noBulletProjectiles || S.noParticles);
-        }
-      }
-    } catch (e) {
-      window.__shErr("scene.particles", e);
-    }
+    window.__shSyncRustWorker && window.__shSyncRustWorker();
   };
 
   window.__shPoll(() => {
-    const sc = getScene();
-    if (!sc) return;
-    if (sc !== lastScene) {
-      lastScene = sc;
-      sc.skipPointerMovePicking = true;
-      sc.skipFrustumClipping = false;
-      window.__shApplyRenderScale();
-    }
-    window.__shApplyParticles();
     if (window.__shPerfState.legacySounds) window.__shSetLegacySounds(true);
-  }, 1500, { inMatch: true });
+  }, 2000, { inMatch: true });
 })();
 
 // 8. Live GPU & FPS Diagnostic Tool
@@ -1371,7 +1462,7 @@ window.__shFpsDiagnostic = async function () {
     fps,
     renderer,
     aa,
-    engine: window.__shEngine || "auto",
+    engine: "rust-wasm",
     uncapFps: S.uncapFps,
     targetFps: S.targetFps,
     renderScale: S.renderScale,

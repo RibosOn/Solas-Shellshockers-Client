@@ -16,6 +16,7 @@ for (const f of [...allJsFiles, CORE_FILE]) {
   assert.ok(!/this\.inventory\[/.test(txt), `Forbidden inventory bypass found in ${f}`);
   assert.ok(!/adsBlocked\s*=/.test(txt), `Forbidden adblock bypass found in ${f}`);
   assert.ok(!/aimbot|wallhack/i.test(txt), `Forbidden cheat string found in ${f}`);
+  assert.ok(!/P\.scene|babylonjs-canvas|setHardwareScalingLevel|spriteManagers|skipPointerMovePicking/.test(txt), `Dead Babylon reference found in ${f}`);
 }
 
 const coreText = fs.readFileSync(CORE_FILE, "utf8");
@@ -183,6 +184,21 @@ doc.documentElement.isConnected = true;
 doc.documentElement.appendChild(doc.head);
 doc.documentElement.appendChild(doc.body);
 
+const mockWorkers = [];
+class MockWorker {
+  constructor(url, opts) {
+    this.url = String(url);
+    this.opts = opts || null;
+    this.posted = [];
+    this.listeners = {};
+    mockWorkers.push(this);
+  }
+  postMessage(msg) { this.posted.push(msg); }
+  addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  removeEventListener(ev, fn) { if (this.listeners[ev]) this.listeners[ev] = this.listeners[ev].filter((f) => f !== fn); }
+  emitMessage(data) { (this.listeners.message || []).forEach((fn) => fn({ data })); }
+}
+
 let origPhotoCalls = 0;
 let origNotifyCalls = 0;
 const fetchCalls = [];
@@ -191,6 +207,7 @@ const sandbox = {
   innerWidth: 1920,
   innerHeight: 1080,
   devicePixelRatio: 1,
+  Worker: MockWorker,
   setTimeout,
   clearTimeout,
   setInterval,
@@ -488,6 +505,67 @@ assert.ok(srStyle && srStyle._text.includes("#ss-replay-mod") && !emojiRe.test(s
 R.setEnabled("shellshockers-replay-mod", false, true);
 assert.equal(sr.status().running, false, "ssReplayMod should stop cleanly when disabled");
 sr.set({ fullSession: false, format: "mp4", resolution: 720, fps: 60 });
+
+console.log("[verify] 11. Testing Rust/WASM Engine Migration & Zero-Babylon Integration...");
+assert.equal(sandbox.__shEngine, "rust", "__shEngine must be rust");
+assert.equal(typeof sandbox.__shPatchRustWorker, "function", "__shPatchRustWorker missing");
+
+const sampleWorkerSrc = `
+var GL_OPTIONS={antialias:!1,alpha:!0,premultipliedAlpha:!0,stencil:!1,preserveDrawingBuffer:!1,powerPreference:"default"},nextFrame="function"==typeof requestAnimationFrame?t=>requestAnimationFrame(t):t=>setTimeout((()=>t(performance.now())),16);
+class Engine{
+  fit(t){const e=this.canvas,s=Math.max(1,Math.round(this.cssW*t)),i=Math.max(1,Math.round(this.cssH*t));e.width!==s&&(e.width=s),e.height!==i&&(e.height=i)}
+  loadMatch(){v.add_props(y,"bullet","glow",!1),v.set_particle_atlas(R),v.set_skybox(...M);for(const t of[R,...M])t.close();}
+}
+const engine=new Engine();
+self.onmessage=t=>engine.receive(t.data)
+`;
+const patchedWorker = sandbox.__shPatchRustWorker(sampleWorkerSrc);
+assert.doesNotThrow(() => new vm.Script(patchedWorker), "Patched rust/worker.js has invalid JS syntax");
+assert.ok(patchedWorker.includes('"high-performance"'), "Patched worker missing gpuHighPerf powerPreference");
+assert.ok(patchedWorker.includes("self.__shNextFrame"), "Patched worker missing __shNextFrame hook");
+assert.ok(patchedWorker.includes("self.__shResScale"), "Patched worker missing __shResScale hook");
+assert.ok(patchedWorker.includes("noBulletProjectiles"), "Patched worker missing noBulletProjectiles hook");
+assert.ok(patchedWorker.includes("_shApplyParticles"), "Patched worker missing _shApplyParticles hook");
+assert.ok(patchedWorker.includes("self.__shOnCfg"), "Patched worker missing __shOnCfg handler");
+
+const uwCss = doc.getElementById("solas-ultrawide-css");
+assert.ok(uwCss && uwCss._text.includes("#rustCanvas"), "#solas-ultrawide-css must target #rustCanvas");
+
+R.setEnabled("world-atmosphere", true, true);
+const atmoCss = doc.getElementById("sh-atmosphere-css");
+assert.ok(atmoCss && atmoCss._text.includes("#rustCanvas"), "#sh-atmosphere-css must target #rustCanvas");
+R.setEnabled("world-atmosphere", false, true);
+
+R.setEnabled("hide-scope-lines", true, true);
+const scopeCss = doc.getElementById("sh-scope-css");
+assert.ok(scopeCss && scopeCss._text.includes("#scopeBorder"), "#sh-scope-css must style #scopeBorder");
+R.setEnabled("hide-scope-lines", false, true);
+
+const rustW = new sandbox.Worker("https://shellshock.io/rust/worker.js?abc", { type: "module" });
+assert.equal(mockWorkers.length, 1, "MockWorker was not instantiated");
+assert.ok(mockWorkers[0].url.startsWith("blob:"), "SsbWorker did not launch blob module worker for rust/worker.js");
+assert.equal(mockWorkers[0].opts && mockWorkers[0].opts.type, "module", "SsbWorker must preserve type: 'module'");
+assert.ok(sandbox.__shActiveRustWorker && sandbox.__shActiveRustWorker.worker === rustW, "__shActiveRustWorker missing");
+
+const reticleDotEl = new MockElement("div");
+reticleDotEl.id = "reticleDot";
+doc.body.appendChild(reticleDotEl);
+doc.pointerLockElement = doc.body;
+R.setEnabled("shotgun-hide-dot", true, true);
+rustW.emitMessage(["frame", 1, 16, "[]", JSON.stringify({ gunClass: "DozenGauge", weaponName: "Dozen Gauge", scoped: false, inPlay: true, me: 0 }), "", 1]);
+assert.equal(sandbox.__shState.gunClass, "DozenGauge", "Worker frame did not update __shState.gunClass");
+const sgDotCss = doc.getElementById("sh-sg-hide-dot");
+assert.ok(sgDotCss && sgDotCss._text.includes("#reticleDot"), "shotgun-hide-dot did not hide reticle via Rust gunClass");
+R.setEnabled("shotgun-hide-dot", false, true);
+doc.pointerLockElement = null;
+
+const postedBefore = mockWorkers[0].posted.length;
+R.setEnabled("hide-yolk-burst", true, true);
+R.setValue("render-scale", "scalePct", 75);
+const newMsgs = mockWorkers[0].posted.slice(postedBefore);
+assert.ok(newMsgs.some((m) => Array.isArray(m) && m[0] === "__shCfg" && m[1].hideYolk === true && m[1].renderScalePct === 75), "Rust worker did not receive __shCfg update on mod changes");
+R.setEnabled("hide-yolk-burst", false, true);
+R.setValue("render-scale", "scalePct", 0);
 
 console.log("[verify] ALL CHECKS PASSED!");
 process.exit(0);

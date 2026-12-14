@@ -51,6 +51,7 @@
       window.__shPerfState.defaultFpsCap = Math.max(0, Math.min(360, Number(vals && vals.defaultFpsCap) || 0));
       window.__shPerfState.targetFps = Number(vals && vals.targetFps) || 0;
       window.__shPerfState.menuFps = Number(vals && vals.menuFps) || 0;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
       syncNativeUncap(true);
     },
     onDisable(vals) {
@@ -59,14 +60,17 @@
         : (R.getMod("uncap-fps") && R.getMod("uncap-fps").values && R.getMod("uncap-fps").values.defaultFpsCap);
       window.__shPerfState.uncapFps = false;
       window.__shPerfState.defaultFpsCap = Math.max(0, Math.min(360, Number(capVal) || 0));
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
       syncNativeUncap(false);
     },
     onSettingChange(k, v) {
       if (k === "defaultFpsCap") {
         window.__shPerfState.defaultFpsCap = Math.max(0, Math.min(360, Number(v) || 0));
+        window.__shSyncRustWorker && window.__shSyncRustWorker();
         return;
       }
       window.__shPerfState[k] = Number(v) || 0;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
     },
     renderCustomPanel(container, mod) {
       const info = document.createElement("div");
@@ -85,7 +89,7 @@
     id: "render-scale",
     section: "performance",
     name: "3D Resolution & Ultrawide Scaler",
-    description: "Lowers GPU load with Auto Smart HiDPI scaling (works in both Rust & Babylon engines) and centers Ultrawide 21:9/32:9 HUDs.",
+    description: "Lowers GPU load with native Rust/WASM 3D resolution scaling & Auto Smart HiDPI, plus Ultrawide 21:9/32:9 HUD centering.",
     defaultEnabled: true,
     defaultBind: "",
     settings: [
@@ -117,8 +121,14 @@
     defaultEnabled: true,
     defaultBind: "",
     showInArray: false,
-    onEnable() { window.__shPerfState.bgGpuSaver = true; },
-    onDisable() { window.__shPerfState.bgGpuSaver = false; },
+    onEnable() {
+      window.__shPerfState.bgGpuSaver = true;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    },
+    onDisable() {
+      window.__shPerfState.bgGpuSaver = false;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    },
     renderCustomPanel(container) {
       const box = document.createElement("div");
       box.className = "sh-subpanel";
@@ -518,11 +528,17 @@
     id: "disable-aa",
     section: "performance",
     name: "Disable Anti-Aliasing",
-    description: "Forces antialias:false on WebGL contexts to boost GPU FPS (reload F5 to apply).",
+    description: "Forces WebGL2 antialias:false on the Rust renderer and minimizes AA overhead.",
     defaultEnabled: false,
     defaultBind: "",
-    onEnable() { window.__shPerfState.disableAA = true; },
-    onDisable() { window.__shPerfState.disableAA = false; }
+    onEnable() {
+      window.__shPerfState.disableAA = true;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    },
+    onDisable() {
+      window.__shPerfState.disableAA = false;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    }
   });
 
   R.registerMod({
@@ -532,8 +548,14 @@
     description: "Requests powerPreference: high-performance on all WebGL/OffscreenCanvas contexts.",
     defaultEnabled: true,
     defaultBind: "",
-    onEnable() { window.__shPerfState.gpuHighPerf = true; },
-    onDisable() { window.__shPerfState.gpuHighPerf = false; }
+    onEnable() {
+      window.__shPerfState.gpuHighPerf = true;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    },
+    onDisable() {
+      window.__shPerfState.gpuHighPerf = false;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    }
   });
 
   R.registerMod({
