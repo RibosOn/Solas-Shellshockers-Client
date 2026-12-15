@@ -22,6 +22,66 @@ const PHOTOBOOTH_HTML: &str = include_str!("../solas_photobooth.html");
 const WINDOW_ICON_RGBA: &[u8] = include_bytes!("../assets/solas-icon-64.rgba");
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+const SPOTIFY_BRIDGE_JS: &str = r#"(function(){
+  if (window.__solasSpotifyBridgeInstalled) return;
+  window.__solasSpotifyBridgeInstalled = true;
+  function mount() {
+    if (!document.body || document.getElementById('solas-sp-bridge')) return;
+    var bar = document.createElement('div');
+    bar.id = 'solas-sp-bridge';
+    bar.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483647;display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:10px;background:rgba(13,13,17,0.94);border:1px solid rgba(255,255,255,0.16);box-shadow:0 12px 32px rgba(0,0,0,0.65);font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#ededf0;';
+    var msg = document.createElement('span');
+    msg.style.cssText = 'color:#9a9aa6;font-size:11px;margin-right:4px;';
+    msg.textContent = 'Solas';
+    function mkBtn(label, bg, fn) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = 'padding:5px 9px;border-radius:6px;border:1px solid rgba(255,255,255,0.14);background:' + (bg || 'rgba(255,255,255,0.08)') + ';color:#fff;font-size:11.5px;font-weight:600;cursor:pointer;';
+      b.onclick = fn;
+      return b;
+    }
+    var browseBtn = mkBtn('Browse', '', function() { location.href = 'https://open.spotify.com/search'; });
+    var loginBtn = mkBtn('Log In', '', function() { location.href = 'https://accounts.spotify.com/en/login?continue=' + encodeURIComponent('https://open.spotify.com/'); });
+    var sendBtn = mkBtn('Send to HUD', '#1db954', function() {
+      var u = String(location.href || '');
+      if (!/https:\/\/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:track|playlist|album|artist|episode|show)\/[A-Za-z0-9]{22}/i.test(u)) {
+        msg.textContent = 'Open a track or playlist first';
+        return;
+      }
+      try {
+        window.ipc && window.ipc.postMessage(JSON.stringify({ cmd: 'spotify_pick_url', url: u, title: String(document.title || '') }));
+        msg.textContent = 'Sent to Solas HUD!';
+      } catch (_) {}
+    });
+    var syncBtn = mkBtn('Sync & Close', '', function() {
+      try { window.ipc && window.ipc.postMessage(JSON.stringify({ cmd: 'close_spotify_window' })); } catch (_) {}
+    });
+    bar.append(msg, browseBtn, loginBtn, sendBtn, syncBtn);
+    document.body.appendChild(bar);
+  }
+  if (document.body) mount();
+  else window.addEventListener('DOMContentLoaded', mount, { once: true });
+})();"#;
+
+fn open_url_in_system_browser(url: &str) {
+    if !(url.starts_with("https://accounts.spotify.com/") || url.starts_with("https://open.spotify.com/")) {
+        return;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let _ = Command::new("cmd").args(["/C", "start", "", url]).spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("open").arg(url).spawn();
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = Command::new("xdg-open").arg(url).spawn();
+    }
+}
+
 #[cfg(target_os = "windows")]
 #[repr(C)]
 struct PowerThrottlingState {
@@ -373,6 +433,7 @@ struct IpcMsg {
     enabled: Option<bool>,
     ram_limit_mb: Option<u32>,
     action: Option<String>,
+    title: Option<String>,
 }
 
 fn app_data_dir() -> PathBuf {
@@ -638,6 +699,32 @@ fn main() {
 
     let mut web_ctx = WebContext::new(Some(profile_dir));
     let proxy = event_loop.create_proxy();
+    let main_proxy = proxy.clone();
+    let popup_proxy = proxy.clone();
+    let sp_proxy_src = proxy;
+
+    #[cfg(target_os = "windows")]
+    let shared_browser_args: String = {
+        let v8_max_mb = if cfg.ram_limit_mb >= 300 {
+            cfg.ram_limit_mb.min(total_ram_mb.max(300))
+        } else {
+            768.min(total_ram_mb.max(300))
+        };
+        let mut args_str = format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+             --enable-features=CanvasOopRasterization,ThrottleDisplayNoneAndVisibilityHiddenCrossOriginIframes \
+             --enable-gpu-rasterization \
+             --enable-zero-copy \
+             --ignore-gpu-blocklist \
+             --renderer-process-limit=4 \
+             --js-flags=--max-old-space-size={v8_max_mb} \
+             --autoplay-policy=no-user-gesture-required"
+        );
+        if cfg.uncap_fps {
+            args_str.push_str(" --disable-frame-rate-limit --disable-gpu-vsync");
+        }
+        args_str
+    };
 
     #[allow(unused_mut)]
     let mut builder = WebViewBuilder::with_web_context(&mut web_ctx)
@@ -649,7 +736,24 @@ fn main() {
         .with_ipc_handler(move |req| {
             let body = req.body();
             if let Ok(msg) = serde_json::from_str::<IpcMsg>(body) {
-                let _ = proxy.send_event(msg);
+                let _ = main_proxy.send_event(msg);
+            }
+        })
+        .with_new_window_req_handler(move |uri| {
+            if uri.starts_with("https://accounts.spotify.com/") || uri.starts_with("https://open.spotify.com/") {
+                let _ = popup_proxy.send_event(IpcMsg {
+                    cmd: "open_spotify_window".to_string(),
+                    url: Some(uri),
+                    filename: None,
+                    code: None,
+                    enabled: None,
+                    ram_limit_mb: None,
+                    action: None,
+                    title: None,
+                });
+                false
+            } else {
+                true
             }
         });
 
@@ -689,25 +793,7 @@ fn main() {
 
     #[cfg(target_os = "windows")]
     {
-        let v8_max_mb = if cfg.ram_limit_mb >= 300 {
-            cfg.ram_limit_mb.min(total_ram_mb.max(300))
-        } else {
-            768.min(total_ram_mb.max(300))
-        };
-        let mut browser_args = format!(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
-             --enable-features=CanvasOopRasterization,ThrottleDisplayNoneAndVisibilityHiddenCrossOriginIframes \
-             --enable-gpu-rasterization \
-             --enable-zero-copy \
-             --ignore-gpu-blocklist \
-             --renderer-process-limit=3 \
-             --js-flags=--max-old-space-size={v8_max_mb} \
-             --autoplay-policy=no-user-gesture-required"
-        );
-        if cfg.uncap_fps {
-            browser_args.push_str(" --disable-frame-rate-limit --disable-gpu-vsync");
-        }
-        builder = builder.with_additional_browser_args(&browser_args);
+        builder = builder.with_additional_browser_args(&shared_browser_args);
         if cfg.ram_limit_mb >= 300 {
             apply_ram_limit(cfg.ram_limit_mb, total_ram_mb);
         }
@@ -905,6 +991,22 @@ fn main() {
                             send_media_key(act);
                         }
                     }
+                    "close_spotify_window" => {
+                        spotify_win = None;
+                        let _ = webview.evaluate_script(
+                            "window.SolasSpotify && window.SolasSpotify.onAuthWindowClosed && window.SolasSpotify.onAuthWindowClosed();",
+                        );
+                    }
+                    "spotify_pick_url" => {
+                        if let Some(u) = msg.url {
+                            let pu = serde_json::to_string(&u).unwrap_or_else(|_| "\"\"".to_string());
+                            let pt = serde_json::to_string(msg.title.as_deref().unwrap_or("")).unwrap_or_else(|_| "\"\"".to_string());
+                            let script = format!(
+                                "window.SolasSpotify && window.SolasSpotify.receivePickedUrl && window.SolasSpotify.receivePickedUrl({pu}, {pt});"
+                            );
+                            let _ = webview.evaluate_script(&script);
+                        }
+                    }
                     "open_spotify_window" => {
                         let raw_url = msg.url.as_deref().unwrap_or("");
                         let target_url = if raw_url.starts_with("https://accounts.spotify.com/")
@@ -912,27 +1014,54 @@ fn main() {
                         {
                             raw_url
                         } else {
-                            "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
+                            "https://open.spotify.com/search"
                         };
                         if let Some((ref sw, ref swv)) = spotify_win {
                             let _ = swv.load_url(target_url);
                             sw.set_focus();
                         } else {
                             let sp_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
-                            if let Ok(sw) = WindowBuilder::new()
-                                .with_title("Solas Client — Spotify Connect")
-                                .with_inner_size(LogicalSize::new(520.0, 720.0))
+                            match WindowBuilder::new()
+                                .with_title("Solas Client — Spotify")
+                                .with_inner_size(LogicalSize::new(1020.0, 700.0))
+                                .with_min_inner_size(LogicalSize::new(520.0, 520.0))
+                                .with_visible(false)
                                 .with_window_icon(sp_icon)
                                 .build(elwt)
                             {
-                                if let Ok(swv) = WebViewBuilder::with_web_context(&mut web_ctx)
-                                    .with_url(target_url)
-                                    .with_background_color((11, 11, 13, 255))
-                                    .with_autoplay(true)
-                                    .build(&sw)
-                                {
-                                    spotify_win = Some((sw, swv));
+                                Ok(sw) => {
+                                    let sp_proxy = sp_proxy_src.clone();
+                                    #[allow(unused_mut)]
+                                    let mut sp_builder = WebViewBuilder::with_web_context(&mut web_ctx)
+                                        .with_url(target_url)
+                                        .with_background_color((18, 18, 18, 255))
+                                        .with_autoplay(true)
+                                        .with_initialization_script(SPOTIFY_BRIDGE_JS)
+                                        .with_ipc_handler(move |req| {
+                                            if let Ok(m) = serde_json::from_str::<IpcMsg>(req.body()) {
+                                                let _ = sp_proxy.send_event(m);
+                                            }
+                                        })
+                                        .with_new_window_req_handler(|_| true);
+
+                                    #[cfg(target_os = "windows")]
+                                    {
+                                        sp_builder = sp_builder.with_additional_browser_args(&shared_browser_args);
+                                    }
+
+                                    match sp_builder.build(&sw) {
+                                        Ok(swv) => {
+                                            sw.set_visible(true);
+                                            sw.set_focus();
+                                            spotify_win = Some((sw, swv));
+                                        }
+                                        Err(_) => {
+                                            drop(sw);
+                                            open_url_in_system_browser(target_url);
+                                        }
+                                    }
                                 }
+                                Err(_) => open_url_in_system_browser(target_url),
                             }
                         }
                     }

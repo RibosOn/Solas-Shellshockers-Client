@@ -9,6 +9,10 @@
 
 ---
 
+## `v1.3.1` — Beta Pre-Release (Spotify Popup White-Screen Fix & No-Login Browse)
+- **Fixed Spotify Companion Window White Screen (`src/main.rs`)**: Matched WebView2 `AdditionalBrowserArguments` across the main client and Spotify companion window (`ERROR_INVALID_STATE` fix), increased `--renderer-process-limit=4`, kept the window hidden until WebView initialization succeeds (with dark background & system browser fallback), and routed Spotify embed "Log in" popups straight into the companion window.
+- **Browse & Search Spotify Without Logging In**: Added **Browse Spotify (No Login)** and **Search Spotify** directly in the **Spotify** tab, expanded public presets to 10 curated playlists, and added an in-window **Send to HUD** + **Sync & Close** floating bar inside the Spotify companion window.
+
 ## `v1.3.0` — Beta Pre-Release (Minor-Major Update: Spotify Music Link & Player)
 - **New `Spotify` Studio Tab (`spotify-player`)**: Link any `open.spotify.com` track, album, playlist, artist, or `spotify:` URI directly inside Solas Client, save personal bookmarks, or launch 1-click gaming playlists (*Lo-Fi Beats*, *Power Gaming*, *Phonk*, *Today's Top Hits*, *Beast Mode*).
 - **Native Persistent Spotify Account Window (`open_spotify_window`)**: Connect your Spotify account cleanly inside Solas Client's persistent WebView2 profile so full playback carries straight into the in-game embed (`0` credentials read by Solas).
