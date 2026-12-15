@@ -99,6 +99,19 @@ window.__shLSJson = function (key, fallback) {
 })();
 
 // Shared engine & live game state
+const __shDetectedTotalRamMb = (function () {
+  const nat = window.__SH_NATIVE_CLIENT__ && Number(window.__SH_NATIVE_CLIENT__.totalRamMb);
+  if (Number.isFinite(nat) && nat >= 512) return Math.min(131072, Math.max(1024, Math.round(nat)));
+  const dm = typeof navigator !== "undefined" ? Number(navigator.deviceMemory) : 0;
+  if (Number.isFinite(dm) && dm >= 1) return Math.min(131072, Math.max(1024, Math.round(dm * 1024)));
+  return 8192;
+})();
+window.__shTotalRamMb = __shDetectedTotalRamMb;
+const __shNativeRamLimitMb = (function () {
+  const lim = window.__SH_NATIVE_CLIENT__ && Number(window.__SH_NATIVE_CLIENT__.ramLimitMb);
+  return Number.isFinite(lim) && lim >= 300 ? Math.min(__shDetectedTotalRamMb, Math.round(lim)) : 0;
+})();
+
 window.__shPerfState = window.__shPerfState || {
   uncapFps: false,
   defaultFpsCap: 0,
@@ -115,6 +128,7 @@ window.__shPerfState = window.__shPerfState || {
   ultrawideHud: true,
   adblock: true,
   bgGpuSaver: true,
+  maxRamMb: __shNativeRamLimitMb >= 300 ? __shNativeRamLimitMb : Math.min(__shDetectedTotalRamMb, 2048),
   legacySounds: false,
   hideScopeLines: false,
   hideBulletSplats: false,
@@ -218,7 +232,12 @@ window.__shPerfState = window.__shPerfState || {
       }
     }
     if (m["builtin-adblock"]) S.adblock = m["builtin-adblock"].enabled !== false;
-    if (m["ram-optimizer"]) S.bgGpuSaver = m["ram-optimizer"].enabled !== false;
+    if (m["ram-optimizer"]) {
+      S.bgGpuSaver = m["ram-optimizer"].enabled !== false;
+      if (m["ram-optimizer"].values && Number(m["ram-optimizer"].values.maxRamMb) >= 300) {
+        S.maxRamMb = Math.max(300, Math.min(__shDetectedTotalRamMb, Math.round(Number(m["ram-optimizer"].values.maxRamMb))));
+      }
+    }
     if (m["disable-aa"]) S.disableAA = !!m["disable-aa"].enabled;
     if (m["gpu-high-perf"]) S.gpuHighPerf = m["gpu-high-perf"].enabled !== false;
     if (m["audio-optimizer"]) S.audioOptimizer = m["audio-optimizer"].enabled !== false;

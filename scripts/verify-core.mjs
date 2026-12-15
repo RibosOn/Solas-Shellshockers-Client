@@ -17,6 +17,7 @@ for (const f of [...allJsFiles, CORE_FILE]) {
   assert.ok(!/adsBlocked\s*=/.test(txt), `Forbidden adblock bypass found in ${f}`);
   assert.ok(!/aimbot|wallhack/i.test(txt), `Forbidden cheat string found in ${f}`);
   assert.ok(!/P\.scene|babylonjs-canvas|setHardwareScalingLevel|spriteManagers|skipPointerMovePicking/.test(txt), `Dead Babylon reference found in ${f}`);
+  assert.ok(!/SolasMotionBlur|sh-motion-blur/.test(txt), `Removed Motion Blur reference found in ${f}`);
 }
 
 const coreText = fs.readFileSync(CORE_FILE, "utf8");
@@ -566,6 +567,26 @@ const newMsgs = mockWorkers[0].posted.slice(postedBefore);
 assert.ok(newMsgs.some((m) => Array.isArray(m) && m[0] === "__shCfg" && m[1].hideYolk === true && m[1].renderScalePct === 75), "Rust worker did not receive __shCfg update on mod changes");
 R.setEnabled("hide-yolk-burst", false, true);
 R.setValue("render-scale", "scalePct", 0);
+
+console.log("[verify] 12. Testing Max RAM Allocation Limiter...");
+assert.equal(R.getMod("motion-blur"), undefined, "motion-blur mod must be removed");
+const ramMod = R.getMod("ram-optimizer");
+const ramApi = sandbox.SolasRamLimiter;
+assert.ok(ramApi && ramApi.minMb === 300, "SolasRamLimiter.minMb must be 300");
+const sysMax = ramApi.getMaxSystemMb();
+assert.ok(sysMax >= 1024, `Expected system max RAM >= 1024 MB, got ${sysMax}`);
+const ramSetting = ramMod.settings.find((s) => s.key === "maxRamMb");
+assert.ok(ramSetting && ramSetting.min === 300 && ramSetting.max === sysMax, "maxRamMb slider range must be 300..systemMax");
+assert.equal(ramApi.setLimitMb(100), 300, "RAM limiter failed to clamp below 300 MB");
+assert.equal(ramApi.setLimitMb(9999999), sysMax, "RAM limiter failed to clamp to system max");
+
+const ipcMsgs = [];
+sandbox.__SH_NATIVE_CLIENT__ = { monitorHz: 240, totalRamMb: sysMax };
+sandbox.ipc = { postMessage: (s) => ipcMsgs.push(JSON.parse(s)) };
+assert.equal(ramApi.setLimitMb(512), 512, "setLimitMb(512) mismatch");
+assert.ok(ipcMsgs.some((m) => m.cmd === "set_ram_limit" && m.ram_limit_mb === 512), "Native set_ram_limit IPC not sent");
+delete sandbox.__SH_NATIVE_CLIENT__;
+delete sandbox.ipc;
 
 console.log("[verify] ALL CHECKS PASSED!");
 process.exit(0);
