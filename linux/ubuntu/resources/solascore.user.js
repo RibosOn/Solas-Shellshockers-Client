@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.3.0
+// @version      1.3.1
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Shell Helper Item Organizer, 3D Photobooth, Account Switcher, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -95,7 +95,7 @@ const __SH_PHOTOBOOTH_HTML__ = "<!doctype html>\n<script>\n    /*\n        Solas
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.3.0";
+const SH_CORE_VER = "1.3.1";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -9531,6 +9531,7 @@ window.SolasThemes = (function () {
 
   const STORE_KEY = "solas-spotify-v1";
   const LOGIN_URL = "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F";
+  const BROWSE_URL = "https://open.spotify.com/search";
   const ALLOWED_ACTIONS = new Set(["play_pause", "next", "prev", "vol_up", "vol_down"]);
 
   const PRESETS = [
@@ -9538,7 +9539,12 @@ window.SolasThemes = (function () {
     { title: "Power Gaming", type: "playlist", id: "37i9dQZF1DX6taq20FeuKj", url: "https://open.spotify.com/playlist/37i9dQZF1DX6taq20FeuKj" },
     { title: "Phonk", type: "playlist", id: "37i9dQZF1DWWY64wDtewQt", url: "https://open.spotify.com/playlist/37i9dQZF1DWWY64wDtewQt" },
     { title: "Today's Top Hits", type: "playlist", id: "37i9dQZF1DXcBWIGoYBM5M", url: "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M" },
-    { title: "Beast Mode", type: "playlist", id: "37i9dQZF1DX76Wlfdnj7AP", url: "https://open.spotify.com/playlist/37i9dQZF1DX76Wlfdnj7AP" }
+    { title: "Beast Mode", type: "playlist", id: "37i9dQZF1DX76Wlfdnj7AP", url: "https://open.spotify.com/playlist/37i9dQZF1DX76Wlfdnj7AP" },
+    { title: "RapCaviar", type: "playlist", id: "37i9dQZF1DX0XUsuxWHRQd", url: "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd" },
+    { title: "Chill Hits", type: "playlist", id: "37i9dQZF1DX4WYpdgoIcn6", url: "https://open.spotify.com/playlist/37i9dQZF1DX4WYpdgoIcn6" },
+    { title: "Rock Classics", type: "playlist", id: "37i9dQZF1DWXRqgorJj26U", url: "https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U" },
+    { title: "Synthwave", type: "playlist", id: "37i9dQZF1DXdLEN7aqioXM", url: "https://open.spotify.com/playlist/37i9dQZF1DXdLEN7aqioXM" },
+    { title: "Anime Now", type: "playlist", id: "37i9dQZF1DWT8aqnwgZh92", url: "https://open.spotify.com/playlist/37i9dQZF1DWT8aqnwgZh92" }
   ];
 
   const KEY_OPTS = [
@@ -9866,6 +9872,39 @@ window.SolasThemes = (function () {
     return false;
   }
 
+  function openSpotifyBrowse() {
+    return openSpotifyLogin(BROWSE_URL);
+  }
+
+  function searchSpotify(query) {
+    const q = String(query || "").trim();
+    return openSpotifyLogin(q ? `${BROWSE_URL}/${encodeURIComponent(q)}` : BROWSE_URL);
+  }
+
+  function cleanPickedTitle(rawTitle) {
+    return String(rawTitle || "")
+      .replace(/\s*\|\s*Spotify.*$/i, "")
+      .replace(/\s*-\s*song and lyrics by\s+/i, " — ")
+      .trim()
+      .slice(0, 120);
+  }
+
+  function receivePickedUrl(rawUrl, rawTitle) {
+    const cleanTitle = cleanPickedTitle(rawTitle);
+    const parsed = setActiveUrl(rawUrl, cleanTitle || undefined);
+    if (!parsed) return null;
+    addBookmark(parsed.canonicalUrl, cleanTitle || parsed.title);
+    const mod = R.getMod("spotify-player");
+    if (mod && !mod.enabled) R.setEnabled("spotify-player", true, true);
+    const inp = typeof document !== "undefined" ? document.getElementById("sh-sp-url-inp") : null;
+    if (inp) inp.value = parsed.canonicalUrl;
+    renderBookmarksBox();
+    if (window.__shToast && !document.pointerLockElement) {
+      window.__shToast(`Loaded from Spotify: ${parsed.title}`, { type: "ok", ms: 2200 });
+    }
+    return parsed;
+  }
+
   function onAuthWindowClosed() {
     state.linkedHint = true;
     saveState();
@@ -9969,13 +10008,19 @@ window.SolasThemes = (function () {
       const linkAccBtn = document.createElement("button");
       linkAccBtn.type = "button";
       linkAccBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
-      linkAccBtn.textContent = state.linkedHint ? "Open Spotify Account" : "Link Spotify Account";
+      linkAccBtn.textContent = state.linkedHint ? "Spotify Account" : "Log In to Spotify";
       linkAccBtn.onclick = () => openSpotifyLogin(LOGIN_URL);
+
+      const browseBtn = document.createElement("button");
+      browseBtn.type = "button";
+      browseBtn.className = "sh-btn sh-btn-sm";
+      browseBtn.textContent = "Browse Spotify (No Login)";
+      browseBtn.onclick = () => openSpotifyBrowse();
 
       const openWebBtn = document.createElement("button");
       openWebBtn.type = "button";
       openWebBtn.className = "sh-btn sh-btn-sm";
-      openWebBtn.textContent = "Open Active in Player Window";
+      openWebBtn.textContent = "Open Current";
       openWebBtn.onclick = () => openSpotifyLogin(state.activeUrl);
 
       const refBtn = document.createElement("button");
@@ -9983,12 +10028,28 @@ window.SolasThemes = (function () {
       refBtn.className = "sh-btn sh-btn-sm";
       refBtn.textContent = "Refresh Embed";
       refBtn.onclick = () => refreshEmbed();
-      authRow.append(linkAccBtn, openWebBtn, refBtn);
+      authRow.append(linkAccBtn, browseBtn, openWebBtn, refBtn);
       box.appendChild(authRow);
+
+      const searchRow = document.createElement("div");
+      searchRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;";
+      const searchInp = document.createElement("input");
+      searchInp.type = "text";
+      searchInp.className = "sh-input";
+      searchInp.placeholder = "Search Spotify songs, artists, or playlists (no login needed)...";
+      searchInp.style.cssText = "flex:1;min-width:220px;";
+      const searchBtn = document.createElement("button");
+      searchBtn.type = "button";
+      searchBtn.className = "sh-btn sh-btn-sm";
+      searchBtn.textContent = "Search";
+      searchBtn.onclick = () => searchSpotify(searchInp.value);
+      searchRow.append(searchInp, searchBtn);
+      box.appendChild(searchRow);
 
       const urlRow = document.createElement("div");
       urlRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center;";
       const urlInp = document.createElement("input");
+      urlInp.id = "sh-sp-url-inp";
       urlInp.type = "text";
       urlInp.className = "sh-input";
       urlInp.placeholder = "Paste https://open.spotify.com/playlist/... or spotify:track:...";
@@ -10090,6 +10151,9 @@ window.SolasThemes = (function () {
     addBookmark,
     removeBookmark,
     openSpotifyLogin,
+    openSpotifyBrowse,
+    searchSpotify,
+    receivePickedUrl,
     sendMediaKey,
     refreshEmbed,
     onAuthWindowClosed,

@@ -622,9 +622,16 @@ const spIpc = [];
 sandbox.__SH_NATIVE_CLIENT__ = { monitorHz: 60 };
 sandbox.ipc = { postMessage: (s) => spIpc.push(JSON.parse(s)) };
 assert.equal(sp.openSpotifyLogin("https://accounts.spotify.com/en/login"), true, "openSpotifyLogin failed");
+assert.equal(sp.openSpotifyBrowse(), true, "openSpotifyBrowse failed");
+assert.equal(sp.searchSpotify("lofi beats"), true, "searchSpotify failed");
 assert.equal(sp.sendMediaKey("play_pause"), true, "sendMediaKey failed");
 assert.ok(spIpc.some((m) => m.cmd === "open_spotify_window"), "Native open_spotify_window IPC not sent");
+assert.ok(spIpc.some((m) => m.cmd === "open_spotify_window" && m.url === "https://open.spotify.com/search"), "openSpotifyBrowse IPC mismatch");
+assert.ok(spIpc.some((m) => m.cmd === "open_spotify_window" && m.url === "https://open.spotify.com/search/lofi%20beats"), "searchSpotify IPC mismatch");
 assert.ok(spIpc.some((m) => m.cmd === "spotify_media_key" && m.action === "play_pause"), "Native spotify_media_key IPC not sent");
+const picked = sp.receivePickedUrl("https://open.spotify.com/playlist/37i9dQZF1DX6taq20FeuKj", "Power Gaming | Spotify");
+assert.ok(picked && picked.id === "37i9dQZF1DX6taq20FeuKj", "receivePickedUrl failed");
+assert.ok(sp.getState().bookmarks.some((b) => b.id === "37i9dQZF1DX6taq20FeuKj"), "receivePickedUrl did not bookmark playlist");
 delete sandbox.__SH_NATIVE_CLIENT__;
 delete sandbox.ipc;
 
