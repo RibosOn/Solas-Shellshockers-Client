@@ -387,21 +387,43 @@
   // ---------------------------------------------------------------------------
   // 4. Hide Sniper Scope Lines
   // ---------------------------------------------------------------------------
+  function applyScopeLinesCss() {
+    const mod = R.getMod("hide-scope-lines");
+    if (!mod || !mod.enabled) {
+      window.__shPerfState.hideScopeLines = false;
+      setStyleTag("sh-scope-css", "");
+      return;
+    }
+    window.__shPerfState.hideScopeLines = true;
+    const v = mod.values || {};
+    const rules = [];
+    if (v.hideCrosshairLines !== false) {
+      rules.push('html.solas-scoped #crosshairContainer, html.solas-scoped .crosshair, body:has(#scopeBorder[style*="flex"]) #crosshairContainer, body:has(#scopeBorder[style*="flex"]) .crosshair { display: none !important; visibility: hidden !important; opacity: 0 !important; }');
+    }
+    if (v.hideRedDot !== false) {
+      rules.push("#redDotReticle { display: none !important; visibility: hidden !important; }");
+    }
+    if (v.hideCenterDot === true) {
+      rules.push('html.solas-scoped #reticleDot, body:has(#scopeBorder[style*="flex"]) #reticleDot { display: none !important; visibility: hidden !important; }');
+    }
+    setStyleTag("sh-scope-css", rules.join("\n"));
+  }
+
   R.registerMod({
     id: "hide-scope-lines",
     section: "combat",
     name: "Hide Sniper Scope Lines",
-    description: "Softens sniper scope border vignette and hides AUG red-dot reticle while scoped.",
+    description: "Hides scope crosshair lines (and optional AUG red-dot / center dot) while scoped without removing the black outer scope circle.",
     defaultEnabled: false,
     defaultBind: "",
-    onEnable() {
-      window.__shPerfState.hideScopeLines = true;
-      setStyleTag("sh-scope-css", "#scopeBorder { opacity: 0.18 !important; } #redDotReticle { display: none !important; }");
-    },
-    onDisable() {
-      window.__shPerfState.hideScopeLines = false;
-      setStyleTag("sh-scope-css", "");
-    }
+    settings: [
+      { key: "hideCrosshairLines", label: "Hide Crosshair Lines While Scoped", type: "bool", def: true },
+      { key: "hideRedDot", label: "Hide Tri-Hard (AUG) Red-Dot Reticle", type: "bool", def: true },
+      { key: "hideCenterDot", label: "Hide Center Dot While Scoped", type: "bool", def: false }
+    ],
+    onEnable: applyScopeLinesCss,
+    onDisable: applyScopeLinesCss,
+    onSettingChange: applyScopeLinesCss
   });
 
   // ---------------------------------------------------------------------------

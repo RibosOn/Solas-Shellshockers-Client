@@ -9,6 +9,9 @@
 
 ---
 
+## `v1.3.2` — Beta Pre-Release (Minor Update: Accurate Hide Sniper Scope Lines)
+- **Fixed "Hide Sniper Scope Lines" (`hide-scope-lines`)**: No longer fades or removes the black outer scope circle (`#scopeBorder`). Now tracks live `solas-scoped` state from the Rust renderer HUD frames to genuinely hide scope crosshair lines (`#crosshairContainer` / `.crosshair`) and the Tri-Hard/AUG red-dot (`#redDotReticle`) while scoped, with per-setting toggles for Crosshair Lines, Red-Dot, and Center Dot.
+
 ## `v1.3.1` — Beta Pre-Release (Spotify Popup White-Screen Fix & No-Login Browse)
 - **Fixed Spotify Companion Window White Screen (`src/main.rs`)**: Matched WebView2 `AdditionalBrowserArguments` across the main client and Spotify companion window (`ERROR_INVALID_STATE` fix), increased `--renderer-process-limit=4`, kept the window hidden until WebView initialization succeeds (with dark background & system browser fallback), and routed Spotify embed "Log in" popups straight into the companion window.
 - **Browse & Search Spotify Without Logging In**: Added **Browse Spotify (No Login)** and **Search Spotify** directly in the **Spotify** tab, expanded public presets to 10 curated playlists, and added an in-window **Send to HUD** + **Sync & Close** floating bar inside the Spotify companion window.

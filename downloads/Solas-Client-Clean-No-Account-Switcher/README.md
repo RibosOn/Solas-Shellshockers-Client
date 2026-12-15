@@ -1,4 +1,4 @@
-# Solas Shellshockers Client (`v1.3.1` — Clean Edition, No Account Switcher)
+# Solas Shellshockers Client (`v1.3.2` — Clean Edition, No Account Switcher)
 
 **Author:** Lanrad
 
@@ -6,14 +6,14 @@ A native **Rust (WebView2)** desktop launcher and **100% fair-play** modular cli
 
 > **Is this an account stealer? No.** Read the full audit: [SECURITY-AND-TRANSPARENCY.md](SECURITY-AND-TRANSPARENCY.md) (every network call listed, how to verify it yourself).
 
-## Instant Downloads (`v1.3.1` — Beta Pre-Release)
+## Instant Downloads (`v1.3.2` — Beta Pre-Release)
 
 | Edition | Browse Folder (Instant Files) | Direct 1-Click ZIP |
 | :--- | :--- | :--- |
-| **Clean Edition (Recommended — No Account Switcher)** | [downloads/Solas-Client-Clean-No-Account-Switcher/](downloads/Solas-Client-Clean-No-Account-Switcher/) | [Solas-Client-v1.3.1-Clean-No-Account-Switcher.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.3.1-Clean-No-Account-Switcher.zip) |
-| **Normal Edition (Full — Includes Account Switcher)** | [downloads/Solas-Client-Normal-Version/](downloads/Solas-Client-Normal-Version/) | [Solas-Client-v1.3.1-Normal-Version.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.3.1-Normal-Version.zip) |
+| **Clean Edition (Recommended — No Account Switcher)** | [downloads/Solas-Client-Clean-No-Account-Switcher/](downloads/Solas-Client-Clean-No-Account-Switcher/) | [Solas-Client-v1.3.2-Clean-No-Account-Switcher.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.3.2-Clean-No-Account-Switcher.zip) |
+| **Normal Edition (Full — Includes Account Switcher)** | [downloads/Solas-Client-Normal-Version/](downloads/Solas-Client-Normal-Version/) | [Solas-Client-v1.3.2-Normal-Version.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.3.2-Normal-Version.zip) |
 
-- **GitHub Releases & Changelog**: [Release `v1.3.1`](https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v1.3.1) · [CHANGELOG.md](CHANGELOG.md)
+- **GitHub Releases & Changelog**: [Release `v1.3.2`](https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v1.3.2) · [CHANGELOG.md](CHANGELOG.md)
 - **Versioning**: `v1.x.x` = Beta Pre-Release (`1.2.x` minor updates, `1.x.0` slightly major updates) · `v2.x.x+` = Full Release.
 
 ## Highlights
