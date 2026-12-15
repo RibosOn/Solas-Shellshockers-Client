@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.3.2
+// @version      1.3.3
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Shell Helper Item Organizer, 3D Photobooth, Account Switcher, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -95,7 +95,7 @@ const __SH_PHOTOBOOTH_HTML__ = "<!doctype html>\n<script>\n    /*\n        Solas
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.3.2";
+const SH_CORE_VER = "1.3.3";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -2018,8 +2018,8 @@ window.ShellHelperGM = (function () {
 window.ShellHelperRegistry = (function () {
   const CONFIG_KEY = "sh-mods-config-v1";
   const SECTIONS = [
-    { id: "combat", group: "GAMEPLAY", label: "Combat", desc: "Crosshairs, weapon reticles, scope, FOV & combo HUD" },
-    { id: "world", group: "GAMEPLAY", label: "World", desc: "Skin visibility, atmosphere shaders, particles & SFX" },
+    { id: "combat", group: "GAMEPLAY", label: "Combat", desc: "Crosshairs, weapon reticles, scope & FOV" },
+    { id: "world", group: "GAMEPLAY", label: "World", desc: "Atmosphere shaders, particles & legacy weapon SFX" },
     { id: "hud_stats", group: "GAMEPLAY", label: "HUD & Stats", desc: "Lanrad Stats v3.0, Discord sync, PNG reports & HUD" },
     { id: "automation", group: "GAMEPLAY", label: "Automation", desc: "Fair-play QoL: auto server pick, ?STATS, quick maps" },
     { id: "fun", group: "GAMEPLAY", label: "Fun", desc: "Item Popup Redeemer, rare sets & comic kill popups" },
@@ -2132,7 +2132,7 @@ window.ShellHelperRegistry = (function () {
     } catch (e) {
       window.__shErr("mod.set." + id + "." + key, e);
     }
-    document.dispatchEvent(new Event("sh:mods-changed"));
+    document.dispatchEvent(new Event("sh:mod-value-changed"));
   }
 
   function getValue(id, key, fallback) {
@@ -2307,7 +2307,7 @@ window.ShellHelperRegistry = (function () {
 })();
 
 // ===== 04-mods-combat.js =====
-// 04-mods-combat.js — Combat Section (Crosshair Pro, Per-Weapon, Scope, FOV & Killstreak Combo)
+// 04-mods-combat.js — Combat Section (Crosshair Pro, Per-Weapon, Scope & FOV)
 
 (function () {
   const R = window.ShellHelperRegistry;
@@ -2567,6 +2567,7 @@ window.ShellHelperRegistry = (function () {
         if (!chosen) return;
         Object.keys(chosen).forEach((k) => R.setValue(mod.id, k, chosen[k]));
         applyCrosshair();
+        document.dispatchEvent(new Event("sh:mods-changed"));
         if (window.__shToast) window.__shToast(`Crosshair loaded: ${sel.value}`, { type: "ok" });
       };
       wrap.querySelector("#sh-ch-save-btn").onclick = () => {
@@ -2783,111 +2784,10 @@ window.ShellHelperRegistry = (function () {
       }
     }
   });
-
-  // ---------------------------------------------------------------------------
-  // 6. Killstreak Style Rank & Hit Synth HUD
-  // ---------------------------------------------------------------------------
-  const RANKS = [
-    { min: 1, code: "D", title: "CRACKED", color: "#94a3b8" },
-    { min: 2, code: "C", title: "SCRAMBLED", color: "#38bdf8" },
-    { min: 3, code: "B", title: "BOILING", color: "#34d399" },
-    { min: 5, code: "A", title: "ATOMIC YOLK", color: "#fbbf24" },
-    { min: 7, code: "S", title: "SHELL SHOCKED", color: "#fb923c" },
-    { min: 10, code: "SS", title: "SUNNY SIDE GOD", color: "#f43f5e" },
-    { min: 13, code: "SSS", title: "OMELETTE OVERLORD", color: "#e879f9" }
-  ];
-  let streak = 0;
-  let lastKillAt = 0;
-  let comboEl = null;
-  let comboTimer = null;
-  let audioCtx = null;
-
-  function playKillChime(count) {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      const freq = Math.min(1320, 440 * Math.pow(1.09, Math.min(12, count)));
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.4, audioCtx.currentTime + 0.09);
-      gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.19);
-    } catch (_) {}
-  }
-
-  function renderCombo(rank) {
-    if (!document.body) return;
-    if (!comboEl || !comboEl.isConnected) {
-      comboEl = document.createElement("div");
-      comboEl.id = "sh-combo-hud";
-      comboEl.style.cssText = "position:fixed;right:24px;top:36%;z-index:2147483002;pointer-events:none;text-align:right;font-family:'Sigmar One','Nunito',system-ui,sans-serif;transition:transform .14s ease,opacity .2s ease;";
-      document.body.appendChild(comboEl);
-    }
-    if (!rank || streak <= 0) {
-      comboEl.style.opacity = "0";
-      return;
-    }
-    comboEl.style.opacity = "1";
-    comboEl.style.transform = "scale(1.08)";
-    setTimeout(() => { if (comboEl) comboEl.style.transform = "scale(1)"; }, 90);
-    comboEl.innerHTML = `
-      <div style="font-size:42px;line-height:1;color:${rank.color};text-shadow:0 3px 0 #0b111c,0 0 18px ${rank.color}88;">${rank.code}</div>
-      <div style="font-family:'Nunito',sans-serif;font-size:12px;font-weight:900;letter-spacing:1.2px;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,0.8);">${rank.title} • ${streak} STREAK</div>
-    `;
-  }
-
-  window.__shOnKillEvent((killer, victim) => {
-    const mod = R.getMod("killstreak-combo-hud");
-    if (!mod || !mod.enabled) return;
-    const myName = window.__shState.myName || "";
-    const isMeKiller = killer && (killer.isMe || (myName && killer.name === myName));
-    const isMeVictim = victim && (victim.isMe || (myName && victim.name === myName));
-    if (isMeVictim) {
-      streak = 0;
-      renderCombo(null);
-      return;
-    }
-    if (isMeKiller) {
-      const now = Date.now();
-      if (now - lastKillAt > 25000) streak = 0;
-      streak++;
-      lastKillAt = now;
-      let rank = RANKS[0];
-      for (const r of RANKS) if (streak >= r.min) rank = r;
-      renderCombo(rank);
-      if (mod.values.synthSound !== false) playKillChime(streak);
-      clearTimeout(comboTimer);
-      comboTimer = setTimeout(() => { streak = 0; renderCombo(null); }, 18000);
-    }
-  });
-
-  R.registerMod({
-    id: "killstreak-combo-hud",
-    section: "combat",
-    name: "Killstreak Rank & Hit Synth",
-    description: "Arcade D→SSS rank meter & pitch-escalating Web Audio kill chime.",
-    defaultEnabled: true,
-    defaultBind: "",
-    settings: [
-      { key: "synthSound", label: "Kill Chime Audio", type: "bool", def: true }
-    ],
-    onDisable() {
-      streak = 0;
-      renderCombo(null);
-    }
-  });
 })();
 
 // ===== 05-mods-world.js =====
-// 05-mods-world.js — World & Visuals (Toggle Skin Visibility, Atmosphere Shaders, Particles, Legacy SFX)
+// 05-mods-world.js — World & Visuals (Atmosphere Shaders, Particles, Legacy SFX)
 
 (function () {
   const R = window.ShellHelperRegistry;
@@ -2909,43 +2809,7 @@ window.ShellHelperRegistry = (function () {
   }
 
   // ---------------------------------------------------------------------------
-  // 1. Toggle Skin Visibility (100% Legit Visual Clarity / Competitive Mode)
-  // ---------------------------------------------------------------------------
-  function applySkinVisibility(on) {
-    // ON = normal rich skin/cosmetic visuals; OFF = Clean Competitive Clarity Mode
-    // Zero inventory/ownership bypasses — purely cosmetic UI & visual clutter control.
-    if (on) {
-      setStyleTag("sh-skin-visibility-css", "");
-      window.__shPerfState.cleanSkinClarity = false;
-    } else {
-      window.__shPerfState.cleanSkinClarity = true;
-      setStyleTag("sh-skin-visibility-css", `
-        /* Clean Clarity Mode: dims decorative showcase badges, banners & cosmetic bursts */
-        .egg-item-preview .item-rarity-glow,
-        #chw-home,
-        .house-ad-wrapper,
-        #equip_screen .item-tags-pill,
-        #killTicker .weapon-icon {
-          opacity: 0.45 !important;
-          filter: grayscale(0.45) !important;
-        }
-      `);
-    }
-  }
-
-  R.registerMod({
-    id: "skin-visibility",
-    section: "world",
-    name: "Toggle Skin Visibility",
-    description: "Toggle Skin Visibility On or Off (Clean Clarity Mode when OFF; 100% hack-free).",
-    defaultEnabled: true,
-    defaultBind: "",
-    onEnable: () => applySkinVisibility(true),
-    onDisable: () => applySkinVisibility(false)
-  });
-
-  // ---------------------------------------------------------------------------
-  // 2. World Shader & Atmosphere Themes (GPU CSS Canvas Filter + Optional CRT)
+  // 1. World Shader & Atmosphere Themes (GPU CSS Canvas Filter + Optional CRT)
   // ---------------------------------------------------------------------------
   let streakLevel = 0;
 
@@ -11565,11 +11429,13 @@ window.SolasThemes = (function () {
           box.style.cssText = "display:flex;align-items:center;gap:8px;";
           const rng = document.createElement("input");
           rng.type = "range";
+          rng.style.cssText = "cursor:pointer;touch-action:none;";
           rng.min = s.min; rng.max = s.max; rng.step = s.step; rng.value = val;
           const lbl = document.createElement("span");
           lbl.style.cssText = "min-width:38px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--solas-accent);";
           lbl.textContent = String(val);
           rng.oninput = () => { lbl.textContent = rng.value; R.setValue(mod.id, s.key, Number(rng.value)); };
+          rng.onchange = rng.oninput;
           box.append(rng, lbl);
           sr.appendChild(box);
         } else if (s.type === "color") {

@@ -103,7 +103,7 @@ The `.exe` is **not code-signed** (code-signing certificates cost money), so Win
 Yes. Those are static files (audio, images, 3D models, libraries) fetched from public hosts listed in section 2. The kill-sound files come from a commit **pinned by hash**, so the files cannot be silently swapped later.
 
 **"Does it have cheats? Could it get my account banned?"**
-It has none. The build includes an automated check that fails if code like inventory-bypass or aimbot strings is added. Toggle Skin Visibility only changes your own screen. Any client that modifies the page carries some risk under a game's terms of service, and that risk is yours to weigh. It is separate from account theft.
+It has none. The build includes an automated check that fails if code like inventory-bypass or aimbot strings is added. Any client that modifies the page carries some risk under a game's terms of service, and that risk is yours to weigh. It is separate from account theft.
 
 ---
 

@@ -1375,11 +1375,13 @@
           box.style.cssText = "display:flex;align-items:center;gap:8px;";
           const rng = document.createElement("input");
           rng.type = "range";
+          rng.style.cssText = "cursor:pointer;touch-action:none;";
           rng.min = s.min; rng.max = s.max; rng.step = s.step; rng.value = val;
           const lbl = document.createElement("span");
           lbl.style.cssText = "min-width:38px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--solas-accent);";
           lbl.textContent = String(val);
           rng.oninput = () => { lbl.textContent = rng.value; R.setValue(mod.id, s.key, Number(rng.value)); };
+          rng.onchange = rng.oninput;
           box.append(rng, lbl);
           sr.appendChild(box);
         } else if (s.type === "color") {

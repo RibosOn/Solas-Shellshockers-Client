@@ -318,6 +318,25 @@ T.toggleCssTheme(cssEntry.id, false);
 assert.equal(doc.querySelectorAll('style[data-solas-uploaded-theme]').length, 0, "Disabling uploaded CSS theme did not remove style tag");
 
 console.log("[verify] 4. Testing toggle + custom keybind on every non-action mod...");
+assert.equal(R.getMod("killstreak-combo-hud"), undefined, "killstreak-combo-hud must be removed");
+assert.equal(R.getMod("skin-visibility"), undefined, "skin-visibility must be removed");
+
+// Verify dragging a range slider (R.setValue) preserves the live slider DOM element
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+const chShell = doc.getElementById("sh-client-shell");
+const chCard = chShell.querySelector('[data-mod-id="custom-crosshair"]');
+assert.ok(chCard, "custom-crosshair card missing in GUI");
+const chGear = chCard.querySelector(".sh-gear");
+assert.ok(chGear && typeof chGear.onclick === "function", "custom-crosshair settings button missing");
+chGear.onclick();
+const chCardAfter = chShell.querySelector('[data-mod-id="custom-crosshair"]');
+const chRange = chCardAfter.querySelectorAll("input").find((i) => i.type === "range");
+assert.ok(chRange && chRange.isConnected, "custom-crosshair range slider missing");
+chRange.value = "1.25";
+chRange.oninput();
+assert.equal(chRange.isConnected, true, "Range slider DOM element was destroyed during drag (setValue re-rendered GUI)");
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+
 for (const mod of R.getMods()) {
   if (mod.kind === "action") continue;
   const orig = mod.enabled;

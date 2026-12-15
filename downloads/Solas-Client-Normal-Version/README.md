@@ -1,4 +1,4 @@
-# Solas Shellshockers Client (`v1.3.2`)
+# Solas Shellshockers Client (`v1.3.3`)
 
 **Author:** Lanrad
 
@@ -6,14 +6,14 @@ A native **Rust (WebView2)** desktop launcher and **100% fair-play** modular cli
 
 > **Is this an account stealer? No.** Read the full audit: [SECURITY-AND-TRANSPARENCY.md](SECURITY-AND-TRANSPARENCY.md) (every network call listed, how to verify it yourself).
 
-## Instant Downloads (`v1.3.2` — Beta Pre-Release)
+## Instant Downloads (`v1.3.3` — Beta Pre-Release)
 
 | Edition | Browse Folder (Instant Files) | Direct 1-Click ZIP |
 | :--- | :--- | :--- |
-| **Clean Edition (Recommended — No Account Switcher)** | [downloads/Solas-Client-Clean-No-Account-Switcher/](https://github.com/RibosOn/Solas-Shellshockers-Client/tree/main/downloads/Solas-Client-Clean-No-Account-Switcher) | [Solas-Client-v1.3.2-Clean-No-Account-Switcher.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.3.2-Clean-No-Account-Switcher.zip) |
-| **Normal Edition (Full — Includes Account Switcher)** | [downloads/Solas-Client-Normal-Version/](https://github.com/RibosOn/Solas-Shellshockers-Client/tree/main/downloads/Solas-Client-Normal-Version) | [Solas-Client-v1.3.2-Normal-Version.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.3.2-Normal-Version.zip) |
+| **Clean Edition (Recommended — No Account Switcher)** | [downloads/Solas-Client-Clean-No-Account-Switcher/](https://github.com/RibosOn/Solas-Shellshockers-Client/tree/main/downloads/Solas-Client-Clean-No-Account-Switcher) | [Solas-Client-v1.3.3-Clean-No-Account-Switcher.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.3.3-Clean-No-Account-Switcher.zip) |
+| **Normal Edition (Full — Includes Account Switcher)** | [downloads/Solas-Client-Normal-Version/](https://github.com/RibosOn/Solas-Shellshockers-Client/tree/main/downloads/Solas-Client-Normal-Version) | [Solas-Client-v1.3.3-Normal-Version.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.3.3-Normal-Version.zip) |
 
-- **GitHub Releases & Changelog**: [Release `v1.3.2`](https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v1.3.2) · [CHANGELOG.md](CHANGELOG.md)
+- **GitHub Releases & Changelog**: [Release `v1.3.3`](https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v1.3.3) · [CHANGELOG.md](CHANGELOG.md)
 - **Versioning**: `v1.x.x` = Beta Pre-Release (`1.2.x` minor updates, `1.x.0` slightly major updates) · `v2.x.x+` = Full Release.
 
 ## Highlights
@@ -23,8 +23,8 @@ A native **Rust (WebView2)** desktop launcher and **100% fair-play** modular cli
   - Optional `--edge-app` mode to launch Microsoft Edge in borderless app mode.
   - Silently loads `solascore.user.js` + any drop-in `.user.js` files inside `userscripts/` at `document-start`.
 - **Right-Shift (`ShiftRight`) Minimalist GUI** *(every mod has an ON/OFF toggle & custom Keybind)*:
-  - **Combat**: Custom Crosshair Pro (arms, dot/plus/static, presets), Per-Weapon Crosshair, Hide Dot on Shotgun, Hide Sniper Scope Lines, Quick Zoom & FOV Lock (`60°–90°`), Killstreak Style Rank (`D→SSS`) & Web Audio Kill Synth.
-  - **World**: **Toggle Skin Visibility (On / Off)** (legit visual clarity mode — zero cheats/bypasses), World Atmosphere & Shaders (Crisp, Synthwave, Comic, CRT, Cyberpunk, Streak-Reactive), Particle & Splat Toggles, Legacy Weapon Sounds.
+  - **Combat**: Custom Crosshair Pro (arms, dot/plus/static, presets), Per-Weapon Crosshair, Hide Dot on Shotgun, Hide Sniper Scope Lines, and Quick Zoom & FOV Lock (`60°–90°`).
+  - **World**: World Atmosphere & Shaders (Crisp, Synthwave, Comic, CRT, Cyberpunk, Streak-Reactive), Particle & Splat Toggles, and Legacy Weapon Sounds.
   - **HUD & Stats (Lanrad's Stats Mod v3.0 Basis)**: Live K/D/KDR & Team Tracker (with Rust Worker backup), Draggable Live Leaderboard, 2-Team Match Report PNG Export, Discord Live Rich Embed + `gameFeed.txt` Sync, Streaming Layouts, **ShellShockers Replay Mod** (by Lanrad, credits: DANDE's ShellClips — max 1080p 60 FPS instant replays & full-session MP4/MKV export to Downloads), plus non-overlapping Better UI HUD readouts (Frametime `ms`, Session Timer, Pause Volume/FOV Sliders, HUD Element Hider & Scaler).
   - **Automation**: Auto-Pick Best Server, Auto-Record Stats, `?STATS` & `?SAVE` Chat Commands, Quick Private Map Creator, 1-Click Castle Teams Lobby, Auto-Fullscreen.
   - **Fun**: Item Popup Redeemer (`extern.catalog.findItemById` + `showGiveStuffPopup`) with Single/Multi ID, Smart Randomizer, Rare Sets (*Albino Country Singer*, *Buck Rogers*, *Flame*, *Spore*, *2019*, *Clan Hats & MVP Stamps*), **Valorant Kill Sounds & Banners** (5 Web Audio synth packs, 15 Valorant skin packs, custom audio file upload, & beat-synced glowing kill banners), and Comic Kill Popups.

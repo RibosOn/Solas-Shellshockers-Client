@@ -9,6 +9,11 @@
 
 ---
 
+## `v1.3.3` — Beta Pre-Release (Crosshair Slider Fix & UI Cleanup)
+- **Fixed Crosshair Pro Slider Dragging (`R.setValue`)**: Dispatched `sh:mod-value-changed` instead of rebuilding the entire Right-Shift GUI DOM on every `oninput` tick so sliders (`Arm Length`, `Arm Width`, `Arm Gap`, `Arm Scale`, `Arm Opacity`, etc.) drag smoothly without losing focus or mouse capture.
+- **Removed Killstreak Style Rank & Hit Synth HUD (`killstreak-combo-hud`)**: Removed the streak HUD overlay and rank system from Combat.
+- **Removed Toggle Skin Visibility (`skin-visibility`)**: Removed the Toggle Skin Visibility mod from World.
+
 ## `v1.3.2` — Beta Pre-Release (Minor Update: Accurate Hide Sniper Scope Lines)
 - **Fixed "Hide Sniper Scope Lines" (`hide-scope-lines`)**: No longer fades or removes the black outer scope circle (`#scopeBorder`). Now tracks live `solas-scoped` state from the Rust renderer HUD frames to genuinely hide scope crosshair lines (`#crosshairContainer` / `.crosshair`) and the Tri-Hard/AUG red-dot (`#redDotReticle`) while scoped, with per-setting toggles for Crosshair Lines, Red-Dot, and Center Dot.
 
