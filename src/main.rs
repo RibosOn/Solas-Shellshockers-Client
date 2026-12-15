@@ -69,6 +69,46 @@ extern "system" {
 extern "system" {
     fn GetDC(hwnd: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
     fn ReleaseDC(hwnd: *mut core::ffi::c_void, hdc: *mut core::ffi::c_void) -> i32;
+    fn keybd_event(b_vk: u8, b_scan: u8, dw_flags: u32, dw_extra_info: usize);
+}
+
+fn send_media_key(action: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        const KEYEVENTF_KEYUP: u32 = 0x0002;
+        let vk: u8 = match action {
+            "play_pause" => 0xB3,
+            "next" => 0xB0,
+            "prev" => 0xB1,
+            "vol_up" => 0xAF,
+            "vol_down" => 0xAE,
+            _ => return,
+        };
+        unsafe {
+            keybd_event(vk, 0, 0, 0);
+            keybd_event(vk, 0, KEYEVENTF_KEYUP, 0);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let script = match action {
+            "play_pause" => "if application \"Spotify\" is running then tell application \"Spotify\" to playpause",
+            "next" => "if application \"Spotify\" is running then tell application \"Spotify\" to next track",
+            "prev" => "if application \"Spotify\" is running then tell application \"Spotify\" to previous track",
+            _ => return,
+        };
+        let _ = Command::new("osascript").args(["-e", script]).spawn();
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let cmd = match action {
+            "play_pause" => "play-pause",
+            "next" => "next",
+            "prev" => "previous",
+            _ => return,
+        };
+        let _ = Command::new("playerctl").arg(cmd).spawn();
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -332,6 +372,7 @@ struct IpcMsg {
     code: Option<String>,
     enabled: Option<bool>,
     ram_limit_mb: Option<u32>,
+    action: Option<String>,
 }
 
 fn app_data_dir() -> PathBuf {
@@ -676,6 +717,8 @@ fn main() {
         .build(&window)
         .expect("Failed to initialize WebView2");
 
+    let main_win_id = window.id();
+    let mut spotify_win: Option<(tao::window::Window, wry::WebView)> = None;
     let mut is_fullscreen = cfg.fullscreen;
     let current_url = cfg.url.clone();
     let mut initial_logical = (init_size.width.round() as u32, init_size.height.round() as u32);
@@ -683,14 +726,15 @@ fn main() {
     let mut user_resized = cfg.user_resized;
     let mut current_monitor_hz = init_hz;
 
-    event_loop.run(move |event, _, control_flow| {
+    event_loop.run(move |event, elwt, control_flow| {
         *control_flow = ControlFlow::Wait;
 
         match event {
             Event::WindowEvent {
+                window_id,
                 event: WindowEvent::Resized(phys_size),
                 ..
-            } => {
+            } if window_id == main_win_id => {
                 if !is_fullscreen && !window.is_maximized() && phys_size.width > 0 && phys_size.height > 0 {
                     let scale = window.scale_factor().max(0.5);
                     let lw = (phys_size.width as f64 / scale).round().max(1.0) as u32;
@@ -704,13 +748,15 @@ fn main() {
                 }
             }
             Event::WindowEvent {
+                window_id,
                 event: WindowEvent::Moved(_),
                 ..
             }
             | Event::WindowEvent {
+                window_id,
                 event: WindowEvent::ScaleFactorChanged { .. },
                 ..
-            } => {
+            } if window_id == main_win_id => {
                 let hz = query_monitor_hz(window.current_monitor().as_ref());
                 if hz >= 30 && hz != current_monitor_hz {
                     current_monitor_hz = hz;
@@ -720,22 +766,32 @@ fn main() {
                 }
             }
             Event::WindowEvent {
+                window_id,
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                let mut next_cfg = load_config(&config_path);
-                next_cfg.fullscreen = is_fullscreen;
-                next_cfg.maximized = window.is_maximized();
-                next_cfg.width = current_logical.0;
-                next_cfg.height = current_logical.1;
-                next_cfg.user_resized = user_resized;
-                save_config(&config_path, &next_cfg);
-                *control_flow = ControlFlow::Exit;
+                if window_id == main_win_id {
+                    let mut next_cfg = load_config(&config_path);
+                    next_cfg.fullscreen = is_fullscreen;
+                    next_cfg.maximized = window.is_maximized();
+                    next_cfg.width = current_logical.0;
+                    next_cfg.height = current_logical.1;
+                    next_cfg.user_resized = user_resized;
+                    save_config(&config_path, &next_cfg);
+                    spotify_win = None;
+                    *control_flow = ControlFlow::Exit;
+                } else {
+                    spotify_win = None;
+                    let _ = webview.evaluate_script(
+                        "window.SolasSpotify && window.SolasSpotify.onAuthWindowClosed && window.SolasSpotify.onAuthWindowClosed();",
+                    );
+                }
             }
             Event::WindowEvent {
+                window_id,
                 event: WindowEvent::KeyboardInput { event: key_ev, .. },
                 ..
-            } => {
+            } if window_id == main_win_id => {
                 if key_ev.state == tao::event::ElementState::Pressed && !key_ev.repeat {
                     if key_ev.physical_key == KeyCode::F11 {
                         is_fullscreen = !is_fullscreen;
@@ -842,6 +898,42 @@ fn main() {
                                 save_config(&config_path, &next_cfg);
                             }
                             apply_ram_limit(clamped, total_ram_mb);
+                        }
+                    }
+                    "spotify_media_key" => {
+                        if let Some(act) = msg.action.as_deref() {
+                            send_media_key(act);
+                        }
+                    }
+                    "open_spotify_window" => {
+                        let raw_url = msg.url.as_deref().unwrap_or("");
+                        let target_url = if raw_url.starts_with("https://accounts.spotify.com/")
+                            || raw_url.starts_with("https://open.spotify.com/")
+                        {
+                            raw_url
+                        } else {
+                            "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
+                        };
+                        if let Some((ref sw, ref swv)) = spotify_win {
+                            let _ = swv.load_url(target_url);
+                            sw.set_focus();
+                        } else {
+                            let sp_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
+                            if let Ok(sw) = WindowBuilder::new()
+                                .with_title("Solas Client — Spotify Connect")
+                                .with_inner_size(LogicalSize::new(520.0, 720.0))
+                                .with_window_icon(sp_icon)
+                                .build(elwt)
+                            {
+                                if let Ok(swv) = WebViewBuilder::with_web_context(&mut web_ctx)
+                                    .with_url(target_url)
+                                    .with_background_color((11, 11, 13, 255))
+                                    .with_autoplay(true)
+                                    .build(&sw)
+                                {
+                                    spotify_win = Some((sw, swv));
+                                }
+                            }
                         }
                     }
                     _ => {}

@@ -885,6 +885,7 @@
     automation: svgIcon('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
     fun: svgIcon('<path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/>'),
     shell_helper: svgIcon('<path d="M12 3c-4 0-7 5.5-7 10a7 7 0 0 0 14 0c0-4.5-3-10-7-10z"/>'),
+    spotify: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M7.5 9.8c3-1 6.5-.8 9.2.6"/><path d="M8.3 13c2.4-.7 5.2-.5 7.4.6"/><path d="M9.1 16c1.8-.5 3.9-.3 5.5.5"/>'),
     themes: svgIcon('<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0-1 19.95 1.8 1.8 0 0 0 1.8-1.8v-.7a1.8 1.8 0 0 1 1.8-1.8h2.2A5.2 5.2 0 0 0 22 12.4 10.4 10.4 0 0 0 12 2z"/>'),
     userscripts: svgIcon('<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'),
     performance: svgIcon('<path d="M12 13l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>'),
@@ -1294,9 +1295,9 @@
   function renderModCard(mod) {
     const card = document.createElement("div");
     const hasDrawer = (Array.isArray(mod.settings) && mod.settings.length > 0) || typeof mod.renderCustomPanel === "function";
-    const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "fun" && mod.id === "troll-redeemer");
+    const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "spotify" && !searchQuery && mod.id === "spotify-player") || (mod.section === "fun" && mod.id === "troll-redeemer");
     const isExpanded = expandedCards.has(mod.id) || autoExpand;
-    const spanFull = isExpanded || mod.section === "shell_helper" || mod.id === "troll-redeemer";
+    const spanFull = isExpanded || mod.section === "shell_helper" || mod.section === "spotify" || mod.id === "troll-redeemer";
 
     card.className = "sh-card" + (mod.enabled ? " on" : "") + (spanFull ? " span-2" : "");
     card.setAttribute("data-mod-id", mod.id);

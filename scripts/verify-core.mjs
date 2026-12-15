@@ -278,7 +278,7 @@ assert.ok(splashEl && splashEl._html.includes("*Not associated with BWD, made by
 assert.equal(sandbox.__shIsBlockedAdUrl("https://api.adinplay.com/libs/aiptag/pub/abc.js"), true, "AdBlock failed to block adinplay URL");
 assert.equal(sandbox.__shIsBlockedAdUrl("https://shellshock.io/js/shellshock.js"), false, "AdBlock wrongly blocked game URL");
 
-const expectedSections = ["combat", "world", "hud_stats", "automation", "fun", "shell_helper", "themes", "userscripts", "performance"];
+const expectedSections = ["combat", "world", "hud_stats", "automation", "fun", "shell_helper", "spotify", "themes", "userscripts", "performance"];
 assert.deepEqual(Array.from(R.SECTIONS.map((s) => s.id)), expectedSections, "Section IDs mismatch");
 const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 for (const sec of R.SECTIONS) {
@@ -587,6 +587,49 @@ assert.equal(ramApi.setLimitMb(512), 512, "setLimitMb(512) mismatch");
 assert.ok(ipcMsgs.some((m) => m.cmd === "set_ram_limit" && m.ram_limit_mb === 512), "Native set_ram_limit IPC not sent");
 delete sandbox.__SH_NATIVE_CLIENT__;
 delete sandbox.ipc;
+
+console.log("[verify] 13. Testing Spotify Music Link & Player...");
+const spMod = R.getMod("spotify-player");
+const spKeysMod = R.getMod("spotify-media-keys");
+assert.ok(spMod && spMod.section === "spotify", "spotify-player mod missing from spotify section");
+assert.ok(spKeysMod && spKeysMod.section === "spotify", "spotify-media-keys mod missing from spotify section");
+assert.equal(spMod.enabled, false, "spotify-player must default to OFF");
+assert.equal(spKeysMod.enabled, false, "spotify-media-keys must default to OFF");
+
+const sp = sandbox.SolasSpotify;
+assert.ok(sp && Array.isArray(sp.PRESETS) && sp.PRESETS.length >= 3, "SolasSpotify API missing");
+const p1 = sp.parseSpotifyUrl("https://open.spotify.com/intl-en/playlist/37i9dQZF1DWWQRwui0ExPn?si=abc123");
+assert.ok(p1 && p1.type === "playlist" && p1.id === "37i9dQZF1DWWQRwui0ExPn", "parseSpotifyUrl failed for localized playlist URL");
+const p2 = sp.parseSpotifyUrl("spotify:track:4uLU6hMCjMI75M1A2tKUQC");
+assert.ok(p2 && p2.type === "track" && p2.id === "4uLU6hMCjMI75M1A2tKUQC", "parseSpotifyUrl failed for spotify: URI");
+assert.equal(sp.parseSpotifyUrl("javascript:alert(1)"), null, "parseSpotifyUrl must reject non-Spotify URLs");
+assert.equal(sp.parseSpotifyUrl("https://evil.com/track/4uLU6hMCjMI75M1A2tKUQC"), null, "parseSpotifyUrl must reject non-Spotify hosts");
+
+R.setEnabled("spotify-player", true, true);
+const spHud = doc.getElementById("solas-spotify-hud");
+assert.ok(spHud, "#solas-spotify-hud did not mount when enabled");
+assert.ok(!emojiRe.test(spHud._html), "Emoji found inside #solas-spotify-hud");
+const spFrame = doc.getElementById("solas-spotify-iframe");
+assert.ok(spFrame && String(spFrame.src || "").startsWith("https://open.spotify.com/embed/"), "Spotify iframe embed URL invalid");
+
+sp.setActiveUrl("spotify:track:4uLU6hMCjMI75M1A2tKUQC", "Never Gonna Give You Up");
+assert.ok(String(spFrame.src || "").includes("https://open.spotify.com/embed/track/4uLU6hMCjMI75M1A2tKUQC"), "setActiveUrl did not update embed iframe");
+assert.ok(sp.addBookmark("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", "Test Track"), "addBookmark failed");
+assert.ok(sp.getState().bookmarks.some((b) => b.id === "4uLU6hMCjMI75M1A2tKUQC"), "Bookmark not stored");
+assert.equal(sp.removeBookmark("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"), true, "removeBookmark failed");
+
+const spIpc = [];
+sandbox.__SH_NATIVE_CLIENT__ = { monitorHz: 60 };
+sandbox.ipc = { postMessage: (s) => spIpc.push(JSON.parse(s)) };
+assert.equal(sp.openSpotifyLogin("https://accounts.spotify.com/en/login"), true, "openSpotifyLogin failed");
+assert.equal(sp.sendMediaKey("play_pause"), true, "sendMediaKey failed");
+assert.ok(spIpc.some((m) => m.cmd === "open_spotify_window"), "Native open_spotify_window IPC not sent");
+assert.ok(spIpc.some((m) => m.cmd === "spotify_media_key" && m.action === "play_pause"), "Native spotify_media_key IPC not sent");
+delete sandbox.__SH_NATIVE_CLIENT__;
+delete sandbox.ipc;
+
+R.setEnabled("spotify-player", false, true);
+assert.equal(doc.getElementById("solas-spotify-hud"), null, "#solas-spotify-hud not removed on disable");
 
 console.log("[verify] ALL CHECKS PASSED!");
 process.exit(0);
