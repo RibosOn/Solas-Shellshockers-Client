@@ -113,28 +113,112 @@
     }
   });
 
+  const MAX_SYS_RAM_MB = Math.max(1024, Number(window.__shTotalRamMb) || 8192);
+  const DEFAULT_RAM_MB = Math.min(MAX_SYS_RAM_MB, Math.max(300, Number(window.__shPerfState.maxRamMb) || 2048));
+  let ramWatchdogId = null;
+
+  function formatRamMb(mb) {
+    const n = Math.round(Number(mb) || 300);
+    return n >= 1024 ? `${(n / 1024).toFixed(1)} GB (${n} MB)` : `${n} MB`;
+  }
+
+  function applyRamLimit(mb, forceTrim) {
+    const clamped = Math.max(300, Math.min(MAX_SYS_RAM_MB, Math.round(Number(mb) || DEFAULT_RAM_MB)));
+    window.__shPerfState.maxRamMb = clamped;
+    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+      try { window.ipc.postMessage(JSON.stringify({ cmd: "set_ram_limit", ram_limit_mb: clamped })); } catch (_) {}
+    }
+    const pm = typeof performance !== "undefined" && performance.memory;
+    const heapOver = !!(pm && pm.usedJSHeapSize > clamped * 1024 * 1024 * 0.85);
+    if (forceTrim || heapOver) {
+      if (window.__shClearThumbCaches) window.__shClearThumbCaches();
+      if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+        try { window.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
+      }
+    }
+    const label = typeof document !== "undefined" ? document.getElementById("sh-ram-cap-lbl") : null;
+    if (label) label.textContent = `${formatRamMb(clamped)} / ${formatRamMb(MAX_SYS_RAM_MB)} Max`;
+    return clamped;
+  }
+
+  function startRamWatchdog() {
+    if (ramWatchdogId) return;
+    ramWatchdogId = setInterval(() => {
+      const m = R.getMod("ram-optimizer");
+      if (!m || !m.enabled) return;
+      applyRamLimit(window.__shPerfState.maxRamMb || DEFAULT_RAM_MB, false);
+    }, 10000);
+  }
+
+  function stopRamWatchdog() {
+    if (ramWatchdogId) {
+      clearInterval(ramWatchdogId);
+      ramWatchdogId = null;
+    }
+  }
+
+  window.SolasRamLimiter = {
+    minMb: 300,
+    getMaxSystemMb: () => MAX_SYS_RAM_MB,
+    getLimitMb: () => window.__shPerfState.maxRamMb,
+    setLimitMb(mb) {
+      const c = applyRamLimit(mb, false);
+      R.setValue("ram-optimizer", "maxRamMb", c);
+      return c;
+    }
+  };
+
   R.registerMod({
     id: "ram-optimizer",
     section: "performance",
     name: "RAM & Background GPU Optimizer",
-    description: "Drops GPU usage to ~0% when minimized and clears cached thumbnails / native working-set RAM.",
+    description: "Caps maximum RAM allocation (300 MB up to your PC's max RAM), drops GPU to ~0% when minimized, and trims working-set memory.",
     defaultEnabled: true,
     defaultBind: "",
     showInArray: false,
-    onEnable() {
+    settings: [
+      { key: "maxRamMb", label: "Max RAM Allocation (300 MB - System Max)", type: "range", min: 300, max: MAX_SYS_RAM_MB, step: 64, def: DEFAULT_RAM_MB }
+    ],
+    onEnable(vals) {
       window.__shPerfState.bgGpuSaver = true;
       window.__shSyncRustWorker && window.__shSyncRustWorker();
+      applyRamLimit((vals && vals.maxRamMb) || window.__shPerfState.maxRamMb || DEFAULT_RAM_MB, false);
+      startRamWatchdog();
     },
     onDisable() {
       window.__shPerfState.bgGpuSaver = false;
       window.__shSyncRustWorker && window.__shSyncRustWorker();
+      stopRamWatchdog();
     },
-    renderCustomPanel(container) {
+    onSettingChange(k, v) {
+      if (k === "maxRamMb") applyRamLimit(v, false);
+    },
+    renderCustomPanel(container, mod) {
       const box = document.createElement("div");
       box.className = "sh-subpanel";
-      box.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;";
-      box.innerHTML = `<span style="font-size:11.5px;color:var(--solas-muted);">Flush thumbnail caches & request native memory trim</span><button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-trim-ram-btn">Optimize / Trim RAM Now</button>`;
+      const curLim = Math.max(300, Math.min(MAX_SYS_RAM_MB, Number((mod.values && mod.values.maxRamMb) || window.__shPerfState.maxRamMb) || DEFAULT_RAM_MB));
+      const presets = [300, 1024, 2048, 4096, 8192, MAX_SYS_RAM_MB].filter((v, i, arr) => v >= 300 && v <= MAX_SYS_RAM_MB && arr.indexOf(v) === i);
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;margin-bottom:6px;flex-wrap:wrap;">
+          <span style="color:var(--solas-muted);">RAM Allocation Limiter</span>
+          <strong id="sh-ram-cap-lbl" style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${formatRamMb(curLim)} / ${formatRamMb(MAX_SYS_RAM_MB)} Max</strong>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;" id="sh-ram-presets">
+          ${presets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-ram-preset="${p}">${p === MAX_SYS_RAM_MB ? "Max" : (p >= 1024 ? (p / 1024).toFixed(0) + " GB" : p + " MB")}</button>`).join("")}
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:11px;color:var(--solas-muted);">Working-set trim applies live; V8 heap flag applies on relaunch.</span>
+          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-trim-ram-btn">Optimize / Trim RAM Now</button>
+        </div>
+      `;
       container.appendChild(box);
+      box.querySelectorAll("[data-ram-preset]").forEach((btn) => {
+        btn.onclick = () => {
+          const val = window.SolasRamLimiter.setLimitMb(Number(btn.getAttribute("data-ram-preset")));
+          const sl = container.querySelector('input[type="range"]');
+          if (sl) sl.value = String(val);
+        };
+      });
       box.querySelector("#sh-trim-ram-btn").onclick = () => {
         if (window.__shClearThumbCaches) window.__shClearThumbCaches();
         if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {

@@ -31,6 +31,20 @@ struct PowerThrottlingState {
 }
 
 #[cfg(target_os = "windows")]
+#[repr(C)]
+struct MemoryStatusEx {
+    dw_length: u32,
+    dw_memory_load: u32,
+    ull_total_phys: u64,
+    ull_avail_phys: u64,
+    ull_total_page_file: u64,
+    ull_avail_page_file: u64,
+    ull_total_virtual: u64,
+    ull_avail_virtual: u64,
+    ull_avail_extended_virtual: u64,
+}
+
+#[cfg(target_os = "windows")]
 #[link(name = "kernel32")]
 extern "system" {
     fn GetCurrentProcess() -> *mut core::ffi::c_void;
@@ -46,6 +60,7 @@ extern "system" {
         process_information: *const core::ffi::c_void,
         process_information_size: u32,
     ) -> i32;
+    fn GlobalMemoryStatusEx(lp_buffer: *mut MemoryStatusEx) -> i32;
     fn AttachConsole(dw_process_id: u32) -> i32;
 }
 
@@ -146,6 +161,80 @@ fn trim_working_set() {
 #[cfg(not(target_os = "windows"))]
 fn trim_working_set() {}
 
+#[cfg(target_os = "windows")]
+fn query_total_ram_mb() -> u32 {
+    let mut ms = MemoryStatusEx {
+        dw_length: core::mem::size_of::<MemoryStatusEx>() as u32,
+        dw_memory_load: 0,
+        ull_total_phys: 0,
+        ull_avail_phys: 0,
+        ull_total_page_file: 0,
+        ull_avail_page_file: 0,
+        ull_total_virtual: 0,
+        ull_avail_virtual: 0,
+        ull_avail_extended_virtual: 0,
+    };
+    unsafe {
+        if GlobalMemoryStatusEx(&mut ms) != 0 && ms.ull_total_phys > 0 {
+            let mb = ms.ull_total_phys / (1024 * 1024);
+            return mb.clamp(512, 1_048_576) as u32;
+        }
+    }
+    8192
+}
+
+#[cfg(target_os = "macos")]
+fn query_total_ram_mb() -> u32 {
+    if let Ok(out) = Command::new("sysctl").args(["-n", "hw.memsize"]).output() {
+        if out.status.success() {
+            if let Ok(s) = std::str::from_utf8(&out.stdout) {
+                if let Ok(bytes) = s.trim().parse::<u64>() {
+                    return (bytes / (1024 * 1024)).clamp(512, 1_048_576) as u32;
+                }
+            }
+        }
+    }
+    8192
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn query_total_ram_mb() -> u32 {
+    if let Ok(text) = fs::read_to_string("/proc/meminfo") {
+        for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("MemTotal:") {
+                if let Some(num) = rest.split_whitespace().next() {
+                    if let Ok(kb) = num.parse::<u64>() {
+                        return (kb / 1024).clamp(512, 1_048_576) as u32;
+                    }
+                }
+            }
+        }
+    }
+    8192
+}
+
+#[cfg(target_os = "windows")]
+fn apply_ram_limit(limit_mb: u32, total_ram_mb: u32) {
+    if limit_mb < 300 {
+        return;
+    }
+    let clamped = limit_mb.min(total_ram_mb.max(300));
+    let max_bytes = (clamped as usize).saturating_mul(1024 * 1024);
+    let min_bytes = (64usize * 1024 * 1024).min(max_bytes / 2);
+    unsafe {
+        let h = GetCurrentProcess();
+        if !h.is_null() {
+            let _ = SetProcessWorkingSetSize(h, min_bytes, max_bytes);
+        }
+    }
+    if clamped <= 1024 {
+        trim_working_set();
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_ram_limit(_limit_mb: u32, _total_ram_mb: u32) {}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct ClientConfig {
@@ -157,6 +246,7 @@ struct ClientConfig {
     user_resized: bool,
     uncap_fps: bool,
     fps_capped_default_v2: bool,
+    ram_limit_mb: u32,
 }
 
 impl Default for ClientConfig {
@@ -170,6 +260,7 @@ impl Default for ClientConfig {
             user_resized: false,
             uncap_fps: false,
             fps_capped_default_v2: false,
+            ram_limit_mb: 0,
         }
     }
 }
@@ -223,6 +314,10 @@ struct NativeBootstrap {
     platform: String,
     #[serde(rename = "monitorHz")]
     monitor_hz: u32,
+    #[serde(rename = "totalRamMb")]
+    total_ram_mb: u32,
+    #[serde(rename = "ramLimitMb")]
+    ram_limit_mb: u32,
     #[serde(rename = "userscriptsDir")]
     userscripts_dir: String,
     #[serde(rename = "diskScripts")]
@@ -236,6 +331,7 @@ struct IpcMsg {
     filename: Option<String>,
     code: Option<String>,
     enabled: Option<bool>,
+    ram_limit_mb: Option<u32>,
 }
 
 fn app_data_dir() -> PathBuf {
@@ -345,7 +441,13 @@ fn launch_browser_app(url: &str, uncap_fps: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn build_init_script(userscripts_dir: &Path, extra_dirs: &[PathBuf], monitor_hz: u32) -> String {
+fn build_init_script(
+    userscripts_dir: &Path,
+    extra_dirs: &[PathBuf],
+    monitor_hz: u32,
+    total_ram_mb: u32,
+    ram_limit_mb: u32,
+) -> String {
     let mut search_dirs = vec![userscripts_dir.to_path_buf()];
     search_dirs.extend_from_slice(extra_dirs);
     let disk_scripts = collect_userscripts(&search_dirs);
@@ -354,6 +456,8 @@ fn build_init_script(userscripts_dir: &Path, extra_dirs: &[PathBuf], monitor_hz:
         version: APP_VERSION.to_string(),
         platform: format!("{}-rust", std::env::consts::OS),
         monitor_hz,
+        total_ram_mb,
+        ram_limit_mb,
         userscripts_dir: userscripts_dir.to_string_lossy().into_owned(),
         disk_scripts,
     };
@@ -378,6 +482,7 @@ fn run_self_test() -> i32 {
     println!("Photobooth HTML valid: {has_pb} ({} bytes)", PHOTOBOOTH_HTML.len());
     println!("Window icon RGBA bytes: {}", WINDOW_ICON_RGBA.len());
     println!("Detected display refresh rate: {} Hz", query_monitor_hz(None));
+    println!("Detected system RAM: {} MB", query_total_ram_mb());
 
     #[cfg(target_os = "windows")]
     {
@@ -461,7 +566,14 @@ fn main() {
         .primary_monitor()
         .or_else(|| event_loop.available_monitors().next());
     let init_hz = query_monitor_hz(primary_mon.as_ref());
-    let init_script = build_init_script(&userscripts_dir, &extra_dirs, init_hz);
+    let total_ram_mb = query_total_ram_mb();
+    let init_script = build_init_script(
+        &userscripts_dir,
+        &extra_dirs,
+        init_hz,
+        total_ram_mb,
+        cfg.ram_limit_mb,
+    );
     let (init_size, init_pos, min_size) = compute_window_geometry(primary_mon, &cfg);
 
     let win_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
@@ -536,20 +648,28 @@ fn main() {
 
     #[cfg(target_os = "windows")]
     {
-        let mut browser_args = String::from(
+        let v8_max_mb = if cfg.ram_limit_mb >= 300 {
+            cfg.ram_limit_mb.min(total_ram_mb.max(300))
+        } else {
+            768.min(total_ram_mb.max(300))
+        };
+        let mut browser_args = format!(
             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
              --enable-features=CanvasOopRasterization,ThrottleDisplayNoneAndVisibilityHiddenCrossOriginIframes \
              --enable-gpu-rasterization \
              --enable-zero-copy \
              --ignore-gpu-blocklist \
              --renderer-process-limit=3 \
-             --js-flags=--max-old-space-size=768 \
-             --autoplay-policy=no-user-gesture-required",
+             --js-flags=--max-old-space-size={v8_max_mb} \
+             --autoplay-policy=no-user-gesture-required"
         );
         if cfg.uncap_fps {
             browser_args.push_str(" --disable-frame-rate-limit --disable-gpu-vsync");
         }
         builder = builder.with_additional_browser_args(&browser_args);
+        if cfg.ram_limit_mb >= 300 {
+            apply_ram_limit(cfg.ram_limit_mb, total_ram_mb);
+        }
     }
 
     let webview = builder
@@ -712,6 +832,17 @@ fn main() {
                     }
                     "trim_ram" => {
                         trim_working_set();
+                    }
+                    "set_ram_limit" => {
+                        if let Some(mb) = msg.ram_limit_mb {
+                            let clamped = if mb == 0 { 0 } else { mb.clamp(300, total_ram_mb.max(300)) };
+                            let mut next_cfg = load_config(&config_path);
+                            if next_cfg.ram_limit_mb != clamped {
+                                next_cfg.ram_limit_mb = clamped;
+                                save_config(&config_path, &next_cfg);
+                            }
+                            apply_ram_limit(clamped, total_ram_mb);
+                        }
                     }
                     _ => {}
                 }
