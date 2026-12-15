@@ -1,0 +1,33 @@
+name: Notify Discord Changelog
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Post Discord Changelog
+        if: ${{ secrets.DISCORD_CHANGELOG_WEBHOOK != '' }}
+        env:
+          SOLAS_CHANGELOG_WEBHOOK: ${{ secrets.DISCORD_CHANGELOG_WEBHOOK }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TITLE: ${{ github.event.release.name }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+        run: |
+          VER="${RELEASE_TAG#v}"
+          node scripts/notify-changelog.mjs --version "$VER" --title "$RELEASE_TITLE" --notes "$RELEASE_BODY" --release-url "$RELEASE_URL"
+
+      - name: Skip if secret unset
+        if: ${{ secrets.DISCORD_CHANGELOG_WEBHOOK == '' }}
+        run: echo "DISCORD_CHANGELOG_WEBHOOK secret not configured; skipping CI notification."

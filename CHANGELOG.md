@@ -1,0 +1,22 @@
+# Changelog
+
+## Versioning Scheme
+- **`v1.x.x` — Beta Pre-Release**
+  - `1.2.x`: Minor updates, fixes, packaging, and small tweaks.
+  - `1.x.0`: Slightly major beta updates and feature milestones.
+- **`v2.x.x+` — Full Release**
+  - Major full-release milestones.
+
+---
+
+## `v1.2.1` — Beta Pre-Release (Direct GitHub Downloads & Automated Changelog)
+- **Instant GitHub Download Folders & ZIPs**: Attached both ready-to-run edition folders (`downloads/Solas-Client-Clean-No-Account-Switcher/` and `downloads/Solas-Client-Normal-Version/`) plus 1-click ZIP archives directly in the repository for instant access.
+- **Automated Semantic Versioning & Discord Changelog Integration**: Added `scripts/bump-version.mjs`, `scripts/notify-changelog.mjs`, and `.github/workflows/discord-changelog.yml` so every release bumps versions consistently and dispatches formatted changelog embeds to Discord.
+- **Rebuilt & Verified Packages**: Rebuilt Windows (`solasclient.exe --self-test` v1.2.1), `solascore.user.js`, Linux (`Ubuntu`/`Debian`/`Arch`), and macOS bundles for both Clean and Normal editions.
+
+## `v1.2.0` — Beta Pre-Release
+- Migrated all Shell Shockers rendering hooks from Babylon.js to the native Rust/WASM OffscreenCanvas renderer (`#rustCanvas` + `rust/worker.js` bridge).
+- Added native **Max RAM Allocation Limiter** (`300 MB` – system maximum RAM) with live `SetProcessWorkingSetSize` trimming and `--js-flags=--max-old-space-size`.
+- Added strict lazy-loading 3D Photobooth thumbnails with WebGL teardown on deselect to minimize idle GPU/RAM usage.
+- Preserved automatic monitor refresh-rate FPS capping (`60Hz = 60 FPS`, `144Hz = 144 FPS`, `240Hz = 240 FPS`).
+- Published both Clean Edition (No Account Switcher) and Normal Edition.
