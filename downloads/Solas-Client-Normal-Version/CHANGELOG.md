@@ -9,6 +9,12 @@
 
 ---
 
+## `v1.3.0` — Beta Pre-Release (Minor-Major Update: Spotify Music Link & Player)
+- **New `Spotify` Studio Tab (`spotify-player`)**: Link any `open.spotify.com` track, album, playlist, artist, or `spotify:` URI directly inside Solas Client, save personal bookmarks, or launch 1-click gaming playlists (*Lo-Fi Beats*, *Power Gaming*, *Phonk*, *Today's Top Hits*, *Beast Mode*).
+- **Native Persistent Spotify Account Window (`open_spotify_window`)**: Connect your Spotify account cleanly inside Solas Client's persistent WebView2 profile so full playback carries straight into the in-game embed (`0` credentials read by Solas).
+- **Floating In-Game Mini-Player (`#solas-spotify-hud`)**: Dark minimalist corner overlay with compact `80px` bar or `352px` tracklist, opacity slider, and automatic HUD chrome hiding while pointer-locked so music keeps playing mid-match.
+- **Native Media Key Controls (`spotify-media-keys`)**: Default `F7` (Previous), `F8` (Play/Pause), and `F9` (Next) OS-level media hotkeys + quick buttons inside the GUI.
+
 ## `v1.2.1` — Beta Pre-Release (Direct GitHub Downloads & Automated Changelog)
 - **Instant GitHub Download Folders & ZIPs**: Attached both ready-to-run edition folders (`downloads/Solas-Client-Clean-No-Account-Switcher/` and `downloads/Solas-Client-Normal-Version/`) plus 1-click ZIP archives directly in the repository for instant access.
 - **Automated Semantic Versioning & Discord Changelog Integration**: Added `scripts/bump-version.mjs`, `scripts/notify-changelog.mjs`, and `.github/workflows/discord-changelog.yml` so every release bumps versions consistently and dispatches formatted changelog embeds to Discord.

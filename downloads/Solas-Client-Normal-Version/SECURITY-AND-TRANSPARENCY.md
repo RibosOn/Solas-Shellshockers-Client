@@ -31,7 +31,7 @@ It does not replace the game's login. You sign in on the real Shell Shockers pag
 | `wry` | embeds WebView2 |
 | `serde` / `serde_json` | reads and writes a local settings file |
 
-There is **no HTTP client** (no `reqwest`, `hyper`, `ureq`, etc.) and no socket code. `src/main.rs` contains one URL, the default start page `https://shellshock.io/`. The launcher can only display a web page, and it never reads your credentials or cookies.
+There is **no HTTP client** (no `reqwest`, `hyper`, `ureq`, etc.) and no socket code. `src/main.rs` contains only `https://shellshock.io/` and (when you click **Link Spotify Account**) whitelisted `accounts.spotify.com` / `open.spotify.com` URLs in a companion WebView window. The launcher can only display web pages, and it never reads your credentials or cookies.
 
 ---
 
@@ -49,6 +49,7 @@ These are all the external addresses the client code contacts.
 | `x.yolkbot.xyz` | Only when you open the 3D Photobooth or Item Organizer | Nothing but a normal file request | Item catalog and 3D models (the same public asset server the original photobooth used) |
 | `cdn.jsdelivr.net`, `www.gstatic.com` | Only when you open the Photobooth | Normal file request | Three.js, Preact and Google's Draco decoder libraries |
 | `raw.githubusercontent.com` (MegaMod) | Only if you turn on "Legacy Sounds" | Normal file request | Old weapon sound files |
+| `open.spotify.com` / `accounts.spotify.com` | **Only** if you turn on the **Spotify** mod or click **Link Spotify Account** | Track/playlist URL you pasted or your own direct Spotify login inside WebView2 | Official Spotify embed player & persistent Spotify session (Solas never reads your Spotify password or cookies) |
 
 **Not in the list:**
 - No server operated by the author receives data automatically.
