@@ -1,4 +1,4 @@
-// 05-mods-world.js — World & Visuals (Toggle Skin Visibility, Atmosphere Shaders, Particles, Legacy SFX)
+// 05-mods-world.js — World & Visuals (Atmosphere Shaders, Particles, Legacy SFX)
 
 (function () {
   const R = window.ShellHelperRegistry;
@@ -20,43 +20,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 1. Toggle Skin Visibility (100% Legit Visual Clarity / Competitive Mode)
-  // ---------------------------------------------------------------------------
-  function applySkinVisibility(on) {
-    // ON = normal rich skin/cosmetic visuals; OFF = Clean Competitive Clarity Mode
-    // Zero inventory/ownership bypasses — purely cosmetic UI & visual clutter control.
-    if (on) {
-      setStyleTag("sh-skin-visibility-css", "");
-      window.__shPerfState.cleanSkinClarity = false;
-    } else {
-      window.__shPerfState.cleanSkinClarity = true;
-      setStyleTag("sh-skin-visibility-css", `
-        /* Clean Clarity Mode: dims decorative showcase badges, banners & cosmetic bursts */
-        .egg-item-preview .item-rarity-glow,
-        #chw-home,
-        .house-ad-wrapper,
-        #equip_screen .item-tags-pill,
-        #killTicker .weapon-icon {
-          opacity: 0.45 !important;
-          filter: grayscale(0.45) !important;
-        }
-      `);
-    }
-  }
-
-  R.registerMod({
-    id: "skin-visibility",
-    section: "world",
-    name: "Toggle Skin Visibility",
-    description: "Toggle Skin Visibility On or Off (Clean Clarity Mode when OFF; 100% hack-free).",
-    defaultEnabled: true,
-    defaultBind: "",
-    onEnable: () => applySkinVisibility(true),
-    onDisable: () => applySkinVisibility(false)
-  });
-
-  // ---------------------------------------------------------------------------
-  // 2. World Shader & Atmosphere Themes (GPU CSS Canvas Filter + Optional CRT)
+  // 1. World Shader & Atmosphere Themes (GPU CSS Canvas Filter + Optional CRT)
   // ---------------------------------------------------------------------------
   let streakLevel = 0;
 

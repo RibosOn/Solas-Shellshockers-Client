@@ -3,8 +3,8 @@
 window.ShellHelperRegistry = (function () {
   const CONFIG_KEY = "sh-mods-config-v1";
   const SECTIONS = [
-    { id: "combat", group: "GAMEPLAY", label: "Combat", desc: "Crosshairs, weapon reticles, scope, FOV & combo HUD" },
-    { id: "world", group: "GAMEPLAY", label: "World", desc: "Skin visibility, atmosphere shaders, particles & SFX" },
+    { id: "combat", group: "GAMEPLAY", label: "Combat", desc: "Crosshairs, weapon reticles, scope & FOV" },
+    { id: "world", group: "GAMEPLAY", label: "World", desc: "Atmosphere shaders, particles & legacy weapon SFX" },
     { id: "hud_stats", group: "GAMEPLAY", label: "HUD & Stats", desc: "Lanrad Stats v3.0, Discord sync, PNG reports & HUD" },
     { id: "automation", group: "GAMEPLAY", label: "Automation", desc: "Fair-play QoL: auto server pick, ?STATS, quick maps" },
     { id: "fun", group: "GAMEPLAY", label: "Fun", desc: "Item Popup Redeemer, rare sets & comic kill popups" },
@@ -117,7 +117,7 @@ window.ShellHelperRegistry = (function () {
     } catch (e) {
       window.__shErr("mod.set." + id + "." + key, e);
     }
-    document.dispatchEvent(new Event("sh:mods-changed"));
+    document.dispatchEvent(new Event("sh:mod-value-changed"));
   }
 
   function getValue(id, key, fallback) {
