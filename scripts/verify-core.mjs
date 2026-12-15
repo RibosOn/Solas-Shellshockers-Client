@@ -539,7 +539,8 @@ R.setEnabled("world-atmosphere", false, true);
 
 R.setEnabled("hide-scope-lines", true, true);
 const scopeCss = doc.getElementById("sh-scope-css");
-assert.ok(scopeCss && scopeCss._text.includes("#scopeBorder"), "#sh-scope-css must style #scopeBorder");
+assert.ok(scopeCss && scopeCss._text.includes("#crosshairContainer") && scopeCss._text.includes("#redDotReticle"), "#sh-scope-css must hide crosshair lines and #redDotReticle while scoped");
+assert.ok(!scopeCss._text.includes("#scopeBorder {") && !scopeCss._text.includes("opacity: 0.18"), "#sh-scope-css must NOT fade or remove the black outer #scopeBorder circle");
 R.setEnabled("hide-scope-lines", false, true);
 
 const rustW = new sandbox.Worker("https://shellshock.io/rust/worker.js?abc", { type: "module" });
@@ -547,6 +548,11 @@ assert.equal(mockWorkers.length, 1, "MockWorker was not instantiated");
 assert.ok(mockWorkers[0].url.startsWith("blob:"), "SsbWorker did not launch blob module worker for rust/worker.js");
 assert.equal(mockWorkers[0].opts && mockWorkers[0].opts.type, "module", "SsbWorker must preserve type: 'module'");
 assert.ok(sandbox.__shActiveRustWorker && sandbox.__shActiveRustWorker.worker === rustW, "__shActiveRustWorker missing");
+
+rustW.emitMessage(["frame", 1, 16, "[]", JSON.stringify({ gunClass: "CSG1", weaponName: "CSG-1", scoped: true, inPlay: true, me: 0 }), "", 1]);
+assert.equal(doc.documentElement.classList.contains("solas-scoped"), true, "Scoped worker frame did not set solas-scoped class");
+rustW.emitMessage(["frame", 1, 16, "[]", JSON.stringify({ gunClass: "CSG1", weaponName: "CSG-1", scoped: false, inPlay: true, me: 0 }), "", 1]);
+assert.equal(doc.documentElement.classList.contains("solas-scoped"), false, "Unscoped worker frame did not clear solas-scoped class");
 
 const reticleDotEl = new MockElement("div");
 reticleDotEl.id = "reticleDot";

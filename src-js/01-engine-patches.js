@@ -1,6 +1,6 @@
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.3.1";
+const SH_CORE_VER = "1.3.2";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -1225,9 +1225,13 @@ while(q.length)self.onmessage(q.shift());
               if (c.hud && typeof c.hud === "object") {
                 const prevGun = window.__shState.gunClass;
                 const prevWep = window.__shState.weaponName;
+                const prevScoped = window.__shState.scoped;
                 if (typeof c.hud.gunClass === "string") window.__shState.gunClass = c.hud.gunClass;
                 if (typeof c.hud.weaponName === "string") window.__shState.weaponName = c.hud.weaponName;
                 window.__shState.scoped = !!c.hud.scoped;
+                if (window.__shState.scoped !== prevScoped && document.documentElement && document.documentElement.classList) {
+                  document.documentElement.classList.toggle("solas-scoped", window.__shState.scoped);
+                }
                 window.__shState.inPlay = !!c.hud.inPlay;
                 if (window.__shState.gunClass !== prevGun || window.__shState.weaponName !== prevWep) {
                   window.__shState.weaponListeners.forEach((fn) => {

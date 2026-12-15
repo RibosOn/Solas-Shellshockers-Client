@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.3.1
+// @version      1.3.2
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Shell Helper Item Organizer, 3D Photobooth, Account Switcher, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -95,7 +95,7 @@ const __SH_PHOTOBOOTH_HTML__ = "<!doctype html>\n<script>\n    /*\n        Solas
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.3.1";
+const SH_CORE_VER = "1.3.2";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -1320,9 +1320,13 @@ while(q.length)self.onmessage(q.shift());
               if (c.hud && typeof c.hud === "object") {
                 const prevGun = window.__shState.gunClass;
                 const prevWep = window.__shState.weaponName;
+                const prevScoped = window.__shState.scoped;
                 if (typeof c.hud.gunClass === "string") window.__shState.gunClass = c.hud.gunClass;
                 if (typeof c.hud.weaponName === "string") window.__shState.weaponName = c.hud.weaponName;
                 window.__shState.scoped = !!c.hud.scoped;
+                if (window.__shState.scoped !== prevScoped && document.documentElement && document.documentElement.classList) {
+                  document.documentElement.classList.toggle("solas-scoped", window.__shState.scoped);
+                }
                 window.__shState.inPlay = !!c.hud.inPlay;
                 if (window.__shState.gunClass !== prevGun || window.__shState.weaponName !== prevWep) {
                   window.__shState.weaponListeners.forEach((fn) => {
@@ -2692,21 +2696,43 @@ window.ShellHelperRegistry = (function () {
   // ---------------------------------------------------------------------------
   // 4. Hide Sniper Scope Lines
   // ---------------------------------------------------------------------------
+  function applyScopeLinesCss() {
+    const mod = R.getMod("hide-scope-lines");
+    if (!mod || !mod.enabled) {
+      window.__shPerfState.hideScopeLines = false;
+      setStyleTag("sh-scope-css", "");
+      return;
+    }
+    window.__shPerfState.hideScopeLines = true;
+    const v = mod.values || {};
+    const rules = [];
+    if (v.hideCrosshairLines !== false) {
+      rules.push('html.solas-scoped #crosshairContainer, html.solas-scoped .crosshair, body:has(#scopeBorder[style*="flex"]) #crosshairContainer, body:has(#scopeBorder[style*="flex"]) .crosshair { display: none !important; visibility: hidden !important; opacity: 0 !important; }');
+    }
+    if (v.hideRedDot !== false) {
+      rules.push("#redDotReticle { display: none !important; visibility: hidden !important; }");
+    }
+    if (v.hideCenterDot === true) {
+      rules.push('html.solas-scoped #reticleDot, body:has(#scopeBorder[style*="flex"]) #reticleDot { display: none !important; visibility: hidden !important; }');
+    }
+    setStyleTag("sh-scope-css", rules.join("\n"));
+  }
+
   R.registerMod({
     id: "hide-scope-lines",
     section: "combat",
     name: "Hide Sniper Scope Lines",
-    description: "Softens sniper scope border vignette and hides AUG red-dot reticle while scoped.",
+    description: "Hides scope crosshair lines (and optional AUG red-dot / center dot) while scoped without removing the black outer scope circle.",
     defaultEnabled: false,
     defaultBind: "",
-    onEnable() {
-      window.__shPerfState.hideScopeLines = true;
-      setStyleTag("sh-scope-css", "#scopeBorder { opacity: 0.18 !important; } #redDotReticle { display: none !important; }");
-    },
-    onDisable() {
-      window.__shPerfState.hideScopeLines = false;
-      setStyleTag("sh-scope-css", "");
-    }
+    settings: [
+      { key: "hideCrosshairLines", label: "Hide Crosshair Lines While Scoped", type: "bool", def: true },
+      { key: "hideRedDot", label: "Hide Tri-Hard (AUG) Red-Dot Reticle", type: "bool", def: true },
+      { key: "hideCenterDot", label: "Hide Center Dot While Scoped", type: "bool", def: false }
+    ],
+    onEnable: applyScopeLinesCss,
+    onDisable: applyScopeLinesCss,
+    onSettingChange: applyScopeLinesCss
   });
 
   // ---------------------------------------------------------------------------
