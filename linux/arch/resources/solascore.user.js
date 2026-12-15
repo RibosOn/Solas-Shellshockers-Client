@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.2.0
+// @version      1.2.1
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Shell Helper Item Organizer, 3D Photobooth, Account Switcher, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -95,7 +95,7 @@ const __SH_PHOTOBOOTH_HTML__ = "<!doctype html>\n<script>\n    /*\n        Solas
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.2.0";
+const SH_CORE_VER = "1.2.1";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);

@@ -1,10 +1,20 @@
-# Solas Shellshockers Client (`v1.2.0`)
+# Solas Shellshockers Client (`v1.2.1`)
 
 **Author:** Lanrad
 
 A native **Rust (WebView2)** desktop launcher and **100% fair-play** modular client for **Shell Shockers** — featuring a sleek **Right-Shift (`R-Shift`) Mod Menu**, **Theme Studio & Multi-Format Theme/Wallpaper Uploader**, built-in **Tampermonkey `GM_*` Userscript Engine**, **Lanrad's Stats Mod v3.0**, **Crosshair Pro**, **FPS/GPU/Audio Optimizations** (FPS automatically capped to your monitor refresh rate by default: 60Hz = 60 FPS, 144Hz = 144 FPS, 240Hz = 240 FPS, etc.), and the **3D Solas Photobooth**.
 
 > **Is this an account stealer? No.** Read the full audit: [SECURITY-AND-TRANSPARENCY.md](SECURITY-AND-TRANSPARENCY.md) (every network call listed, how to verify it yourself).
+
+## Instant Downloads (`v1.2.1` — Beta Pre-Release)
+
+| Edition | Browse Folder (Instant Files) | Direct 1-Click ZIP |
+| :--- | :--- | :--- |
+| **Clean Edition (Recommended — No Account Switcher)** | [downloads/Solas-Client-Clean-No-Account-Switcher/](https://github.com/RibosOn/Solas-Shellshockers-Client/tree/main/downloads/Solas-Client-Clean-No-Account-Switcher) | [Solas-Client-v1.2.1-Clean-No-Account-Switcher.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.2.1-Clean-No-Account-Switcher.zip) |
+| **Normal Edition (Full — Includes Account Switcher)** | [downloads/Solas-Client-Normal-Version/](https://github.com/RibosOn/Solas-Shellshockers-Client/tree/main/downloads/Solas-Client-Normal-Version) | [Solas-Client-v1.2.1-Normal-Version.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.2.1-Normal-Version.zip) |
+
+- **GitHub Releases & Changelog**: [Release `v1.2.1`](https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v1.2.1) · [CHANGELOG.md](CHANGELOG.md)
+- **Versioning**: `v1.x.x` = Beta Pre-Release (`1.2.x` minor updates, `1.x.0` slightly major updates) · `v2.x.x+` = Full Release.
 
 ## Highlights
 - **Native Rust WebView2 Launcher (`solasclient.exe`)**:

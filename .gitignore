@@ -5,3 +5,4 @@ __pycache__/
 solasclient-updated.exe
 .DS_Store
 Thumbs.db
+.solas-changelog-webhook.local
