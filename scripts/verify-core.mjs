@@ -233,6 +233,7 @@ const sandbox = {
     removeItem: (k) => lsMap.delete(k)
   },
   document: doc,
+  __SH_VERIFY_MODE__: true,
   location: { href: "https://shellshock.io/" },
   fetch: (url, init) => {
     fetchCalls.push({ url: String(url), init });
@@ -661,6 +662,42 @@ delete sandbox.ipc;
 
 R.setEnabled("spotify-player", false, true);
 assert.equal(doc.getElementById("solas-spotify-hud"), null, "#solas-spotify-hud not removed on disable");
+
+console.log("[verify] 14. Testing In-App Auto-Updater...");
+const updMod = R.getMod("auto-updater");
+assert.ok(updMod && updMod.section === "performance", "auto-updater mod missing from performance section");
+assert.equal(updMod.enabled, true, "auto-updater should default to ON");
+const Upd = sandbox.SolasUpdater;
+assert.ok(Upd, "SolasUpdater API missing");
+assert.ok(Upd.compareSemver("1.4.1", "1.4.0") > 0, "compareSemver 1.4.1 > 1.4.0 failed");
+assert.ok(Upd.compareSemver("2.0.0", "1.9.9") > 0, "compareSemver 2.0.0 > 1.9.9 failed");
+assert.equal(Upd.compareSemver("1.4.0", "1.4.0"), 0, "compareSemver equality failed");
+
+const mockReleases = [
+  {
+    tag_name: "v1.4.5",
+    draft: false,
+    html_url: "https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v1.4.5",
+    assets: [
+      { name: "Solas-Client-v1.4.5-Clean-No-Account-Switcher.zip", browser_download_url: "https://github.com/RibosOn/Solas-Shellshockers-Client/releases/download/v1.4.5/Solas-Client-v1.4.5-Clean-No-Account-Switcher.zip" },
+      { name: "Solas-Client-v1.4.5-Normal-Version.zip", browser_download_url: "https://github.com/RibosOn/Solas-Shellshockers-Client/releases/download/v1.4.5/Solas-Client-v1.4.5-Normal-Version.zip" }
+    ]
+  }
+];
+const pickedClean = Upd.pickReleaseAsset(mockReleases, "clean");
+assert.ok(pickedClean && pickedClean.name.endsWith("Clean-No-Account-Switcher.zip"), "pickReleaseAsset failed to match clean ZIP");
+const pickedNormal = Upd.pickReleaseAsset(mockReleases, "normal");
+assert.ok(pickedNormal && pickedNormal.name.endsWith("Normal-Version.zip"), "pickReleaseAsset failed to match normal ZIP");
+assert.equal(Upd.pickReleaseAsset([{ tag_name: "v9.9.9", draft: false, assets: [{ name: "bad.zip", browser_download_url: "https://evil.com/bad.zip" }] }], "clean").downloadUrl, "", "Must reject non-GitHub asset URL");
+
+const updIpc = [];
+sandbox.__SH_NATIVE_CLIENT__ = { monitorHz: 60, edition: "normal" };
+sandbox.ipc = { postMessage: (s) => updIpc.push(JSON.parse(s)) };
+assert.equal(Upd.triggerNativeUpdate("https://evil.com/bad.zip", "9.9.9"), false, "Must block spoofed update URL");
+assert.equal(Upd.triggerNativeUpdate(pickedNormal.downloadUrl, "1.4.5"), true, "triggerNativeUpdate failed for valid URL");
+assert.ok(updIpc.some((m) => m.cmd === "install_update" && m.url === pickedNormal.downloadUrl), "install_update IPC not sent");
+delete sandbox.__SH_NATIVE_CLIENT__;
+delete sandbox.ipc;
 
 console.log("[verify] ALL CHECKS PASSED!");
 process.exit(0);

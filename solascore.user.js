@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.3.3
+// @version      1.4.0
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Shell Helper Item Organizer, 3D Photobooth, Account Switcher, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -95,7 +95,7 @@ const __SH_PHOTOBOOTH_HTML__ = "<!doctype html>\n<script>\n    /*\n        Solas
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.3.3";
+const SH_CORE_VER = "1.4.0";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -10781,6 +10781,202 @@ window.SolasThemes = (function () {
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // 1c. Built-In In-App Auto-Updater & Old-Version Handoff
+  // ---------------------------------------------------------------------------
+  const RELEASES_API = "https://api.github.com/repos/RibosOn/Solas-Shellshockers-Client/releases?per_page=5";
+  const DOWNLOAD_PREFIX = "https://github.com/RibosOn/Solas-Shellshockers-Client/releases/download/";
+  const updState = { checked: false, checking: false, latest: null, statusText: "", statusErr: false };
+
+  function compareSemver(a, b) {
+    const pa = String(a || "").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || "").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < 3; i++) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+    }
+    return 0;
+  }
+
+  function detectEdition() {
+    if (window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.edition) return window.__SH_NATIVE_CLIENT__.edition;
+    return R.getBySection("shell_helper").some((m) => /account/i.test(m.name)) ? "normal" : "clean";
+  }
+
+  function pickReleaseAsset(releases, edition) {
+    if (!Array.isArray(releases)) return null;
+    const suffix = edition === "normal" ? "Normal-Version.zip" : "Clean-No-Account-Switcher.zip";
+    let best = null;
+    for (const rel of releases) {
+      if (!rel || rel.draft) continue;
+      const ver = String(rel.tag_name || "").replace(/^v/i, "").trim();
+      if (!/^\d+\.\d+\.\d+$/.test(ver)) continue;
+      if (best && compareSemver(ver, best.version) <= 0) continue;
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const match = assets.find((a) => a && typeof a.browser_download_url === "string"
+        && a.browser_download_url.startsWith(DOWNLOAD_PREFIX)
+        && a.browser_download_url.endsWith(".zip")
+        && String(a.name || "").endsWith(suffix))
+        || assets.find((a) => a && typeof a.browser_download_url === "string"
+          && a.browser_download_url.startsWith(DOWNLOAD_PREFIX)
+          && a.browser_download_url.endsWith(".zip"));
+      best = {
+        version: ver,
+        tag: rel.tag_name,
+        htmlUrl: String(rel.html_url || "https://github.com/RibosOn/Solas-Shellshockers-Client/releases"),
+        downloadUrl: match ? match.browser_download_url : "",
+        name: match ? String(match.name || "") : "",
+        notes: String(rel.body || "").slice(0, 600)
+      };
+    }
+    return best;
+  }
+
+  function syncUpdaterUi() {
+    const curVer = String(window.SH_VERSION || "1.4.0");
+    const avail = !!(updState.latest && compareSemver(updState.latest.version, curVer) > 0);
+    const topBtn = typeof document !== "undefined" ? document.getElementById("sh-top-update-btn") : null;
+    if (topBtn) {
+      topBtn.style.display = avail ? "inline-flex" : "none";
+      topBtn.textContent = avail ? `Update v${updState.latest.version}` : "Update";
+    }
+    const statusEl = typeof document !== "undefined" ? document.getElementById("sh-upd-status") : null;
+    if (statusEl) {
+      statusEl.textContent = updState.statusText || (avail
+        ? `Update available: v${updState.latest.version} (you have v${curVer})`
+        : `Up to date (v${curVer})`);
+      statusEl.style.color = updState.statusErr ? "#f87171" : (avail ? "var(--solas-accent)" : "var(--solas-muted)");
+    }
+    const instBtn = typeof document !== "undefined" ? document.getElementById("sh-upd-install-btn") : null;
+    if (instBtn) {
+      instBtn.disabled = !avail && !(updState.latest && updState.latest.downloadUrl);
+      instBtn.textContent = avail ? `Update to v${updState.latest.version} & Relaunch` : "Reinstall / Update Now";
+    }
+  }
+
+  function triggerNativeUpdate(url, version) {
+    const cleanUrl = String(url || "").trim();
+    if (!cleanUrl.startsWith(DOWNLOAD_PREFIX) || !cleanUrl.endsWith(".zip")) {
+      updState.statusText = "Blocked invalid update URL.";
+      updState.statusErr = true;
+      syncUpdaterUi();
+      return false;
+    }
+    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+      try {
+        updState.statusText = `Downloading v${version || "latest"} and restarting...`;
+        updState.statusErr = false;
+        syncUpdaterUi();
+        window.ipc.postMessage(JSON.stringify({ cmd: "install_update", url: cleanUrl, version: String(version || "") }));
+        return true;
+      } catch (_) {}
+    }
+    const fallbackUrl = (updState.latest && updState.latest.htmlUrl) || "https://github.com/RibosOn/Solas-Shellshockers-Client/releases/latest";
+    if (typeof window.open === "function") window.open(fallbackUrl, "_blank", "noopener");
+    return false;
+  }
+
+  async function checkForUpdates(manual) {
+    if (updState.checking) return updState.latest;
+    updState.checking = true;
+    updState.statusErr = false;
+    updState.statusText = "Checking GitHub Releases...";
+    syncUpdaterUi();
+    try {
+      const res = await fetch(RELEASES_API);
+      if (!res || !res.ok) throw new Error(`HTTP ${(res && res.status) || 0}`);
+      const list = await res.json();
+      const picked = pickReleaseAsset(list, detectEdition());
+      updState.latest = picked;
+      updState.checked = true;
+      const curVer = String(window.SH_VERSION || "1.4.0");
+      const avail = !!(picked && compareSemver(picked.version, curVer) > 0);
+      updState.statusText = avail
+        ? `Update available: v${picked.version} (${detectEdition()} edition)`
+        : `You are running the latest version (v${curVer}).`;
+      if (avail && !manual && !document.pointerLockElement && window.__shToast) {
+        window.__shToast(`Solas Client v${picked.version} available — press Right Shift to update.`, { type: "ok", ms: 4200 });
+      }
+      return picked;
+    } catch (e) {
+      updState.statusErr = !!manual;
+      updState.statusText = manual ? `Update check failed: ${(e && e.message) || e}` : "Up to date / offline.";
+      return null;
+    } finally {
+      updState.checking = false;
+      syncUpdaterUi();
+    }
+  }
+
+  window.SolasUpdater = {
+    compareSemver,
+    detectEdition,
+    pickReleaseAsset,
+    checkForUpdates,
+    triggerNativeUpdate,
+    getLatest: () => updState.latest,
+    onNativeStatus(msg, isErr) {
+      updState.statusText = String(msg || "");
+      updState.statusErr = !!isErr;
+      syncUpdaterUi();
+      if (window.__shToast && !document.pointerLockElement) {
+        window.__shToast(updState.statusText, { type: isErr ? "err" : "ok", ms: 3200 });
+      }
+    }
+  };
+
+  let autoCheckScheduled = false;
+  R.registerMod({
+    id: "auto-updater",
+    section: "performance",
+    name: "In-App Auto-Updater",
+    description: "Checks GitHub Releases for new versions, installs updates in-place & automatically cleans up old-version locks.",
+    defaultEnabled: true,
+    defaultBind: "",
+    showInArray: false,
+    onEnable() {
+      if (!autoCheckScheduled && typeof window !== "undefined" && !window.__SH_VERIFY_MODE__) {
+        autoCheckScheduled = true;
+        setTimeout(() => {
+          const m = R.getMod("auto-updater");
+          if (m && m.enabled) checkForUpdates(false);
+        }, 4000);
+      }
+    },
+    renderCustomPanel(container) {
+      const box = document.createElement("div");
+      box.className = "sh-subpanel";
+      box.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+      const st = document.createElement("div");
+      st.id = "sh-upd-status";
+      st.style.cssText = "font-size:11.5px;color:var(--solas-muted);font-family:'JetBrains Mono',Consolas,monospace;";
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+      const chkBtn = document.createElement("button");
+      chkBtn.type = "button";
+      chkBtn.className = "sh-btn sh-btn-sm";
+      chkBtn.textContent = "Check for Updates";
+      chkBtn.onclick = () => checkForUpdates(true);
+      const instBtn = document.createElement("button");
+      instBtn.id = "sh-upd-install-btn";
+      instBtn.type = "button";
+      instBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
+      instBtn.textContent = "Update & Relaunch Now";
+      instBtn.onclick = async () => {
+        const latest = updState.latest || (await checkForUpdates(true));
+        if (latest && latest.downloadUrl) triggerNativeUpdate(latest.downloadUrl, latest.version);
+      };
+      const relBtn = document.createElement("button");
+      relBtn.type = "button";
+      relBtn.className = "sh-btn sh-btn-sm";
+      relBtn.textContent = "Open Releases";
+      relBtn.onclick = () => window.open("https://github.com/RibosOn/Solas-Shellshockers-Client/releases", "_blank", "noopener");
+      row.append(chkBtn, instBtn, relBtn);
+      box.append(st, row);
+      container.appendChild(box);
+      syncUpdaterUi();
+    }
+  });
+
   function computeAutoUiScale(vw, vh) {
     const w = Math.max(320, Number(vw) || 1536);
     const h = Math.max(240, Number(vh) || 864);
@@ -11911,6 +12107,7 @@ window.SolasThemes = (function () {
               ${SOLAS_ICONS.search}
               <input class="sh-search" type="search" placeholder="Filter modules...">
             </div>
+            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-top-update-btn" style="display:none;">Update</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-top-fb-btn">${SOLAS_ICONS.feedback} Feedback</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-export-btn">Export</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-import-btn">Import</button>
@@ -11929,6 +12126,16 @@ window.SolasThemes = (function () {
         if (e.target === rootEl) setGuiOpen(false);
       });
       rootEl.querySelector("#sh-close-btn").onclick = () => setGuiOpen(false);
+      rootEl.querySelector("#sh-top-update-btn").onclick = () => {
+        if (updState.latest && updState.latest.downloadUrl) {
+          triggerNativeUpdate(updState.latest.downloadUrl, updState.latest.version);
+        } else {
+          activeSection = "performance";
+          expandedCards.add("auto-updater");
+          renderSidebar();
+          renderContent();
+        }
+      };
       rootEl.querySelector("#sh-top-fb-btn").onclick = () => {
         setGuiOpen(false);
         openFeedbackModal();
@@ -12254,6 +12461,7 @@ window.SolasThemes = (function () {
     syncDockVisibility();
     if (guiOpen) {
       applyGuiResolution();
+      syncUpdaterUi();
       renderSidebar();
       renderContent();
     } else {

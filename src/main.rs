@@ -21,6 +21,7 @@ const CORE_MOD_JS: &str = include_str!("../solascore.user.js");
 const PHOTOBOOTH_HTML: &str = include_str!("../solas_photobooth.html");
 const WINDOW_ICON_RGBA: &[u8] = include_bytes!("../assets/solas-icon-64.rgba");
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const APP_EDITION: &str = "normal";
 
 const SPOTIFY_BRIDGE_JS: &str = r#"(function(){
   if (window.__solasSpotifyBridgeInstalled) return;
@@ -411,6 +412,7 @@ struct DiskScript {
 #[derive(Debug, Serialize)]
 struct NativeBootstrap {
     version: String,
+    edition: String,
     platform: String,
     #[serde(rename = "monitorHz")]
     monitor_hz: u32,
@@ -434,6 +436,211 @@ struct IpcMsg {
     ram_limit_mb: Option<u32>,
     action: Option<String>,
     title: Option<String>,
+    #[allow(dead_code)]
+    version: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+struct InstallRecord {
+    version: String,
+    edition: String,
+    exe_path: String,
+    install_dir: String,
+    pid: u32,
+}
+
+fn parse_semver(v: &str) -> (u32, u32, u32) {
+    let trimmed = v.trim().trim_start_matches('v').trim_start_matches('V');
+    let mut parts = trimmed.split('.');
+    let p0 = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    let p1 = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    let p2 = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    (p0, p1, p2)
+}
+
+fn is_dev_checkout(dir: &Path) -> bool {
+    dir.join(".git").exists() || dir.join("Cargo.toml").exists()
+}
+
+fn is_valid_release_zip_url(url: &str) -> bool {
+    url.starts_with("https://github.com/RibosOn/Solas-Shellshockers-Client/releases/download/")
+        && url.ends_with(".zip")
+        && url.len() < 260
+        && url
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'/' | b'-'))
+}
+
+fn handoff_and_cleanup_old_version(data_dir: &Path) {
+    let my_pid = std::process::id();
+    let cur_exe = std::env::current_exe().ok();
+    let cur_dir = cur_exe
+        .as_ref()
+        .and_then(|p| p.parent())
+        .map(Path::to_path_buf);
+
+    let install_path = data_dir.join("install.json");
+    let prev: Option<InstallRecord> = fs::read_to_string(&install_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<InstallRecord>(&s).ok());
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = Command::new("taskkill")
+            .args([
+                "/F",
+                "/T",
+                "/IM",
+                "solasclient.exe",
+                "/FI",
+                &format!("PID ne {my_pid}"),
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+        if let Some(ref p) = prev {
+            if p.pid > 0 && p.pid != my_pid {
+                let _ = Command::new("taskkill")
+                    .args(["/PID", &p.pid.to_string(), "/T", "/F"])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .output();
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+
+    if let (Some(ref prev_rec), Some(ref cur_d)) = (&prev, &cur_dir) {
+        let prev_dir = PathBuf::from(&prev_rec.install_dir);
+        let canon_cur = fs::canonicalize(cur_d).unwrap_or_else(|_| cur_d.clone());
+        let canon_prev = fs::canonicalize(&prev_dir).unwrap_or_else(|_| prev_dir.clone());
+
+        #[cfg(target_os = "windows")]
+        let looks_like_install =
+            prev_dir.join("solasclient.exe").is_file() && prev_dir.join("WebView2Loader.dll").is_file();
+        #[cfg(not(target_os = "windows"))]
+        let looks_like_install = prev_dir.join("solasclient").is_file();
+
+        if !prev_rec.install_dir.is_empty()
+            && canon_prev != canon_cur
+            && prev_dir.is_dir()
+            && looks_like_install
+            && !is_dev_checkout(&prev_dir)
+            && parse_semver(APP_VERSION) > parse_semver(&prev_rec.version)
+        {
+            for fname in [
+                "solasclient.exe",
+                "solasclient",
+                "WebView2Loader.dll",
+                "solascore.user.js",
+                "solas_photobooth.html",
+                "solas.ico",
+                "HOW-TO-LAUNCH.txt",
+                "README.md",
+                "CHANGELOG.md",
+                "SECURITY-AND-TRANSPARENCY.md",
+                "Solas-Client-Ubuntu.zip",
+                "Solas-Client-Debian.zip",
+                "Solas-Client-Arch.zip",
+                "Solas-Client-macOS.zip",
+            ] {
+                let _ = fs::remove_file(prev_dir.join(fname));
+            }
+            let _ = fs::remove_dir_all(prev_dir.join("Instructions"));
+            let _ = fs::remove_file(prev_dir.join("userscripts").join("README.txt"));
+            let _ = fs::remove_dir(prev_dir.join("userscripts"));
+            let _ = fs::remove_dir(&prev_dir);
+        }
+    }
+
+    let next = InstallRecord {
+        version: APP_VERSION.to_string(),
+        edition: APP_EDITION.to_string(),
+        exe_path: cur_exe
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        install_dir: cur_dir
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        pid: my_pid,
+    };
+    if let Ok(json) = serde_json::to_string_pretty(&next) {
+        let _ = fs::write(install_path, json);
+    }
+}
+
+fn spawn_self_updater(data_dir: &Path, exe_dir: &Path, zip_url: &str) -> Result<(), String> {
+    if !is_valid_release_zip_url(zip_url) {
+        return Err("Invalid update download URL (must point to official GitHub Release ZIP).".to_string());
+    }
+    if is_dev_checkout(exe_dir) {
+        return Err("Development checkout detected; pull updates via git instead of overwriting local source.".to_string());
+    }
+    let stage_dir = data_dir.join("update-stage");
+    let _ = fs::remove_dir_all(&stage_dir);
+    fs::create_dir_all(&stage_dir).map_err(|e| e.to_string())?;
+    let pid = std::process::id();
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let ps1_path = data_dir.join("solas-updater.ps1");
+        let ps1 = r#"param([int]$ParentPid,[string]$ZipUrl,[string]$InstallDir,[string]$StageDir)
+$ErrorActionPreference = 'Stop'
+for ($i = 0; $i -lt 50; $i++) {
+  if (-not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { break }
+  Start-Sleep -Milliseconds 300
+}
+if (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue) {
+  Stop-Process -Id $ParentPid -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 400
+}
+Get-Process -Name 'msedgewebview2' -ErrorAction SilentlyContinue | Out-Null
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
+$zipFile = Join-Path $StageDir 'update.zip'
+$extractDir = Join-Path $StageDir 'extracted'
+Invoke-WebRequest -Uri $ZipUrl -OutFile $zipFile -UseBasicParsing
+Expand-Archive -Path $zipFile -DestinationPath $extractDir -Force
+if (-not (Test-Path (Join-Path $extractDir 'solasclient.exe'))) { throw 'solasclient.exe missing in update archive' }
+Copy-Item -Path (Join-Path $extractDir '*') -Destination $InstallDir -Recurse -Force
+Remove-Item -Path $StageDir -Recurse -Force -ErrorAction SilentlyContinue
+Start-Process -FilePath (Join-Path $InstallDir 'solasclient.exe') -WorkingDirectory $InstallDir
+"#;
+        fs::write(&ps1_path, ps1).map_err(|e| e.to_string())?;
+        Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-File",
+                &ps1_path.to_string_lossy(),
+                "-ParentPid",
+                &pid.to_string(),
+                "-ZipUrl",
+                zip_url,
+                "-InstallDir",
+                &exe_dir.to_string_lossy(),
+                "-StageDir",
+                &stage_dir.to_string_lossy(),
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (stage_dir, pid);
+        open_url_in_system_browser("https://github.com/RibosOn/Solas-Shellshockers-Client/releases/latest");
+        Ok(())
+    }
 }
 
 fn app_data_dir() -> PathBuf {
@@ -556,6 +763,7 @@ fn build_init_script(
 
     let bootstrap = NativeBootstrap {
         version: APP_VERSION.to_string(),
+        edition: APP_EDITION.to_string(),
         platform: format!("{}-rust", std::env::consts::OS),
         monitor_hz,
         total_ram_mb,
@@ -578,7 +786,7 @@ fn run_self_test() -> i32 {
     let has_core = CORE_MOD_JS.contains("ShellHelperRegistry") && CORE_MOD_JS.contains("ShellHelperGM");
     let has_pb = PHOTOBOOTH_HTML.contains("Solas Photobooth");
     let icon_ok = WINDOW_ICON_RGBA.len() == 64 * 64 * 4;
-    println!("Solas Client v{APP_VERSION} ({})", std::env::consts::OS);
+    println!("Solas Client v{APP_VERSION} ({}) [Edition: {APP_EDITION}]", std::env::consts::OS);
     println!("Core Mod embedded bytes: {}", CORE_MOD_JS.len());
     println!("Core Mod valid markers: {has_core}");
     println!("Photobooth HTML valid: {has_pb} ({} bytes)", PHOTOBOOTH_HTML.len());
@@ -615,6 +823,7 @@ fn main() {
     let config_path = data_dir.join("config.json");
     let _ = fs::create_dir_all(&profile_dir);
     let _ = fs::create_dir_all(&userscripts_dir);
+    handoff_and_cleanup_old_version(&data_dir);
 
     let mut cfg = load_config(&config_path);
     if !cfg.fps_capped_default_v2 {
@@ -697,11 +906,9 @@ fn main() {
         window.set_fullscreen(Some(Fullscreen::Borderless(None)));
     }
 
-    let mut web_ctx = WebContext::new(Some(profile_dir));
+    let mut web_ctx = WebContext::new(Some(profile_dir.clone()));
     let proxy = event_loop.create_proxy();
-    let main_proxy = proxy.clone();
-    let popup_proxy = proxy.clone();
-    let sp_proxy_src = proxy;
+    let sp_proxy_src = proxy.clone();
 
     #[cfg(target_os = "windows")]
     let shared_browser_args: String = {
@@ -726,82 +933,97 @@ fn main() {
         args_str
     };
 
-    #[allow(unused_mut)]
-    let mut builder = WebViewBuilder::with_web_context(&mut web_ctx)
-        .with_url(&cfg.url)
-        .with_background_color((11, 11, 13, 255))
-        .with_autoplay(true)
-        .with_back_forward_navigation_gestures(false)
-        .with_initialization_script(&init_script)
-        .with_ipc_handler(move |req| {
-            let body = req.body();
-            if let Ok(msg) = serde_json::from_str::<IpcMsg>(body) {
-                let _ = main_proxy.send_event(msg);
-            }
-        })
-        .with_new_window_req_handler(move |uri| {
-            if uri.starts_with("https://accounts.spotify.com/") || uri.starts_with("https://open.spotify.com/") {
-                let _ = popup_proxy.send_event(IpcMsg {
-                    cmd: "open_spotify_window".to_string(),
-                    url: Some(uri),
-                    filename: None,
-                    code: None,
-                    enabled: None,
-                    ram_limit_mb: None,
-                    action: None,
-                    title: None,
-                });
-                false
-            } else {
-                true
-            }
-        });
-
-    #[cfg(target_os = "macos")]
-    {
-        builder = builder.with_download_started_handler(|_url, path| {
-            let downloads_dir = std::env::var_os("HOME")
-                .map(|h| PathBuf::from(h).join("Downloads"))
-                .unwrap_or_else(|| PathBuf::from("/tmp"));
-            let _ = fs::create_dir_all(&downloads_dir);
-            let raw_name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .filter(|s| !s.is_empty())
-                .unwrap_or("solas-export");
-            let mut dest = downloads_dir.join(raw_name);
-            if dest.exists() {
-                let stem = Path::new(raw_name)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("solas-export");
-                let ext = Path::new(raw_name).extension().and_then(|e| e.to_str());
-                let mut n = 1u32;
-                while dest.exists() && n < 10000 {
-                    let candidate = match ext {
-                        Some(e) if !e.is_empty() => format!("{stem}-{n}.{e}"),
-                        _ => format!("{stem}-{n}"),
-                    };
-                    dest = downloads_dir.join(candidate);
-                    n += 1;
-                }
-            }
-            *path = dest;
-            true
-        });
-    }
-
     #[cfg(target_os = "windows")]
-    {
-        builder = builder.with_additional_browser_args(&shared_browser_args);
-        if cfg.ram_limit_mb >= 300 {
-            apply_ram_limit(cfg.ram_limit_mb, total_ram_mb);
-        }
+    if cfg.ram_limit_mb >= 300 {
+        apply_ram_limit(cfg.ram_limit_mb, total_ram_mb);
     }
 
-    let webview = builder
-        .build(&window)
-        .expect("Failed to initialize WebView2");
+    let build_main_webview = |ctx: &mut WebContext| -> wry::Result<wry::WebView> {
+        let m_proxy = proxy.clone();
+        let p_proxy = proxy.clone();
+        #[allow(unused_mut)]
+        let mut builder = WebViewBuilder::with_web_context(ctx)
+            .with_url(&cfg.url)
+            .with_background_color((11, 11, 13, 255))
+            .with_autoplay(true)
+            .with_back_forward_navigation_gestures(false)
+            .with_initialization_script(&init_script)
+            .with_ipc_handler(move |req| {
+                let body = req.body();
+                if let Ok(msg) = serde_json::from_str::<IpcMsg>(body) {
+                    let _ = m_proxy.send_event(msg);
+                }
+            })
+            .with_new_window_req_handler(move |uri| {
+                if uri.starts_with("https://accounts.spotify.com/") || uri.starts_with("https://open.spotify.com/") {
+                    let _ = p_proxy.send_event(IpcMsg {
+                        cmd: "open_spotify_window".to_string(),
+                        url: Some(uri),
+                        filename: None,
+                        code: None,
+                        enabled: None,
+                        ram_limit_mb: None,
+                        action: None,
+                        title: None,
+                        version: None,
+                    });
+                    false
+                } else {
+                    true
+                }
+            });
+
+        #[cfg(target_os = "macos")]
+        {
+            builder = builder.with_download_started_handler(|_url, path| {
+                let downloads_dir = std::env::var_os("HOME")
+                    .map(|h| PathBuf::from(h).join("Downloads"))
+                    .unwrap_or_else(|| PathBuf::from("/tmp"));
+                let _ = fs::create_dir_all(&downloads_dir);
+                let raw_name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("solas-export");
+                let mut dest = downloads_dir.join(raw_name);
+                if dest.exists() {
+                    let stem = Path::new(raw_name)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("solas-export");
+                    let ext = Path::new(raw_name).extension().and_then(|e| e.to_str());
+                    let mut n = 1u32;
+                    while dest.exists() && n < 10000 {
+                        let candidate = match ext {
+                            Some(e) if !e.is_empty() => format!("{stem}-{n}.{e}"),
+                            _ => format!("{stem}-{n}"),
+                        };
+                        dest = downloads_dir.join(candidate);
+                        n += 1;
+                    }
+                }
+                *path = dest;
+                true
+            });
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            builder = builder.with_additional_browser_args(&shared_browser_args);
+        }
+
+        builder.build(&window)
+    };
+
+    let webview = match build_main_webview(&mut web_ctx) {
+        Ok(wv) => wv,
+        Err(_) => {
+            let fallback_profile = data_dir.join(format!("profile-v{APP_VERSION}"));
+            let _ = fs::create_dir_all(&fallback_profile);
+            web_ctx = WebContext::new(Some(fallback_profile));
+            build_main_webview(&mut web_ctx).expect("Failed to initialize WebView2")
+        }
+    };
 
     let main_win_id = window.id();
     let mut spotify_win: Option<(tao::window::Window, wry::WebView)> = None;
@@ -984,6 +1206,32 @@ fn main() {
                                 save_config(&config_path, &next_cfg);
                             }
                             apply_ram_limit(clamped, total_ram_mb);
+                        }
+                    }
+                    "install_update" => {
+                        let url_str = msg.url.unwrap_or_default();
+                        let cur_dir = std::env::current_exe()
+                            .ok()
+                            .and_then(|p| p.parent().map(Path::to_path_buf))
+                            .unwrap_or_else(|| PathBuf::from("."));
+                        match spawn_self_updater(&data_dir, &cur_dir, &url_str) {
+                            Ok(()) => {
+                                let mut next_cfg = load_config(&config_path);
+                                next_cfg.fullscreen = is_fullscreen;
+                                next_cfg.maximized = window.is_maximized();
+                                next_cfg.width = current_logical.0;
+                                next_cfg.height = current_logical.1;
+                                next_cfg.user_resized = user_resized;
+                                save_config(&config_path, &next_cfg);
+                                spotify_win = None;
+                                *control_flow = ControlFlow::Exit;
+                            }
+                            Err(err_msg) => {
+                                let payload = serde_json::to_string(&err_msg).unwrap_or_else(|_| "\"Update failed\"".to_string());
+                                let _ = webview.evaluate_script(&format!(
+                                    "window.SolasUpdater && window.SolasUpdater.onNativeStatus && window.SolasUpdater.onNativeStatus({payload}, true);"
+                                ));
+                            }
                         }
                     }
                     "spotify_media_key" => {

@@ -50,6 +50,7 @@ These are all the external addresses the client code contacts.
 | `cdn.jsdelivr.net`, `www.gstatic.com` | Only when you open the Photobooth | Normal file request | Three.js, Preact and Google's Draco decoder libraries |
 | `raw.githubusercontent.com` (MegaMod) | Only if you turn on "Legacy Sounds" | Normal file request | Old weapon sound files |
 | `open.spotify.com` / `accounts.spotify.com` | **Only** if you turn on the **Spotify** mod or click **Link Spotify Account** | Track/playlist URL you pasted or your own direct Spotify login inside WebView2 | Official Spotify embed player & persistent Spotify session (Solas never reads your Spotify password or cookies) |
+| `api.github.com` / `github.com/RibosOn/Solas-Shellshockers-Client` | When **In-App Auto-Updater** checks releases or you click **Update & Relaunch Now** | Public read-only release metadata lookup (and downloads the official ZIP strictly from `RibosOn/Solas-Shellshockers-Client/releases/download/` on update) | Built-in 1-click updates & automatic old-version cleanup |
 
 **Not in the list:**
 - No server operated by the author receives data automatically.
