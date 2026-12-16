@@ -1,4 +1,4 @@
-# Solas Shellshockers Client (`v1.3.3` — Clean Edition, No Account Switcher)
+# Solas Shellshockers Client (`v1.4.0` — Clean Edition, No Account Switcher)
 
 **Author:** Lanrad
 
@@ -6,14 +6,14 @@ A native **Rust (WebView2)** desktop launcher and **100% fair-play** modular cli
 
 > **Is this an account stealer? No.** Read the full audit: [SECURITY-AND-TRANSPARENCY.md](SECURITY-AND-TRANSPARENCY.md) (every network call listed, how to verify it yourself).
 
-## Instant Downloads (`v1.3.3` — Beta Pre-Release)
+## Instant Downloads (`v1.4.0` — Beta Pre-Release)
 
 | Edition | Browse Folder (Instant Files) | Direct 1-Click ZIP |
 | :--- | :--- | :--- |
-| **Clean Edition (Recommended — No Account Switcher)** | [downloads/Solas-Client-Clean-No-Account-Switcher/](downloads/Solas-Client-Clean-No-Account-Switcher/) | [Solas-Client-v1.3.3-Clean-No-Account-Switcher.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.3.3-Clean-No-Account-Switcher.zip) |
-| **Normal Edition (Full — Includes Account Switcher)** | [downloads/Solas-Client-Normal-Version/](downloads/Solas-Client-Normal-Version/) | [Solas-Client-v1.3.3-Normal-Version.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.3.3-Normal-Version.zip) |
+| **Clean Edition (Recommended — No Account Switcher)** | [downloads/Solas-Client-Clean-No-Account-Switcher/](downloads/Solas-Client-Clean-No-Account-Switcher/) | [Solas-Client-v1.4.0-Clean-No-Account-Switcher.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.4.0-Clean-No-Account-Switcher.zip) |
+| **Normal Edition (Full — Includes Account Switcher)** | [downloads/Solas-Client-Normal-Version/](downloads/Solas-Client-Normal-Version/) | [Solas-Client-v1.4.0-Normal-Version.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.4.0-Normal-Version.zip) |
 
-- **GitHub Releases & Changelog**: [Release `v1.3.3`](https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v1.3.3) · [CHANGELOG.md](CHANGELOG.md)
+- **GitHub Releases & Changelog**: [Release `v1.4.0`](https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v1.4.0) · [CHANGELOG.md](CHANGELOG.md)
 - **Versioning**: `v1.x.x` = Beta Pre-Release (`1.2.x` minor updates, `1.x.0` slightly major updates) · `v2.x.x+` = Full Release.
 
 ## Highlights
@@ -32,7 +32,7 @@ A native **Rust (WebView2)** desktop launcher and **100% fair-play** modular cli
   - **Spotify**: **Spotify Music Link & Player** — connect your Spotify account in a persistent companion window, link any `open.spotify.com` track/album/playlist/URI, use the floating in-game mini-player (compact bar or tracklist, auto-hides during pointer lock), quick presets, saved bookmarks, and **In-Game Media Hotkeys** (`F7`/`F8`/`F9` native Prev/Play-Pause/Next).
   - **Themes**: 6 curated minimalist presets (*Obsidian*, *Graphite Ice*, *Vanta Rose*, *Emerald Sage*, *Amber Carbon*, *Frosted Glass*), drag-and-drop **Theme & Wallpaper Uploader** (`.css`, `.json`, `.png`/`.jpg`/`.webp`, URL/raw CSS), live color/radius/blur customizer, and `.solas.json` export.
   - **Userscripts (TM Core)**: Full `==UserScript==` parser & `GM_*` / `GM.*` runtime with per-script toggles & keybinds.
-  - **Performance**: **Built-In In-Game AdBlocker** (ON by default), **Uncap FPS & Frame Pacer** (OFF / automatically matched to monitor refresh rate by default), **3D Resolution & Ultrawide Scaler** (Auto Smart HiDPI + 21:9/32:9 HUD safe-zone), **Playtime FPS, Ping & Map Analytics**, **Display & Resolution Scaling**, **RAM & Background GPU Optimizer** (0% background GPU + instant working-set trim), Disable AA, High-Perf GPU, BAWK 3D Audio CPU Optimizer, Live FPS & GPU Diagnostic Check, plus a bottom-right **Feedback** button (with built-in slur filter).
+  - **Performance**: **Built-In In-Game AdBlocker** (ON by default), **In-App Auto-Updater & Old-Version Auto-Cleanup** (1-click in-app update + auto-replaces/cleans previous installs cleanly), **Uncap FPS & Frame Pacer** (OFF / automatically matched to monitor refresh rate by default), **3D Resolution & Ultrawide Scaler** (Auto Smart HiDPI + 21:9/32:9 HUD safe-zone), **Playtime FPS, Ping & Map Analytics**, **Display & Resolution Scaling**, **RAM & Background GPU Optimizer** (0% background GPU + instant working-set trim), Disable AA, High-Perf GPU, BAWK 3D Audio CPU Optimizer, Live FPS & GPU Diagnostic Check, plus a bottom-right **Feedback** button (with built-in slur filter).
 
 ## Build & Run
 ```powershell

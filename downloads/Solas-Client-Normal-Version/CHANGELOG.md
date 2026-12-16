@@ -9,6 +9,10 @@
 
 ---
 
+## `v1.4.0` — Beta Pre-Release (In-App Auto-Updater & Old-Version Auto-Cleanup)
+- **Built-In In-App Auto-Updater (`auto-updater` + `install_update`)**: Solas Client checks GitHub Releases automatically, surfaces an **Update** pill in the topbar & **Performance** tab, downloads the matching Clean or Normal `.zip` directly from GitHub Releases, replaces your old client files in-place cleanly, and relaunches automatically (preserving `%LOCALAPPDATA%\SolasClient\` settings, login, and userscripts).
+- **Automatic Old-Version Process Handoff & Cleanup**: Launching a newer Solas Client cleanly stops any lingering older `solasclient.exe` / WebView2 processes holding the profile lock, removes previous unpacked release folders automatically once superseded by a newer semver, and includes an automatic `profile-vX.Y.Z` WebView2 fallback so having old downloads on disk never blocks launching again.
+
 ## `v1.3.3` — Beta Pre-Release (Crosshair Slider Fix & UI Cleanup)
 - **Fixed Crosshair Pro Slider Dragging (`R.setValue`)**: Dispatched `sh:mod-value-changed` instead of rebuilding the entire Right-Shift GUI DOM on every `oninput` tick so sliders (`Arm Length`, `Arm Width`, `Arm Gap`, `Arm Scale`, `Arm Opacity`, etc.) drag smoothly without losing focus or mouse capture.
 - **Removed Killstreak Style Rank & Hit Synth HUD (`killstreak-combo-hud`)**: Removed the streak HUD overlay and rank system from Combat.
