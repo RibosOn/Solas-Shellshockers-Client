@@ -9,6 +9,18 @@
 
 ---
 
+## `v1.5.0` — Beta Pre-Release (Friends Chat, Loadout Saver, Anti-Cheat, Motion Blur, Skin Visualizer & GUI Rework)
+- **Removed Custom Photobooth & 3D Models**: Removed `solas_photobooth.html`, `src-js/photobooth/`, and the in-game Photobooth replacer across Windows, Linux, and macOS builds for a leaner, faster client.
+- **Redeemed Items Popup Fixed (`troll-redeemer`)**: Automatically closes the Solas GUI before showing redeemed items and includes a guaranteed visual reward popup fallback (`#sh-redeem-popup`) so redeemed items always pop up immediately.
+- **Removed Streak System Completely**: Removed the remaining `streak` reactive atmosphere preset and kill-streak tracking.
+- **Added Skin Visualizer (`skin-visualizer`)**: Replaces Toggle Skin Visibility in **World** with visual-only skin previewing.
+- **Added Motion Blur (`motion-blur`)**: Added customizable motion blur with frame trails, directional mouse smear, presets, backup/restore, auto performance scaling, and hotkeys (`F8` toggle, `M` menu), wired into WebGL & Rust worker `preserveDrawingBuffer`.
+- **Added Loadout Saver (`sh-loadout-saver`)**: Save, import, copy, and equip Shell Shockers loadouts via `saveLoadout` (`Credits: IR / quackshot`).
+- **Added Custom Friends Tab (`sh-friends-chat`)**: Direct friend messaging integrated in a new **Friends** tab (`credits to saad`).
+- **Added Userscript Anti-Cheat**: Scans pasted, uploaded, and disk `.user.js` scripts for aimbot/ESP/wallhack/anti-bloom/WASM/packet cheat signatures (such as Shellhax, LibertyMutualV2, StateFarm Client V3) and blocks them with clear warning banners and toasts.
+- **Fixed Hide Sniper Scope Lines (`hide-scope-lines`)**: Replaces the `#maskmiddle` scope graphic with a clean black circular cutout so crosshair lines inside the lens are genuinely removed while keeping the black outer circle intact.
+- **Fixed Range Slider Dragging & Reworked GUI**: Added custom pointer-capture smooth range sliders (`attachSmoothSlider`), isolated mouse/pointer events inside `#sh-client-shell`, preserved scroll position across re-renders, added GPU-accelerated open animation, and reduced blur overdraw for smoother performance.
+
 ## `v1.4.0` — Beta Pre-Release (In-App Auto-Updater & Old-Version Auto-Cleanup)
 - **Built-In In-App Auto-Updater (`auto-updater` + `install_update`)**: Solas Client checks GitHub Releases automatically, surfaces an **Update** pill in the topbar & **Performance** tab, downloads the matching Clean or Normal `.zip` directly from GitHub Releases, replaces your old client files in-place cleanly, and relaunches automatically (preserving `%LOCALAPPDATA%\SolasClient\` settings, login, and userscripts).
 - **Automatic Old-Version Process Handoff & Cleanup**: Launching a newer Solas Client cleanly stops any lingering older `solasclient.exe` / WebView2 processes holding the profile lock, removes previous unpacked release folders automatically once superseded by a newer semver, and includes an automatic `profile-vX.Y.Z` WebView2 fallback so having old downloads on disk never blocks launching again.

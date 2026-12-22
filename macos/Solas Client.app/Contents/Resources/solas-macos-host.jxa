@@ -264,10 +264,6 @@ function run() {
               } else if (msg.cmd === "set_uncap_fps") {
                 cfg.uncapFps = !!msg.enabled;
                 writeUtf8(configPath, JSON.stringify(cfg, null, 2));
-              } else if (msg.cmd === "request_photobooth" && webView) {
-                const pbHtml = readUtf8(resourcesDir + "/solas_photobooth.html") || "";
-                const pbJs = "window.__shReceivePhotoboothHtml && window.__shReceivePhotoboothHtml(" + JSON.stringify(pbHtml) + ");";
-                webView.evaluateJavaScriptCompletionHandler(nsStr(pbJs), null);
               } else if (msg.cmd === "launch_edge_app" || msg.cmd === "launch_browser_app") {
                 const bin = findBrowserApp();
                 if (bin) {

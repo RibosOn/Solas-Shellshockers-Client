@@ -32,7 +32,6 @@ def sync_bundle_resources() -> None:
     (RESOURCES / "userscripts").mkdir(parents=True, exist_ok=True)
     for src_name, dst_rel in [
         ("solascore.user.js", "solascore.user.js"),
-        ("solas_photobooth.html", "solas_photobooth.html"),
         ("userscripts/README.txt", "userscripts/README.txt"),
     ]:
         src = ROOT / src_name

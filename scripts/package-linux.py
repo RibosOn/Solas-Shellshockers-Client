@@ -241,7 +241,6 @@ package() {
   install -Dm755 "$startdir/solasclient" "$pkgdir/opt/solas-client/solasclient"
   install -Dm755 "$startdir/resources/solas-linux-host.py" "$pkgdir/opt/solas-client/resources/solas-linux-host.py"
   install -Dm644 "$startdir/resources/solascore.user.js" "$pkgdir/opt/solas-client/resources/solascore.user.js"
-  install -Dm644 "$startdir/resources/solas_photobooth.html" "$pkgdir/opt/solas-client/resources/solas_photobooth.html"
   install -Dm644 "$startdir/resources/solas.png" "$pkgdir/opt/solas-client/resources/solas.png"
   install -Dm644 "$startdir/resources/solas.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/solas-client.png"
   install -dm755 "$pkgdir/usr/bin"
@@ -279,7 +278,6 @@ def main() -> None:
 
     required_res = [
         ("solascore.user.js", ROOT / "solascore.user.js"),
-        ("solas_photobooth.html", ROOT / "solas_photobooth.html"),
         ("solas.png", ROOT / "assets" / "solas.png"),
         ("userscripts/README.txt", ROOT / "userscripts" / "README.txt"),
     ]

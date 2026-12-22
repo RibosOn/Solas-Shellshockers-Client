@@ -1,4 +1,4 @@
-// 09-mods-shell-helper.js — Shell Helper Section (Item Organizer, 3D Photobooth Replacer, Population & Mirrors)
+// 09-mods-shell-helper.js — Shell Helper Section (Item Organizer, Loadout Saver, Population & Mirrors)
 
 (function () {
   const R = window.ShellHelperRegistry;
@@ -7,19 +7,6 @@
   function getAssetCdn() {
     return (window.__shLSRead("sh-asset-cdn", DEFAULT_CDN) || DEFAULT_CDN).replace(/\/+$/, "");
   }
-
-  // ---------------------------------------------------------------------------
-  // 1. Shell Helper 3D Photobooth Replacer
-  // ---------------------------------------------------------------------------
-  let pbOverlay = null;
-  let pbIframe = null;
-  let pbBlobUrl = null;
-  let cachedNativePhotoboothHtml = null;
-  let pendingPbWaiters = [];
-  let pbMsgListenerInstalled = false;
-  let origVuePhotoBooth = null;
-  let origExternPhotoBooth = null;
-  let clickInterceptInstalled = false;
 
   // Bounded 48x48 compressed thumbnail cache for Item Organizer (zero full-res bitmaps in RAM)
   const ORG_THUMB_CACHE = new Map();
@@ -70,185 +57,8 @@
     ORG_THUMB_CACHE.clear();
   };
 
-  window.__shReceivePhotoboothHtml = function (htmlStr) {
-    if (typeof htmlStr === "string" && htmlStr.length > 100) {
-      cachedNativePhotoboothHtml = htmlStr;
-    }
-    const list = pendingPbWaiters.splice(0, pendingPbWaiters.length);
-    list.forEach((fn) => fn());
-  };
-
-  function getPhotoboothHtml() {
-    if (cachedNativePhotoboothHtml) return cachedNativePhotoboothHtml;
-    if (typeof __SH_PHOTOBOOTH_HTML__ === "string" && __SH_PHOTOBOOTH_HTML__.length > 100) {
-      return __SH_PHOTOBOOTH_HTML__;
-    }
-    return "<!doctype html><html><body style='background:#0f172a;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;'><div>Shell Helper Photobooth bundle not embedded.</div></body></html>";
-  }
-
-  function closeShellHelperPhotobooth() {
-    // Signal iframe to dispose WebGL + textures, then destroy iframe & Blob URL so VRAM drops to 0 immediately
-    if (pbIframe) {
-      try { pbIframe.contentWindow && pbIframe.contentWindow.postMessage({ type: "sh-photobooth:unload" }, "*"); } catch (_) {}
-      try { pbIframe.src = "about:blank"; } catch (_) {}
-      pbIframe.remove();
-      pbIframe = null;
-    }
-    if (pbOverlay) {
-      pbOverlay.remove();
-      pbOverlay = null;
-    }
-    if (pbBlobUrl) {
-      try { URL.revokeObjectURL(pbBlobUrl); } catch (_) {}
-      pbBlobUrl = null;
-    }
-  }
-
-  function mountPhotoboothOverlay(initialItem) {
-    if (!document.body) return;
-    if (!pbOverlay || !pbOverlay.isConnected) {
-      pbOverlay = document.createElement("div");
-      pbOverlay.id = "sh-photobooth-modal";
-      pbOverlay.style.cssText = "position:fixed;inset:0;z-index:2147483645;background:rgba(6,10,18,0.88);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:clamp(6px,1.5vmin,18px);box-sizing:border-box;";
-
-      const frameWrap = document.createElement("div");
-      frameWrap.style.cssText = "position:relative;width:min(1520px,95vw);height:min(960px,92vh);border-radius:clamp(8px,1.2vmin,16px);overflow:hidden;border:2px solid rgba(255,179,26,0.55);box-shadow:0 24px 64px rgba(0,0,0,0.65);background:#0f172a;";
-
-      pbBlobUrl = URL.createObjectURL(new Blob([getPhotoboothHtml()], { type: "text/html" }));
-      pbIframe = document.createElement("iframe");
-      pbIframe.src = pbBlobUrl;
-      pbIframe.style.cssText = "width:100%;height:100%;border:0;display:block;";
-      pbIframe.setAttribute("allow", "clipboard-write");
-
-      frameWrap.appendChild(pbIframe);
-      pbOverlay.appendChild(frameWrap);
-      document.body.appendChild(pbOverlay);
-
-      if (!pbMsgListenerInstalled) {
-        pbMsgListenerInstalled = true;
-        window.addEventListener("message", (ev) => {
-          if (ev && ev.data && ev.data.type === "sh-photobooth:close") closeShellHelperPhotobooth();
-        });
-      }
-    } else {
-      pbOverlay.style.display = "flex";
-    }
-
-    if (initialItem && pbIframe && pbIframe.contentWindow) {
-      const send = () => {
-        try { pbIframe && pbIframe.contentWindow && pbIframe.contentWindow.postMessage({ type: "sh-photobooth:equip", item: initialItem }, "*"); } catch (_) {}
-      };
-      send();
-      setTimeout(send, 400);
-      setTimeout(send, 1200);
-    }
-  }
-
-  function openShellHelperPhotobooth(initialItem) {
-    if (!document.body) return;
-    if (!cachedNativePhotoboothHtml && window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
-      let launched = false;
-      const launch = () => {
-        if (launched) return;
-        launched = true;
-        mountPhotoboothOverlay(initialItem);
-      };
-      pendingPbWaiters.push(launch);
-      try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "request_photobooth" }));
-      } catch (_) {}
-      setTimeout(launch, 320);
-      return;
-    }
-    mountPhotoboothOverlay(initialItem);
-  }
-
-  window.__shOpenPhotobooth = openShellHelperPhotobooth;
-  window.__shClosePhotobooth = closeShellHelperPhotobooth;
-
-  function hookGamePhotobooth() {
-    const mod = R.getMod("sh-photobooth-replacer");
-    const enabled = !!(mod && mod.enabled);
-
-    if (window.vueApp && typeof window.vueApp.openPhotoBooth === "function") {
-      if (enabled && !window.vueApp.openPhotoBooth.__shReplaced) {
-        origVuePhotoBooth = window.vueApp.openPhotoBooth;
-        const rep = function () {
-          openShellHelperPhotobooth();
-        };
-        rep.__shReplaced = true;
-        try { window.vueApp.openPhotoBooth = rep; } catch (_) {}
-      } else if (!enabled && window.vueApp.openPhotoBooth.__shReplaced && origVuePhotoBooth) {
-        try { window.vueApp.openPhotoBooth = origVuePhotoBooth; } catch (_) {}
-      }
-    }
-
-    if (window.extern && typeof window.extern.openPhotoBooth === "function") {
-      if (enabled && !window.extern.openPhotoBooth.__shReplaced) {
-        origExternPhotoBooth = window.extern.openPhotoBooth;
-        const rep2 = function () {
-          openShellHelperPhotobooth();
-        };
-        rep2.__shReplaced = true;
-        try { window.extern.openPhotoBooth = rep2; } catch (_) {}
-      } else if (!enabled && window.extern.openPhotoBooth.__shReplaced && origExternPhotoBooth) {
-        try { window.extern.openPhotoBooth = origExternPhotoBooth; } catch (_) {}
-      }
-    }
-
-    if (!clickInterceptInstalled && typeof document !== "undefined") {
-      clickInterceptInstalled = true;
-      document.addEventListener("click", (e) => {
-        const m = R.getMod("sh-photobooth-replacer");
-        if (!m || !m.enabled) return;
-        const target = e.target && e.target.closest ? e.target.closest("button, .btn, [onclick]") : null;
-        if (!target || target.closest("#sh-client-root") || target.closest("#sh-photobooth-modal")) return;
-        const onclickAttr = target.getAttribute("onclick") || "";
-        const txt = (target.textContent || "").trim().toLowerCase();
-        const inEquip = !!target.closest("#equip_screen, #equip-screen, .equip-screen, #home_screen");
-        if (/openPhotoBooth|photobooth/i.test(onclickAttr) || (inEquip && txt.includes("photobooth"))) {
-          e.preventDefault();
-          e.stopPropagation();
-          e.stopImmediatePropagation();
-          openShellHelperPhotobooth();
-        }
-      }, true);
-    }
-  }
-
-  window.__shPoll(hookGamePhotobooth, 1200);
-
-  R.registerMod({
-    id: "sh-photobooth-replacer",
-    section: "shell_helper",
-    name: "Replace In-Game Photobooth",
-    description: "Replaces Shell Shockers' Photobooth with the 3D Shell Helper Photobooth studio.",
-    defaultEnabled: true,
-    defaultBind: "KeyP",
-    settings: [
-      { key: "assetCdn", label: "Shell Helper Asset Server URL", type: "text", def: DEFAULT_CDN }
-    ],
-    onEnable: hookGamePhotobooth,
-    onDisable() {
-      hookGamePhotobooth();
-      closeShellHelperPhotobooth();
-    },
-    onSettingChange(k, v) {
-      if (k === "assetCdn") {
-        window.__shLSWrite("sh-asset-cdn", String(v || DEFAULT_CDN).trim(), "sh.cdn");
-      }
-    },
-    renderCustomPanel(container) {
-      const box = document.createElement("div");
-      box.className = "sh-subpanel";
-      box.innerHTML = `<button type="button" class="sh-btn sh-btn-gold" id="sh-pb-launch" style="width:100%;">Launch 3D Shell Helper Photobooth</button>`;
-      container.appendChild(box);
-      box.querySelector("#sh-pb-launch").onclick = () => openShellHelperPhotobooth();
-    }
-  });
-
   // ---------------------------------------------------------------------------
-  // 2. Shell Helper Item Organizer & Loadout Vault
+  // 1. Shell Helper Item Organizer
   // ---------------------------------------------------------------------------
   let cachedItems = [];
   let itemsLoading = false;
@@ -312,7 +122,7 @@
     id: "sh-item-organizer",
     section: "shell_helper",
     name: "Shell Helper Item Organizer",
-    description: "Browse, search, favorite, and organize items into folders with 1-click 3D Booth & Popup preview.",
+    description: "Browse, search, favorite, and organize items into folders with 1-click Popup preview.",
     defaultEnabled: true,
     defaultBind: "",
     showInArray: false,
@@ -399,9 +209,8 @@
               <button type="button" class="sh-org-fav" style="background:none;border:0;cursor:pointer;font-size:12px;font-weight:700;color:${isFav ? "var(--solas-accent,#ededf0)" : "var(--solas-dim,#6b6b76)"};" title="Favorite">${isFav ? "Saved" : "Save"}</button>
             </div>
             <div style="display:flex;gap:4px;">
-              <button type="button" class="sh-btn sh-btn-xs sh-org-booth" style="flex:1;">3D Booth</button>
               <button type="button" class="sh-btn sh-btn-xs sh-org-pop" style="flex:1;">Popup</button>
-              <button type="button" class="sh-btn sh-btn-xs sh-org-add" title="Add/Remove from selected folder">+Folder</button>
+              <button type="button" class="sh-btn sh-btn-xs sh-org-add" style="flex:1;" title="Add/Remove from selected folder">+Folder</button>
             </div>
           `;
           compressOrganizerThumb(`${cdn}/items/${it.id}.png`, card.querySelector(".sh-org-thumb"));
@@ -411,7 +220,6 @@
             saveFavorites(f);
             renderGrid();
           };
-          card.querySelector(".sh-org-booth").onclick = () => openShellHelperPhotobooth(it);
           card.querySelector(".sh-org-pop").onclick = () => window.__shTriggerItemPopup && window.__shTriggerItemPopup([it.id]);
           card.querySelector(".sh-org-add").onclick = () => {
             const flds = getFolders();
@@ -457,6 +265,256 @@
       };
 
       ensureCatalogItems().then(renderGrid);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // 2. Loadout Saver (Credits: IR / quackshot)
+  // ---------------------------------------------------------------------------
+  const LOADOUT_STORE_KEY = "sh-saved-loadouts-v1";
+
+  function getSavedLoadouts() {
+    const arr = window.__shLSJson(LOADOUT_STORE_KEY, []);
+    return Array.isArray(arr) ? arr : [];
+  }
+  function setSavedLoadouts(arr) {
+    window.__shLSWrite(LOADOUT_STORE_KEY, JSON.stringify(arr), "sh.loadouts");
+  }
+
+  function normalizeLoadout(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const src = raw.loadout && typeof raw.loadout === "object" ? raw.loadout : raw;
+    return {
+      classIdx: Number.isFinite(Number(src.classIdx)) ? Number(src.classIdx) : 0,
+      hatId: Number.isFinite(Number(src.hatId)) ? Number(src.hatId) : 0,
+      stampId: Number.isFinite(Number(src.stampId)) ? Number(src.stampId) : 0,
+      stampPositionX: Number.isFinite(Number(src.stampPositionX)) ? Number(src.stampPositionX) : 0,
+      stampPositionY: Number.isFinite(Number(src.stampPositionY)) ? Number(src.stampPositionY) : 0,
+      grenadeId: Number.isFinite(Number(src.grenadeId)) ? Number(src.grenadeId) : 0,
+      meleeId: Number.isFinite(Number(src.meleeId)) ? Number(src.meleeId) : 0,
+      colorIdx: Number.isFinite(Number(src.colorIdx)) ? Number(src.colorIdx) : 0,
+      primaryId: Array.isArray(src.primaryId) ? src.primaryId.slice(0, 7).map((n) => Number(n) || 0) : [],
+      secondaryId: Array.isArray(src.secondaryId) ? src.secondaryId.slice(0, 7).map((n) => Number(n) || 0) : []
+    };
+  }
+
+  function readLiveLoadout() {
+    const candidates = [
+      window.__shLastLoadout,
+      window.vueData && window.vueData.loadout,
+      window.vueApp && window.vueApp.$data && window.vueApp.$data.loadout,
+      window.extern && window.extern.account && window.extern.account.loadout
+    ];
+    for (const c of candidates) {
+      if (c && typeof c === "object") return normalizeLoadout(c);
+    }
+    return null;
+  }
+
+  function readLiveAuth() {
+    const auth = window.__shLoadoutAuth || {};
+    const firebaseId =
+      auth.firebaseId ||
+      (window.vueData && window.vueData.firebaseId) ||
+      (window.vueApp && window.vueApp.$data && window.vueApp.$data.firebaseId) ||
+      (window.firebase && window.firebase.auth && window.firebase.auth().currentUser && window.firebase.auth().currentUser.uid) ||
+      "";
+    const sessionId =
+      auth.sessionId ||
+      (window.vueData && window.vueData.sessionId) ||
+      (window.vueApp && window.vueApp.$data && window.vueApp.$data.sessionId) ||
+      (window.extern && window.extern.sessionId) ||
+      "";
+    return { firebaseId: String(firebaseId || ""), sessionId: String(sessionId || "") };
+  }
+
+  function buildSaveLoadoutPacket(loadout) {
+    const { firebaseId, sessionId } = readLiveAuth();
+    return {
+      cmd: "saveLoadout",
+      firebaseId,
+      save: true,
+      loadout: normalizeLoadout(loadout),
+      sessionId
+    };
+  }
+
+  function equipSavedLoadout(preset) {
+    const packet = buildSaveLoadoutPacket(preset.loadout);
+    const ws = window.__shServicesWs;
+    let sent = false;
+    if (ws && ws.readyState === 1 && packet.firebaseId && packet.sessionId) {
+      try {
+        ws.send(JSON.stringify(packet));
+        sent = true;
+      } catch (e) {
+        window.__shErr("loadout.send", e);
+      }
+    }
+    try {
+      if (window.vueData && window.vueData.loadout && typeof window.vueData.loadout === "object") {
+        Object.assign(window.vueData.loadout, packet.loadout);
+      }
+      if (window.vueApp && window.vueApp.$data && window.vueApp.$data.loadout) {
+        Object.assign(window.vueApp.$data.loadout, packet.loadout);
+      }
+    } catch (_) {}
+    if (sent) {
+      if (window.__shToast) window.__shToast(`Equipped loadout "${preset.name}"!`, { type: "ok" });
+    } else {
+      if (window.__shToast) window.__shToast(`Applied locally — sign in & change an item once to capture live Services WS session.`, { type: "warn" });
+    }
+    return packet;
+  }
+
+  window.__shLoadoutSaver = {
+    getSaved: getSavedLoadouts,
+    buildPacket: buildSaveLoadoutPacket,
+    equip: equipSavedLoadout,
+    readLiveLoadout,
+    readLiveAuth
+  };
+
+  R.registerMod({
+    id: "sh-loadout-saver",
+    section: "shell_helper",
+    name: "Loadout Saver",
+    description: "Save, manage & instantly equip Shell Shockers loadouts (Credits: IR / quackshot).",
+    defaultEnabled: true,
+    defaultBind: "",
+    showInArray: false,
+    renderCustomPanel(container) {
+      const wrap = document.createElement("div");
+      wrap.className = "sh-subpanel";
+      wrap.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:7px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.28);margin-bottom:8px;">
+          <div style="font-size:11.5px;color:#fcd34d;font-weight:700;">Credits: IR / quackshot</div>
+          <span id="sh-lo-status" style="font-size:10.5px;font-family:'JetBrains Mono',monospace;color:var(--solas-muted);"></span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <input id="sh-lo-name" class="sh-input" placeholder="Preset name (e.g. Main Comp)" style="flex:1;min-width:150px;">
+          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-lo-save">Save Current Loadout</button>
+          <button type="button" class="sh-btn sh-btn-sm" id="sh-lo-import">Import JSON</button>
+        </div>
+        <div id="sh-lo-list" style="display:flex;flex-direction:column;gap:5px;max-height:240px;overflow-y:auto;"></div>
+      `;
+      container.appendChild(wrap);
+
+      const statusEl = wrap.querySelector("#sh-lo-status");
+      const nameEl = wrap.querySelector("#sh-lo-name");
+      const listEl = wrap.querySelector("#sh-lo-list");
+
+      function updateStatus() {
+        const auth = readLiveAuth();
+        const wsReady = !!(window.__shServicesWs && window.__shServicesWs.readyState === 1);
+        const live = readLiveLoadout();
+        if (wsReady && auth.firebaseId && auth.sessionId) {
+          statusEl.textContent = "Services WS Connected · Auth Ready";
+          statusEl.style.color = "#4ade80";
+        } else if (live) {
+          statusEl.textContent = "Loadout Captured · Waiting for WS";
+          statusEl.style.color = "#fbbf24";
+        } else {
+          statusEl.textContent = "Waiting for session (equip/save once in-game)";
+          statusEl.style.color = "var(--solas-muted)";
+        }
+      }
+
+      function renderList() {
+        updateStatus();
+        const items = getSavedLoadouts();
+        listEl.innerHTML = "";
+        if (!items.length) {
+          const empty = document.createElement("div");
+          empty.style.cssText = "font-size:11px;color:var(--solas-muted);padding:10px;text-align:center;";
+          empty.textContent = "No saved loadouts yet. Equip your favorite setup and click Save Current Loadout, or Import JSON.";
+          listEl.appendChild(empty);
+          return;
+        }
+        items.forEach((p, idx) => {
+          const row = document.createElement("div");
+          row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:7px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);";
+          const lo = p.loadout || {};
+          const info = document.createElement("div");
+          info.style.cssText = "min-width:0;flex:1;";
+          const title = document.createElement("div");
+          title.style.cssText = "font-size:12.5px;font-weight:600;color:var(--solas-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+          title.textContent = p.name;
+          const sub = document.createElement("div");
+          sub.style.cssText = "font-size:10px;color:var(--solas-muted);font-family:'JetBrains Mono',monospace;";
+          sub.textContent = `class:${lo.classIdx ?? 0} hat:${lo.hatId ?? 0} stamp:${lo.stampId ?? 0} melee:${lo.meleeId ?? 0} gren:${lo.grenadeId ?? 0}`;
+          info.append(title, sub);
+
+          const btns = document.createElement("div");
+          btns.style.cssText = "display:flex;gap:4px;flex:none;";
+          const eqBtn = document.createElement("button");
+          eqBtn.type = "button";
+          eqBtn.className = "sh-btn sh-btn-xs sh-btn-gold";
+          eqBtn.textContent = "Equip";
+          eqBtn.onclick = () => equipSavedLoadout(p);
+
+          const cpBtn = document.createElement("button");
+          cpBtn.type = "button";
+          cpBtn.className = "sh-btn sh-btn-xs";
+          cpBtn.textContent = "Copy";
+          cpBtn.onclick = () => {
+            const json = JSON.stringify(buildSaveLoadoutPacket(p.loadout), null, 2);
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(json).catch(() => {});
+            if (window.__shToast) window.__shToast("Loadout JSON copied to clipboard.", { type: "ok" });
+          };
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "sh-btn sh-btn-xs";
+          delBtn.textContent = "Delete";
+          delBtn.onclick = () => {
+            const next = getSavedLoadouts();
+            next.splice(idx, 1);
+            setSavedLoadouts(next);
+            renderList();
+          };
+
+          btns.append(eqBtn, cpBtn, delBtn);
+          row.append(info, btns);
+          listEl.appendChild(row);
+        });
+      }
+
+      wrap.querySelector("#sh-lo-save").onclick = () => {
+        const live = readLiveLoadout();
+        if (!live) {
+          if (window.__shToast) window.__shToast("No live loadout captured yet — change a skin in-game once or use Import JSON.", { type: "warn" });
+          return;
+        }
+        const name = (nameEl.value || "").trim() || `Loadout ${getSavedLoadouts().length + 1}`;
+        const list = getSavedLoadouts();
+        list.push({ name, loadout: live, savedAt: Date.now() });
+        setSavedLoadouts(list);
+        nameEl.value = "";
+        renderList();
+        if (window.__shToast) window.__shToast(`Saved loadout "${name}"!`, { type: "ok" });
+      };
+
+      wrap.querySelector("#sh-lo-import").onclick = () => {
+        const raw = prompt("Paste saveLoadout JSON packet or loadout object:");
+        if (!raw) return;
+        try {
+          const parsed = JSON.parse(raw);
+          const lo = normalizeLoadout(parsed);
+          if (!lo) throw new Error("Invalid loadout object");
+          const name = (nameEl.value || "").trim() || `Imported ${getSavedLoadouts().length + 1}`;
+          const list = getSavedLoadouts();
+          list.push({ name, loadout: lo, savedAt: Date.now() });
+          setSavedLoadouts(list);
+          nameEl.value = "";
+          renderList();
+          if (window.__shToast) window.__shToast(`Imported loadout "${name}"!`, { type: "ok" });
+        } catch (err) {
+          if (window.__shToast) window.__shToast("Invalid loadout JSON: " + err.message, { type: "err" });
+        }
+      };
+
+      renderList();
     }
   });
 

@@ -18,7 +18,6 @@ use wry::{WebContext, WebViewBuilder};
 use wry::WebViewBuilderExtWindows;
 
 const CORE_MOD_JS: &str = include_str!("../solascore.user.js");
-const PHOTOBOOTH_HTML: &str = include_str!("../solas_photobooth.html");
 const WINDOW_ICON_RGBA: &[u8] = include_bytes!("../assets/solas-icon-64.rgba");
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const APP_EDITION: &str = "clean";
@@ -784,12 +783,10 @@ fn run_self_test() -> i32 {
         let _ = AttachConsole(ATTACH_PARENT_PROCESS);
     }
     let has_core = CORE_MOD_JS.contains("ShellHelperRegistry") && CORE_MOD_JS.contains("ShellHelperGM");
-    let has_pb = PHOTOBOOTH_HTML.contains("Solas Photobooth");
     let icon_ok = WINDOW_ICON_RGBA.len() == 64 * 64 * 4;
     println!("Solas Client v{APP_VERSION} ({}) [Edition: {APP_EDITION}]", std::env::consts::OS);
     println!("Core Mod embedded bytes: {}", CORE_MOD_JS.len());
     println!("Core Mod valid markers: {has_core}");
-    println!("Photobooth HTML valid: {has_pb} ({} bytes)", PHOTOBOOTH_HTML.len());
     println!("Window icon RGBA bytes: {}", WINDOW_ICON_RGBA.len());
     println!("Detected display refresh rate: {} Hz", query_monitor_hz(None));
     println!("Detected system RAM: {} MB", query_total_ram_mb());
@@ -803,11 +800,11 @@ fn run_self_test() -> i32 {
         let loader_dll = exe_dir.join("WebView2Loader.dll");
         let has_dll = loader_dll.is_file();
         println!("WebView2Loader.dll next to binary ({}): {has_dll}", loader_dll.display());
-        if has_core && has_pb && icon_ok && has_dll { 0 } else { 1 }
+        if has_core && icon_ok && has_dll { 0 } else { 1 }
     }
     #[cfg(not(target_os = "windows"))]
     {
-        if has_core && has_pb && icon_ok { 0 } else { 1 }
+        if has_core && icon_ok { 0 } else { 1 }
     }
 }
 
@@ -1188,11 +1185,6 @@ fn main() {
                                 save_config(&config_path, &next_cfg);
                             }
                         }
-                    }
-                    "request_photobooth" => {
-                        let payload = serde_json::to_string(PHOTOBOOTH_HTML).unwrap_or_else(|_| "\"\"".to_string());
-                        let script = format!("window.__shReceivePhotoboothHtml && window.__shReceivePhotoboothHtml({payload});");
-                        let _ = webview.evaluate_script(&script);
                     }
                     "trim_ram" => {
                         trim_working_set();

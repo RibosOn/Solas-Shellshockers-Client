@@ -1,6 +1,6 @@
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.4.0";
+const SH_CORE_VER = "1.5.0";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -140,8 +140,10 @@ window.__shPerfState = window.__shPerfState || {
   noParticles: false,
   driverVsyncBypassed: false,
   showMs: false,
-  hideFps: false
+  hideFps: false,
+  motionBlur: false
 };
+window.__shSkinVisualizer = false;
 
 // Lunar-style Loading Splash + Required Attribution
 (function initBootSplash() {
@@ -258,6 +260,8 @@ window.__shPerfState = window.__shPerfState || {
     if (m["hide-shell-burst"]) S.hideShellBurst = !!m["hide-shell-burst"].enabled;
     if (m["hide-bullets"]) S.noBulletProjectiles = !!m["hide-bullets"].enabled;
     if (m["disable-particles"]) S.noParticles = !!m["disable-particles"].enabled;
+    if (m["motion-blur"]) S.motionBlur = !!m["motion-blur"].enabled;
+    if (m["skin-visualizer"]) window.__shSkinVisualizer = !!m["skin-visualizer"].enabled;
     window.__shHideBulletSplats = !!(S.hideBulletSplats || S.noParticles);
   } catch (e) {
     window.__shErr("boot.hydrate", e);
@@ -423,6 +427,9 @@ try {
         }
         if (window.__shPerfState.disableAA) {
           next.antialias = false;
+        }
+        if (window.__shPerfState.motionBlur) {
+          next.preserveDrawingBuffer = true;
         }
         return orig.call(this, type, next);
       }
@@ -817,7 +824,7 @@ window.__shPatches = (function () {
   };
 })();
 
-// Live state & event buses consumed by Lanrad Stats, Crosshair Pro, Combo Meter, and Comic Popups
+// Live state & event buses consumed by Lanrad Stats, Crosshair Pro, and Comic Popups
 window.__shState = {
   players: [],
   myPlayerIdx: null,
@@ -988,12 +995,17 @@ window.__shKill = function (killer, victim, weaponName) {
     });
   };
 
+  window.__shPatches.add("skin-visualizer", (src) => {
+    const rx = /if\(this\.inventory\[(\w+)\]&&this\.inventory\[\1\]\.id===(\w+)\.id\)return!0;return!1/g;
+    return src.replace(rx, "if(window.__shSkinVisualizer)return!0;if(this.inventory[$1]&&this.inventory[$1].id===$2.id)return!0;return!1");
+  });
+
   window.__shPatchRustWorker = function (code) {
     let out = String(code || "");
     if (out.includes("self.__shOnCfg")) return out;
     out = out.replace(
       'GL_OPTIONS={antialias:!1,alpha:!0,premultipliedAlpha:!0,stencil:!1,preserveDrawingBuffer:!1,powerPreference:"default"}',
-      'GL_OPTIONS={antialias:!1,alpha:!0,premultipliedAlpha:!0,stencil:!1,preserveDrawingBuffer:!1,powerPreference:(self.__shCfg&&self.__shCfg.gpuHighPerf?"high-performance":"default")}'
+      'GL_OPTIONS={antialias:!1,alpha:!0,premultipliedAlpha:!0,stencil:!1,preserveDrawingBuffer:!!(self.__shCfg&&self.__shCfg.motionBlur),powerPreference:(self.__shCfg&&self.__shCfg.gpuHighPerf?"high-performance":"default")}'
     );
     out = out.replace(
       'nextFrame="function"==typeof requestAnimationFrame?t=>requestAnimationFrame(t):t=>setTimeout((()=>t(performance.now())),16)',
@@ -1038,6 +1050,7 @@ window.__shKill = function (killer, victim, weaponName) {
       hideShellBurst: !!S.hideShellBurst,
       noBulletProjectiles: !!S.noBulletProjectiles,
       noParticles: !!S.noParticles,
+      motionBlur: !!S.motionBlur,
       hidden: typeof document !== "undefined" ? !!document.hidden : false,
       pointerLocked: typeof document !== "undefined" ? !!document.pointerLockElement : false
     };
@@ -1492,3 +1505,66 @@ window.__shFpsDiagnostic = async function () {
     nativeClient: !!window.__SH_NATIVE_CLIENT__
   };
 };
+
+// 7. Passive Services WebSocket Observer (captures firebaseId, sessionId & loadout for Loadout Saver)
+(function installServicesWsObserver() {
+  if (typeof window.WebSocket !== "function" || window.WebSocket.prototype.__shSvcObserved) return;
+  const origSend = window.WebSocket.prototype.send;
+  if (typeof origSend !== "function") return;
+  const observed = new WeakSet();
+
+  function captureAuthAndLoadout(obj) {
+    if (!obj || typeof obj !== "object") return;
+    window.__shLoadoutAuth = window.__shLoadoutAuth || { firebaseId: "", sessionId: "" };
+    if (typeof obj.firebaseId === "string" && obj.firebaseId) {
+      window.__shLoadoutAuth.firebaseId = obj.firebaseId;
+    }
+    if (typeof obj.sessionId === "string" && obj.sessionId) {
+      window.__shLoadoutAuth.sessionId = obj.sessionId;
+    }
+    if (obj.loadout && typeof obj.loadout === "object") {
+      try {
+        window.__shLastLoadout = JSON.parse(JSON.stringify(obj.loadout));
+      } catch (_) {}
+    } else if (obj.data && typeof obj.data === "object" && obj.data.loadout && typeof obj.data.loadout === "object") {
+      try {
+        window.__shLastLoadout = JSON.parse(JSON.stringify(obj.data.loadout));
+      } catch (_) {}
+    }
+    if (obj.data && typeof obj.data === "object") {
+      if (typeof obj.data.firebaseId === "string" && obj.data.firebaseId) window.__shLoadoutAuth.firebaseId = obj.data.firebaseId;
+      if (typeof obj.data.sessionId === "string" && obj.data.sessionId) window.__shLoadoutAuth.sessionId = obj.data.sessionId;
+    }
+  }
+
+  function attachMsgListener(ws) {
+    if (!ws || observed.has(ws)) return;
+    observed.add(ws);
+    try {
+      ws.addEventListener("message", (ev) => {
+        if (!ev || typeof ev.data !== "string" || ev.data[0] !== "{") return;
+        try {
+          const parsed = JSON.parse(ev.data);
+          captureAuthAndLoadout(parsed);
+        } catch (_) {}
+      });
+    } catch (_) {}
+  }
+
+  const wrappedSend = function (data) {
+    try {
+      if (typeof data === "string" && data[0] === "{") {
+        const parsed = JSON.parse(data);
+        if (parsed && typeof parsed.cmd === "string") {
+          window.__shServicesWs = this;
+          attachMsgListener(this);
+          captureAuthAndLoadout(parsed);
+        }
+      }
+    } catch (_) {}
+    return origSend.apply(this, arguments);
+  };
+  wrappedSend.__shSvcObserved = true;
+  window.WebSocket.prototype.send = wrappedSend;
+  window.WebSocket.prototype.__shSvcObserved = true;
+})();
