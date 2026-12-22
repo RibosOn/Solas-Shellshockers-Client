@@ -9,6 +9,15 @@
 
 ---
 
+## `v1.5.2` — Beta Pre-Release (Theme Builder Sliders Fix)
+- **Fixed Theme Builder Corner Radius, Glass Blur, Menu Opacity & Wallpaper Opacity Sliders**:
+  - Wired `--solas-blur` directly into `#sh-client-root`, `#sh-client-shell`, `#sh-hint-pill`, `#sh-feedback-btn`, and `#sh-feedback-modal` `backdrop-filter` rules (previously hardcoded to `blur(7px)` / missing on the shell).
+  - Wired `--solas-radius` across all menu elements (`.sh-card`, `.sh-subpanel`, `.solas-preset-btn`, `.solas-dropzone`, `.sh-btn`, `.sh-input`, `.sh-search`, `.sh-tab`, and `.sh-fb-panel`) with expanded `0–24px` range.
+  - Added **Menu Opacity (`35–100%`)** slider applying real-time alpha transparency to `--solas-bg` and `--solas-sidebar` so **Glass Blur** and background translucency are immediately visible on every preset and custom color.
+  - Fixed live label readouts (`Corner Radius (Xpx)`, `Glass Blur (Xpx)`, `Menu Opacity (X%)`, `Wallpaper Opacity (X%)`) to update on every drag frame instead of staying frozen.
+  - Fixed falsy `0px` snapping bug (`parseInt(...) || 18`) and `Number(undefined) ?? 0.35` (`NaN`) bug.
+  - Added `.solas-has-wallpaper` translucent sidebar/card overrides and dynamic home-screen scrim alpha so uploaded wallpapers remain clearly visible and respond smoothly to **Wallpaper Opacity**.
+
 ## `v1.5.1` — Beta Pre-Release (Visual HUD Editor, Valorant/CS2 Crosshairs, Game Fixes, Chat Enhancer, Rejoin, Inventory Favorites & Account Guard)
 - **Visual HUD Layout Editor & Streamer Privacy (`hud-customizer`)**: Drag-and-drop 2:1 layout editor to reposition and resize all 6 core HUD widgets (`FPS/Ping`, `Kill Feed`, `Health`, `Weapon/Ammo`, `Team Score`, `Coop Status`), plus **Hide Other Players' Names** blur toggle and pause/respawn auto-centering.
 - **Hide HUD (Screenshot Mode) (`hud-hide-hotkey`)**: Toggle all in-game HUD overlays on/off with a hotkey for clean screenshots and cinematics.

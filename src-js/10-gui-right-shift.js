@@ -1213,7 +1213,7 @@
       position: fixed; inset: 0; z-index: 2147483640;
       display: none; align-items: center; justify-content: center;
       background: rgba(5, 6, 10, 0.62);
-      backdrop-filter: blur(7px);
+      backdrop-filter: blur(var(--solas-blur, 18px));
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif !important;
       font-size: 13px !important; line-height: 1.35 !important; letter-spacing: normal !important;
       text-transform: none !important; text-align: left !important;
@@ -1240,9 +1240,10 @@
       height: min(700px, 90vh);
       max-width: 96vw;
       max-height: 94vh;
-      border-radius: var(--solas-radius, 12px);
+      border-radius: var(--solas-radius, 10px);
       border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.11));
       background: var(--solas-bg, #0d0e12);
+      backdrop-filter: blur(var(--solas-blur, 18px));
       box-shadow: 0 28px 80px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.05);
       display: flex; flex-direction: column; overflow: hidden;
       contain: layout style;
@@ -1260,6 +1261,10 @@
       background-size: cover; background-position: center;
       display: none;
     }
+    #sh-client-shell.solas-has-wallpaper .sh-sidebar { background: rgba(10, 12, 16, 0.56); }
+    #sh-client-shell.solas-has-wallpaper .sh-card { background: rgba(16, 18, 24, 0.62); }
+    #sh-client-shell.solas-has-wallpaper .sh-subpanel,
+    #sh-client-shell.solas-has-wallpaper .solas-preset-btn { background: rgba(14, 16, 22, 0.58); }
     .sh-topbar, .sh-main { position: relative; z-index: 1; }
     .sh-topbar {
       height: 48px; flex: none;
@@ -1305,7 +1310,7 @@
       width: 100%; height: 28px;
       background: rgba(0, 0, 0, 0.28);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
-      border-radius: 6px; padding: 0 10px 0 28px;
+      border-radius: calc(var(--solas-radius, 10px) * 0.6); padding: 0 10px 0 28px;
       color: var(--solas-text, #ededf0); font-size: 12px; outline: none;
       transition: border-color 0.14s ease;
     }
@@ -1329,7 +1334,7 @@
     .sh-tab {
       position: relative; display: flex !important; align-items: center !important; gap: 9px !important;
       height: 32px !important; min-height: 32px !important; padding: 0 10px !important; margin: 0 !important;
-      border-radius: 6px !important; border: 1px solid transparent !important;
+      border-radius: calc(var(--solas-radius, 10px) * 0.6) !important; border: 1px solid transparent !important;
       background: transparent; color: var(--solas-muted, #9a9aa6);
       font-size: 12.5px !important; font-weight: 500 !important; line-height: 1.2 !important;
       cursor: pointer; text-align: left !important; white-space: nowrap !important;
@@ -1373,7 +1378,7 @@
       gap: 9px; align-content: start;
     }
     .sh-card {
-      border-radius: calc(var(--solas-radius, 10px) - 2px);
+      border-radius: max(0px, calc(var(--solas-radius, 10px) - 2px));
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.07));
       background: var(--solas-surface, #14151a);
       padding: 11px 13px;
@@ -1478,12 +1483,12 @@
     .sh-input {
       background: rgba(0, 0, 0, 0.32);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
-      border-radius: 6px; padding: 5px 8px;
+      border-radius: calc(var(--solas-radius, 10px) * 0.6); padding: 5px 8px;
       color: var(--solas-text, #ededf0); font-size: 12px; outline: none;
     }
     .sh-input:focus { border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.25)); }
     .sh-btn {
-      height: 28px; padding: 0 11px; border-radius: 6px;
+      height: 28px; padding: 0 11px; border-radius: calc(var(--solas-radius, 10px) * 0.6);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
       background: rgba(255, 255, 255, 0.04);
       color: var(--solas-text, #ededf0);
@@ -1504,12 +1509,12 @@
     .sh-subpanel {
       background: rgba(0, 0, 0, 0.24);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
-      border-radius: 7px; padding: 10px;
+      border-radius: max(0px, calc(var(--solas-radius, 10px) - 3px)); padding: 10px;
     }
     .solas-preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .solas-preset-btn {
       display: flex; align-items: center; gap: 9px; padding: 9px 10px;
-      border-radius: 7px; border: 1px solid var(--solas-border);
+      border-radius: max(0px, calc(var(--solas-radius, 10px) - 3px)); border: 1px solid var(--solas-border);
       background: var(--solas-surface); color: var(--solas-text);
       font-size: 12px; font-weight: 500; cursor: pointer; text-align: left;
     }
@@ -1518,7 +1523,7 @@
     .solas-swatch { width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.2); flex: none; }
     .solas-dropzone {
       border: 1px dashed var(--solas-border-hi, rgba(255,255,255,0.2));
-      border-radius: 8px; padding: 16px; text-align: center; cursor: pointer;
+      border-radius: max(0px, calc(var(--solas-radius, 10px) - 3px)); padding: 16px; text-align: center; cursor: pointer;
       background: rgba(255,255,255,0.015); color: var(--solas-muted);
       font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px;
       transition: border-color 0.14s, background 0.14s;
@@ -1539,7 +1544,7 @@
       font-size: 10.5px !important; font-weight: 500 !important; letter-spacing: 0.05em !important;
       line-height: 1 !important; text-transform: uppercase !important;
       display: inline-flex !important; align-items: center !important; gap: 6px !important;
-      cursor: pointer; backdrop-filter: blur(10px);
+      cursor: pointer; backdrop-filter: blur(var(--solas-blur, 10px));
       transition: color 0.12s, border-color 0.12s;
     }
     #sh-feedback-btn:hover, #sh-hint-pill:hover {
@@ -1550,7 +1555,7 @@
     #sh-feedback-modal {
       position: fixed; inset: 0; z-index: 2147483645;
       display: none; align-items: center; justify-content: center; padding: 16px;
-      background: rgba(4, 4, 7, 0.62); backdrop-filter: blur(6px);
+      background: rgba(4, 4, 7, 0.62); backdrop-filter: blur(var(--solas-blur, 6px));
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif !important;
     }
     #sh-feedback-modal *, #sh-feedback-modal :is(div, span, h3, label, input, select, textarea, button) {
@@ -1900,9 +1905,11 @@
     // 3. Live Customizer, Wallpaper Controls & Export
     const customCard = document.createElement("div");
     customCard.className = "sh-card span-2";
-    const blurNum = parseInt(st.vars.blur, 10) || 18;
-    const radNum = parseInt(st.vars.radius, 10) || 10;
-    const wpPct = Math.round((Number(st.wallpaperOpacity) ?? 0.35) * 100);
+    const parsePx = (raw, fb) => { const n = parseInt(raw, 10); return Number.isFinite(n) ? n : fb; };
+    const blurNum = parsePx(st.vars.blur, 18);
+    const radNum = parsePx(st.vars.radius, 10);
+    const bgOpPct = Math.round((Number.isFinite(Number(st.bgOpacity)) ? Number(st.bgOpacity) : 1) * 100);
+    const wpPct = Math.round((Number.isFinite(Number(st.wallpaperOpacity)) ? Number(st.wallpaperOpacity) : 0.35) * 100);
     customCard.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
         <div class="sh-card-title">Live Customizer & Wallpaper</div>
@@ -1915,9 +1922,10 @@
         <label class="sh-setting-row"><span>Text</span><input type="color" data-cvar="text" value="${/^#/.test(st.vars.text) ? st.vars.text : "#ededf0"}"></label>
       </div>
       <div class="solas-slider-grid">
-        <div class="sh-setting-row"><span>Corner Radius (${radNum}px)</span><input id="solas-rad-rng" type="range" min="4" max="16" value="${radNum}"></div>
-        <div class="sh-setting-row"><span>Glass Blur (${blurNum}px)</span><input id="solas-blur-rng" type="range" min="0" max="32" value="${blurNum}"></div>
-        <div class="sh-setting-row"><span>Wallpaper Opacity (${wpPct}%)</span><input id="solas-wpop-rng" type="range" min="5" max="90" value="${wpPct}"></div>
+        <div class="sh-setting-row"><span id="solas-rad-lbl">Corner Radius (${radNum}px)</span><input id="solas-rad-rng" type="range" min="0" max="24" step="1" value="${radNum}"></div>
+        <div class="sh-setting-row"><span id="solas-blur-lbl">Glass Blur (${blurNum}px)</span><input id="solas-blur-rng" type="range" min="0" max="32" step="1" value="${blurNum}"></div>
+        <div class="sh-setting-row"><span id="solas-bgop-lbl">Menu Opacity (${bgOpPct}%)</span><input id="solas-bgop-rng" type="range" min="35" max="100" step="1" value="${bgOpPct}"></div>
+        <div class="sh-setting-row"><span id="solas-wpop-lbl">Wallpaper Opacity (${wpPct}%)${st.hasWallpaper ? "" : " — upload image above"}</span><input id="solas-wpop-rng" type="range" min="5" max="100" step="1" value="${wpPct}"></div>
         <div class="sh-setting-row">
           <span>Apply Wallpaper to Home Menu</span>
           <div style="display:flex;align-items:center;gap:6px;">
@@ -1930,9 +1938,26 @@
     customCard.querySelectorAll("[data-cvar]").forEach((inp) => {
       inp.oninput = () => T.setCustomVar(inp.dataset.cvar, inp.value);
     });
-    attachSmoothSlider(customCard.querySelector("#solas-rad-rng"), (v) => T.setCustomVar("radius", v + "px"));
-    attachSmoothSlider(customCard.querySelector("#solas-blur-rng"), (v) => T.setCustomVar("blur", v + "px"));
-    attachSmoothSlider(customCard.querySelector("#solas-wpop-rng"), (v) => T.setWallpaperOpts({ opacity: Number(v) / 100 }));
+    const radLbl = customCard.querySelector("#solas-rad-lbl");
+    const blurLbl = customCard.querySelector("#solas-blur-lbl");
+    const bgOpLbl = customCard.querySelector("#solas-bgop-lbl");
+    const wpOpLbl = customCard.querySelector("#solas-wpop-lbl");
+    attachSmoothSlider(customCard.querySelector("#solas-rad-rng"), (v) => {
+      T.setCustomVar("radius", v + "px");
+      if (radLbl) radLbl.textContent = `Corner Radius (${v}px)`;
+    });
+    attachSmoothSlider(customCard.querySelector("#solas-blur-rng"), (v) => {
+      T.setCustomVar("blur", v + "px");
+      if (blurLbl) blurLbl.textContent = `Glass Blur (${v}px)`;
+    });
+    attachSmoothSlider(customCard.querySelector("#solas-bgop-rng"), (v) => {
+      T.setBgOpacity(Number(v) / 100);
+      if (bgOpLbl) bgOpLbl.textContent = `Menu Opacity (${v}%)`;
+    });
+    attachSmoothSlider(customCard.querySelector("#solas-wpop-rng"), (v) => {
+      T.setWallpaperOpts({ opacity: Number(v) / 100 });
+      if (wpOpLbl) wpOpLbl.textContent = `Wallpaper Opacity (${v}%)${T.getState().hasWallpaper ? "" : " — upload image above"}`;
+    });
     customCard.querySelector("#solas-wp-home").onchange = function () { T.setWallpaperOpts({ homeWallpaper: this.checked }); };
     const clrBtn = customCard.querySelector("#solas-wp-clear");
     if (clrBtn) clrBtn.onclick = () => { T.setWallpaper(""); renderContent(); };
