@@ -81,6 +81,8 @@ Of everything in the client, this is the only feature that handles credentials, 
 
 **If you do not trust it, do not use it.** It is not required for anything else. If you never open that panel, no credential-handling code runs. The panel also shows a warning not to reuse emails across accounts, because the original author of that tool noted it can cause account conflicts.
 
+In addition, **Account Guard (v1.5.1)** is enabled by default in **Performance** to block unauthorized external scripts from calling Firebase `updateEmail`, `verifyBeforeUpdateEmail`, or `updatePassword` on your active session without an explicit temporary unlock confirmation.
+
 ---
 
 ## 4. What is stored on your computer

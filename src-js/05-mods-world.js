@@ -113,7 +113,7 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 3. Particle & Visual Effect Toggles (from Better UI, non-overlapping)
+  // 3. Particle & Visual Effect Toggles
   // ---------------------------------------------------------------------------
   function registerEffectToggle(id, name, desc, prop, defaultEnabled) {
     R.registerMod({

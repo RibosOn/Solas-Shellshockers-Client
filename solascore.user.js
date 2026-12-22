@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.5.0
+// @version      1.5.1
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine with Anti-Cheat, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Loadout Saver, Friends Chat, Motion Blur, Skin Visualizer, Item Organizer, Account Switcher, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -94,7 +94,7 @@ const __SOLAS_SUN_ICON__ = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAA
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.5.0";
+const SH_CORE_VER = "1.5.1";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -2678,11 +2678,341 @@ window.ShellHelperRegistry = (function () {
 
   document.addEventListener("pointerlockchange", applyCrosshair);
 
+  // ---------------------------------------------------------------------------
+  // 1b. Crosshair Code Decoder / Encoder (Valorant, CS2 & Solas codes)
+  // ---------------------------------------------------------------------------
+  const CS2_DICT = "ABCDEFGHJKLMNOPQRSTUVWXYZabcdefhijkmnopqrstuvwxyz23456789";
+  const CS2_RX = new RegExp("^(?:CSGO(?:-?[" + CS2_DICT + "]{5}){5}|CS[" + CS2_DICT + "]{44})$");
+  const HEX_RX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+  const SOLAS_CH_PREFIX = "SOLAS-CH-";
+
+  function clampNum(v, lo, hi) {
+    return Math.min(hi, Math.max(lo, v));
+  }
+  function round2(v) {
+    return Math.round(v * 100) / 100;
+  }
+  function rgbToHex(r, g, b) {
+    return "#" + [r, g, b].map((x) => clampNum(x | 0, 0, 255).toString(16).padStart(2, "0")).join("");
+  }
+
+  function isValorantCode(code) {
+    return /^\s*0\s*;/.test(String(code || ""));
+  }
+  function isCs2Code(code) {
+    return CS2_RX.test(String(code || "").trim());
+  }
+  function isSolasCode(code) {
+    return String(code || "").trim().startsWith(SOLAS_CH_PREFIX);
+  }
+  function isAnyCrosshairCode(code) {
+    return isValorantCode(code) || isCs2Code(code) || isSolasCode(code);
+  }
+
+  function parseValorantCode(code) {
+    const bad = () => new Error("Invalid Valorant crosshair code");
+    const tokens = String(code || "").trim().replace(/;+$/, "").split(";").map((x) => x.trim());
+    if (tokens[0] !== "0") throw bad();
+    const sections = { "0": {} };
+    let cur = "0";
+    for (let i = 1; i < tokens.length; ) {
+      if (/^[A-Z]$/.test(tokens[i])) {
+        cur = tokens[i];
+        sections[cur] = sections[cur] || {};
+        i++;
+        continue;
+      }
+      if (i + 1 >= tokens.length) throw bad();
+      sections[cur][tokens[i]] = tokens[i + 1];
+      i += 2;
+    }
+    const P = sections.P;
+    if (!P) throw bad();
+    const num = (k, def) => {
+      if (!(k in P)) return def;
+      const v = parseFloat(P[k]);
+      if (!Number.isFinite(v)) throw bad();
+      return v;
+    };
+    const height = (typeof window !== "undefined" && window.innerHeight > 0) ? window.innerHeight : 1080;
+    const scaleK = height / 1080;
+    const em = (px) => px / 21.06;
+
+    const PRESETS = ["#ffffff", "#00ff00", "#7fff00", "#dfff00", "#ffff00", "#00ffff", "#ff00ff", "#ff0000"];
+    const ci = Math.round(num("c", 0));
+    let color = PRESETS[ci] || "#ffffff";
+    if (ci === 8 && /^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(P.u || "")) {
+      color = "#" + P.u.slice(0, 6).toLowerCase();
+    }
+    const outline = num("h", 1) !== 0 && num("t", 1) > 0 && num("o", 0.5) >= 0.2;
+    const ob = outline ? 1.053 : 0;
+
+    const iT = num("0t", 2);
+    const iA = num("0a", 0.8);
+    const iO = num("0o", 3);
+    let iL = num("0l", 6);
+    if (iL <= 0 && "0v" in P) iL = Math.max(0, num("0v", 0));
+    const inner = num("0b", 1) !== 0 && iT > 0 && iL > 0 && iA > 0.02;
+
+    const oT = num("1t", 2);
+    const oA = num("1a", 0.35);
+    const oO = num("1o", 10);
+    let oL = num("1l", 2);
+    if (oL <= 0 && "1v" in P) oL = Math.max(0, num("1v", 0));
+    const outer = num("1b", 1) !== 0 && oT > 0 && oL > 0 && oA > 0.02;
+
+    const dZ = num("z", 2);
+    const dA = num("a", 1);
+    const dot = num("d", 0) !== 0 && dZ > 0 && dA > 0.02;
+
+    const out = Object.assign({}, CROSSHAIR_PRESETS.Default, {
+      armColor: color,
+      armBorder: "#000000",
+      armOutline: outline,
+      hideCrosshair: !inner,
+      dotColor: color,
+      staticColor: color,
+      armScale: 1
+    });
+
+    if (inner) {
+      out.armOpacity = round2(clampNum(iA, 0.1, 1));
+      out.armLength = round2(clampNum(em(iL + 2 * ob), 0.2, 2.0));
+      out.armWidth = round2(clampNum(em(iT + 2 * ob), 0.1, 1.0));
+      out.armGap = Math.round(clampNum((iO - ob) * scaleK, 0, 24));
+    }
+    if (dot) {
+      out.hideDot = false;
+      out.dotShape = "dot";
+      out.dotRound = true;
+      out.dotOpacity = round2(clampNum(dA, 0.1, 1));
+      out.dotScale = round2(clampNum(dZ / 2, 0.5, 3));
+    } else if (outer) {
+      out.hideDot = false;
+      out.dotShape = "still";
+      out.staticLength = round2(clampNum(em(oL + 2 * ob), 0.2, 2.0));
+      out.staticWidth = round2(clampNum(em(oT + 2 * ob), 0.1, 1.0));
+      out.staticGap = Math.round(clampNum((oO - ob) * scaleK, 0, 20));
+    } else {
+      out.hideDot = true;
+    }
+    return out;
+  }
+
+  function decodeCs2ShareBytes(code) {
+    const trimmed = String(code || "").trim();
+    if (!CS2_RX.test(trimmed)) throw new Error("Invalid CS2 crosshair code");
+    const legacy = trimmed.startsWith("CSGO");
+    const chars = legacy ? trimmed.slice(4).replace(/-/g, "") : trimmed.slice(2);
+    const n = legacy ? 18 : 32;
+    const bytes = new Array(n).fill(0);
+    for (const ch of Array.from(chars).reverse()) {
+      let carry = CS2_DICT.indexOf(ch);
+      for (let i = n - 1; i >= 0; i--) {
+        const v = bytes[i] * 57 + carry;
+        bytes[i] = v & 255;
+        carry = v >> 8;
+      }
+      if (carry) throw new Error("Corrupted CS2 crosshair code");
+    }
+    let sum = 0;
+    for (let i = 1; i < n; i++) sum = (sum + bytes[i]) % 256;
+    if (bytes[0] !== sum) throw new Error("CS2 crosshair checksum mismatch");
+    const i8 = (x) => (x << 24) >> 24;
+    if (!legacy) {
+      if (bytes[1] !== 1) throw new Error("Unsupported CS2 crosshair code version " + bytes[1]);
+      const screenHeight = bytes[2] | (bytes[3] << 8);
+      if (!screenHeight) throw new Error("Missing screen height in CS2 code");
+      return {
+        format: "cs2-v1",
+        centerDot: !!(bytes[4] & 64),
+        outlineMode: Math.min(bytes[13] >>> 6, 2),
+        red: bytes[5],
+        green: bytes[6],
+        blue: bytes[7],
+        alpha: bytes[8],
+        outlineRed: bytes[9],
+        outlineGreen: bytes[10],
+        outlineBlue: bytes[11],
+        outlineAlpha: bytes[12],
+        gap: clampNum(((bytes[14] | (bytes[15] << 8)) << 16) >> 16, -3840, 3840),
+        length: bytes[16],
+        thickness: Math.min(bytes[13] & 63, 32),
+        screenHeight: Math.max(screenHeight, 240)
+      };
+    }
+    if (bytes[1] === 1) {
+      return {
+        format: "legacy-v1",
+        gap: i8(bytes[2]) / 10,
+        red: bytes[4],
+        green: bytes[5],
+        blue: bytes[6],
+        alpha: bytes[7],
+        colorIdx: bytes[10] & 7,
+        outlineEnabled: (bytes[10] & 8) === 8,
+        thickness: bytes[12] / 10,
+        centerDot: ((bytes[13] >> 4) & 1) === 1,
+        alphaEnabled: ((bytes[13] >> 4) & 4) === 4,
+        length: bytes[14] / 10
+      };
+    }
+    if (bytes[1] !== 3 && bytes[1] !== 4) {
+      throw new Error("Unsupported CS2 crosshair code version " + bytes[1]);
+    }
+    const bits = (bytes[10] | (bytes[11] << 8) | (bytes[12] << 16) | (bytes[13] << 24)) >>> 0;
+    return {
+      format: "legacy-v" + bytes[1],
+      centerDot: !!(bytes[2] & 64),
+      outlineEnabled: bytes[1] === 3 ? !!(bytes[2] & 32) : ((bytes[13] >> 4) & 3) > 0,
+      red: bytes[3],
+      green: bytes[4],
+      blue: bytes[5],
+      alpha: bytes[6],
+      gap: bytes[7],
+      length: bytes[8],
+      thickness: (bits >> 23) & 31,
+      screenHeight: bytes[14] | (bytes[15] << 8)
+    };
+  }
+
+  function parseCs2Code(code) {
+    const c = decodeCs2ShareBytes(code);
+    let rgb = [c.red, c.green, c.blue];
+    let alpha = clampNum(c.alpha / 255, 0.1, 1);
+    let outline = false;
+    let outlineHex = "#000000";
+    let thick = 2;
+    let len = 6;
+    let gap = 2;
+
+    if (c.format === "legacy-v1") {
+      const PRE = [[250, 50, 50], [50, 250, 50], [250, 250, 50], [50, 50, 250], [50, 250, 250]];
+      if (c.colorIdx < 5) rgb = PRE[c.colorIdx] || PRE[1];
+      if (!c.alphaEnabled) alpha = 1;
+      outline = !!c.outlineEnabled;
+      thick = Math.max(1, Math.round((c.thickness * 1080) / 480));
+      len = Math.round((c.length * 1080) / 480);
+      gap = Math.ceil((4 * 1080) / 1200 + c.gap);
+    } else {
+      const s = 1080 / (c.screenHeight || 1080);
+      outline = c.format === "cs2-v1" ? c.outlineMode > 0 && c.outlineAlpha >= 51 : !!c.outlineEnabled;
+      if (c.format === "cs2-v1") outlineHex = rgbToHex(c.outlineRed, c.outlineGreen, c.outlineBlue);
+      thick = Math.max(1, round2(c.thickness * s));
+      len = round2(c.length * s);
+      gap = round2(c.gap * s);
+    }
+    const hexBody = rgbToHex(rgb[0], rgb[1], rgb[2]).slice(1).toUpperCase();
+    const val = `0;P;c;8;u;${hexBody}FF;h;${outline ? 1 : 0};t;1;o;1;d;${c.centerDot ? 1 : 0};z;${thick};a;${round2(alpha)};0t;${thick};0l;${len};0o;${gap};0a;${round2(alpha)};0b;${len > 0 ? 1 : 0};1b;0`;
+    const parsed = parseValorantCode(val);
+    if (outline) parsed.armBorder = outlineHex;
+    return parsed;
+  }
+
+  function sanitizeCrosshairObject(obj) {
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("Invalid crosshair object");
+    const allowed = {
+      hideCrosshair: "bool",
+      armColor: "hex",
+      armBorder: "hex",
+      armOutline: "bool",
+      armLength: [0.2, 2.0],
+      armWidth: [0.1, 1.0],
+      armGap: [0, 24],
+      armScale: [0.4, 2.5],
+      armOpacity: [0.1, 1.0],
+      hideDot: "bool",
+      dotShape: "shape",
+      dotColor: "hex",
+      dotRound: "bool",
+      dotScale: [0.5, 3.0],
+      dotPlusLen: [4, 24],
+      dotPlusWidth: [1, 6],
+      staticColor: "hex",
+      staticGap: [0, 20]
+    };
+    const out = {};
+    let count = 0;
+    for (const k of Object.keys(allowed)) {
+      if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;
+      const spec = allowed[k];
+      const v = obj[k];
+      if (spec === "bool") {
+        out[k] = !!v;
+        count++;
+      } else if (spec === "hex") {
+        if (typeof v === "string" && HEX_RX.test(v)) {
+          out[k] = v.toLowerCase();
+          count++;
+        }
+      } else if (spec === "shape") {
+        if (v === "dot" || v === "plus" || v === "still") {
+          out[k] = v;
+          count++;
+        }
+      } else if (Array.isArray(spec)) {
+        const n = Number(v);
+        if (Number.isFinite(n)) {
+          out[k] = round2(clampNum(n, spec[0], spec[1]));
+          count++;
+        }
+      }
+    }
+    if (!count) throw new Error("No valid crosshair fields found");
+    return out;
+  }
+
+  function decodeCrosshairCode(raw) {
+    const code = String(raw || "").trim();
+    if (!code) throw new Error("Paste a crosshair code first");
+    if (isSolasCode(code)) {
+      const json = JSON.parse(atob(code.slice(SOLAS_CH_PREFIX.length)));
+      return Object.assign({}, CROSSHAIR_PRESETS.Default, sanitizeCrosshairObject(json));
+    }
+    if (isValorantCode(code)) return parseValorantCode(code);
+    if (isCs2Code(code)) return parseCs2Code(code);
+    throw new Error("Unsupported code (use Valorant 0;P;..., CS2 CSGO-..., or Solas SOLAS-CH-...)");
+  }
+
+  function encodeSolasCode(cfg) {
+    const clean = sanitizeCrosshairObject(cfg || getChConfig());
+    return SOLAS_CH_PREFIX + btoa(JSON.stringify(clean));
+  }
+
+  function applyCrosshairCode(raw) {
+    const parsed = decodeCrosshairCode(raw);
+    const mod = R.getMod("custom-crosshair");
+    if (!mod) throw new Error("Custom Crosshair Pro unavailable");
+    Object.keys(parsed).forEach((k) => R.setValue(mod.id, k, parsed[k]));
+    if (!mod.enabled) R.setEnabled(mod.id, true, true);
+    applyCrosshair();
+    document.dispatchEvent(new Event("sh:mods-changed"));
+    return parsed;
+  }
+
+  function saveCrosshairProfileFromCode(name, raw) {
+    const parsed = decodeCrosshairCode(raw);
+    const cleanName = String(name || "").trim().slice(0, 36);
+    if (!cleanName) throw new Error("Profile name required");
+    const profiles = getProfiles();
+    profiles[cleanName] = parsed;
+    saveProfiles(profiles);
+    return parsed;
+  }
+
+  window.__shCrosshairCodes = {
+    decode: decodeCrosshairCode,
+    encode: encodeSolasCode,
+    isCode: isAnyCrosshairCode,
+    applyCode: applyCrosshairCode,
+    saveProfile: saveCrosshairProfileFromCode
+  };
+
   R.registerMod({
     id: "custom-crosshair",
     section: "combat",
     name: "Custom Crosshair Pro",
-    description: "Dynamic arms, dot/plus/static overlays, presets & live preview.",
+    description: "Dynamic arms, dot/plus/static overlays, presets, Valorant/CS2 code import & live preview.",
     defaultEnabled: true,
     defaultBind: "",
     settings: [
@@ -2724,6 +3054,11 @@ window.ShellHelperRegistry = (function () {
             </div>
           </div>
         </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input id="sh-ch-code-inp" class="sh-input" type="text" placeholder="Paste Valorant (0;P;...), CS2 (CSGO-...), or Solas code..." style="flex:1;min-width:0;">
+          <button type="button" class="sh-btn sh-btn-sm" id="sh-ch-import-btn">Import</button>
+          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-ch-copy-btn">Copy Code</button>
+        </div>
       `;
       container.appendChild(wrap);
       const sel = wrap.querySelector("#sh-ch-prof-sel");
@@ -2749,6 +3084,29 @@ window.ShellHelperRegistry = (function () {
         p[name.trim()] = Object.assign({}, mod.values);
         saveProfiles(p);
         if (window.__shToast) window.__shToast(`Saved crosshair "${name.trim()}"`, { type: "ok" });
+      };
+      wrap.querySelector("#sh-ch-import-btn").onclick = () => {
+        const inp = wrap.querySelector("#sh-ch-code-inp");
+        try {
+          applyCrosshairCode(inp.value);
+          inp.value = "";
+          if (window.__shToast) window.__shToast("Crosshair code imported!", { type: "ok" });
+        } catch (err) {
+          if (window.__shToast) window.__shToast(String(err.message || err), { type: "err" });
+        }
+      };
+      wrap.querySelector("#sh-ch-copy-btn").onclick = () => {
+        try {
+          const code = encodeSolasCode(mod.values);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).catch(() => {});
+          }
+          const inp = wrap.querySelector("#sh-ch-code-inp");
+          if (inp) inp.value = code;
+          if (window.__shToast) window.__shToast("Copied Solas crosshair code.", { type: "ok" });
+        } catch (err) {
+          if (window.__shToast) window.__shToast("Could not export code.", { type: "err" });
+        }
       };
     }
   });
@@ -2878,14 +3236,53 @@ window.ShellHelperRegistry = (function () {
     '<circle cx="500" cy="500" r="468" fill="none" stroke="#000" stroke-width="6"/></svg>'
   );
 
+  // Lightweight #scopeBorder style observer avoids global body:has() style-recalc stutter
+  let scopeObserver = null;
+  let observedScopeEl = null;
+
+  function syncScopeBorderClass() {
+    const el = document.getElementById("scopeBorder");
+    if (!el || !document.documentElement) return;
+    const vis = el.style && (el.style.display === "flex" || el.style.display === "block");
+    if (vis) document.documentElement.classList.add("solas-scoped");
+    else if (!(window.__shState && window.__shState.scoped)) {
+      document.documentElement.classList.remove("solas-scoped");
+    }
+  }
+
+  function ensureScopeObserver() {
+    const mod = R.getMod("hide-scope-lines");
+    if (!mod || !mod.enabled) {
+      if (scopeObserver) {
+        scopeObserver.disconnect();
+        scopeObserver = null;
+      }
+      observedScopeEl = null;
+      return;
+    }
+    const el = document.getElementById("scopeBorder");
+    if (!el || el === observedScopeEl) return;
+    if (scopeObserver) scopeObserver.disconnect();
+    observedScopeEl = el;
+    if (typeof MutationObserver === "function") {
+      scopeObserver = new MutationObserver(syncScopeBorderClass);
+      scopeObserver.observe(el, { attributes: true, attributeFilter: ["style"] });
+    }
+    syncScopeBorderClass();
+  }
+
+  window.__shPoll(ensureScopeObserver, 1500, { inMatch: true });
+
   function applyScopeLinesCss() {
     const mod = R.getMod("hide-scope-lines");
     if (!mod || !mod.enabled) {
       window.__shPerfState.hideScopeLines = false;
       setStyleTag("sh-scope-css", "");
+      ensureScopeObserver();
       return;
     }
     window.__shPerfState.hideScopeLines = true;
+    ensureScopeObserver();
     const v = mod.values || {};
     const rules = [];
     if (v.hideScopeGraphicLines !== false) {
@@ -2893,13 +3290,13 @@ window.ShellHelperRegistry = (function () {
       rules.push(`#maskmiddle { background: url("${CLEAN_SCOPE_MASK_SVG}") center center / contain no-repeat !important; }`);
     }
     if (v.hideCrosshairLines !== false) {
-      rules.push('html.solas-scoped #crosshairContainer, html.solas-scoped .crosshair, body:has(#scopeBorder[style*="flex"]) #crosshairContainer, body:has(#scopeBorder[style*="flex"]) .crosshair { display: none !important; visibility: hidden !important; opacity: 0 !important; }');
+      rules.push("html.solas-scoped #crosshairContainer, html.solas-scoped .crosshair { display: none !important; visibility: hidden !important; opacity: 0 !important; }");
     }
     if (v.hideRedDot !== false) {
       rules.push("#redDotReticle { display: none !important; visibility: hidden !important; }");
     }
     if (v.hideCenterDot === true) {
-      rules.push('html.solas-scoped #reticleDot, body:has(#scopeBorder[style*="flex"]) #reticleDot { display: none !important; visibility: hidden !important; }');
+      rules.push("html.solas-scoped #reticleDot { display: none !important; visibility: hidden !important; }");
     }
     setStyleTag("sh-scope-css", rules.join("\n"));
   }
@@ -3088,7 +3485,7 @@ window.ShellHelperRegistry = (function () {
   });
 
   // ---------------------------------------------------------------------------
-  // 3. Particle & Visual Effect Toggles (from Better UI, non-overlapping)
+  // 3. Particle & Visual Effect Toggles
   // ---------------------------------------------------------------------------
   function registerEffectToggle(id, name, desc, prop, defaultEnabled) {
     R.registerMod({
@@ -3880,7 +4277,7 @@ window.ShellHelperRegistry = (function () {
 })();
 
 // ===== 06-mods-hud-stats.js =====
-// 06-mods-hud-stats.js — HUD & Stats (Lanrad's Stats Mod v3.0 Basis + Non-Overlapping Better UI HUD)
+// 06-mods-hud-stats.js — HUD & Stats (Lanrad's Stats Mod v3.0 Basis, Visual HUD Editor & Personal Records)
 
 (function () {
   const R = window.ShellHelperRegistry;
@@ -4549,8 +4946,21 @@ window.ShellHelperRegistry = (function () {
   });
 
   // ===========================================================================
-  // PART B: NON-OVERLAPPING BETTER UI HUD FEATURES
+  // PART B: HUD READOUTS, VISUAL LAYOUT EDITOR, SCREENSHOT MODE & PAUSE STATS
   // ===========================================================================
+  // Center the pause/respawn menu cleanly and collapse empty ad columns (no html/body :has())
+  setStyleTag(
+    "sh-pause-layout-fix",
+    "#respawn-menu > .display-grid > .player-challenges-aside { align-self: start; }\n" +
+    "#respawn-menu .pause-ad-wrap { width: 20em; }\n" +
+    "#pausePopupWrap > .pause-container { margin-left: calc(var(--ss-aside-panel-width, 20em) / -2); }\n" +
+    "#pausePopupWrap #respawn-group { grid-template-columns: auto auto; }\n" +
+    "#pausePopupWrap #respawn-group:not(:has(> .display-ad-header .display-ad-container:not([style*=\"display: none\"]))) > .display-ad-header { display: none; }\n" +
+    "#pausePopupWrap #respawn-group:not(:has(#respawn-ad-two .display-ad-container:not([style*=\"display: none\"]))) { grid-template-columns: auto; min-width: 0; }\n" +
+    "#pausePopupWrap #respawn-group:not(:has(#respawn-ad-two .display-ad-container:not([style*=\"display: none\"]))) > #respawn-ad-two { display: none; }\n" +
+    "#pausePopupWrap #respawn-group:not(:has(#respawn-ad-one .display-ad-container:not([style*=\"display: none\"]))) > #respawn-ad-one { display: none; }\n" +
+    "#pausePopupWrap > .pause-container:not(:has(.display-ad-container:not([style*=\"display: none\"]))) { top: 50%; transform: translate(-50%, -50%); }"
+  );
   const sessionStartMs = Date.now();
   function fmtTime(ms) {
     const t = Math.floor(ms / 1000);
@@ -4677,7 +5087,255 @@ window.ShellHelperRegistry = (function () {
     onDisable: syncPauseSliders
   });
 
-  // 8. HUD Element Hider & Scaler
+  // 8. HUD Element Hider, Streamer Privacy & Visual HUD Layout Editor
+  const HUD_LAYOUT_KEY = "sh-hud-layout-v1";
+  const HUD_FIELDS = {
+    readouts: { target: "#inGameUI", label: "FPS, Ping & Server", sample: "240 FPS | 28 ms", home: [98, 11, 100] },
+    feed: { target: "#killTicker", label: "Kill Feed", sample: "Player 1 > Player 2", home: [98, 30, 100] },
+    health: { target: "#healthContainer", label: "Health", sample: "100 HP", home: [50, 98, 100] },
+    weapon: { target: "#weaponBox", label: "Weapon & Ammo", sample: "EGG-K47 | 24 / 96", home: [98, 98, 100] },
+    teams: { target: "#teamScores", label: "Team Score", sample: "BLUE 12 - 10 RED", home: [50, 2, 100] },
+    coop: { target: "#captureContainer", label: "Coop Status", sample: "CAPTURING", home: [50, 15, 100] }
+  };
+  const HUD_FIELD_KEYS = Object.keys(HUD_FIELDS);
+  const HUD_BOUNDS = [[2, 98], [2, 98], [65, 150]];
+
+  function clampHudVal(v, idx) {
+    const [lo, hi] = HUD_BOUNDS[idx];
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n)) return lo;
+    return Math.max(lo, Math.min(hi, n));
+  }
+
+  function cleanHudLayout(raw) {
+    const out = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    for (const k of HUD_FIELD_KEYS) {
+      const arr = raw[k];
+      if (!Array.isArray(arr) || arr.length !== 3) continue;
+      if (!arr.every((x) => Number.isFinite(Number(x)))) continue;
+      out[k] = [clampHudVal(arr[0], 0), clampHudVal(arr[1], 1), clampHudVal(arr[2], 2)];
+    }
+    return out;
+  }
+
+  function getHudLayout() {
+    return cleanHudLayout(window.__shLSJson(HUD_LAYOUT_KEY, {}));
+  }
+
+  function applyHudLayoutCss(layoutObj) {
+    const layout = cleanHudLayout(layoutObj || getHudLayout());
+    const entries = Object.entries(layout);
+    if (!entries.length) {
+      setStyleTag("sh-hud-layout-css", "");
+      return;
+    }
+    const css = entries.map(([name, [x, y, size]]) => {
+      const scale = (size / 100).toFixed(2);
+      const maxSize = (96 / (size / 100)).toFixed(1);
+      return `#game_screen ${HUD_FIELDS[name].target} { position: fixed !important; inset: auto !important; left: ${x}vw !important; top: ${y}vh !important; margin: 0 !important; transform: none !important; translate: -${x}% -${y}%; transform-origin: ${x}% ${y}%; scale: ${scale}; max-inline-size: ${maxSize}vw !important; max-block-size: ${maxSize}vh !important; }`;
+    }).join("\n");
+    setStyleTag("sh-hud-layout-css", css);
+  }
+
+  function setHudLayout(layoutObj) {
+    const clean = cleanHudLayout(layoutObj);
+    window.__shLSWrite(HUD_LAYOUT_KEY, JSON.stringify(clean), "hud.layout");
+    applyHudLayoutCss(clean);
+    return clean;
+  }
+
+  function resetHudLayout() {
+    return setHudLayout({});
+  }
+
+  function openHudEditorModal() {
+    if (typeof window.__shCloseGui === "function") window.__shCloseGui();
+    if (!document.body) return;
+    const old = document.getElementById("sh-hud-editor-modal");
+    if (old) old.remove();
+
+    setStyleTag(
+      "sh-hud-editor-css",
+      "#sh-hud-editor-modal{position:fixed;inset:0;z-index:2147483500;display:flex;align-items:center;justify-content:center;background:rgba(5,9,16,0.78);font-family:'Inter',system-ui,sans-serif;padding:20px;box-sizing:border-box;}" +
+      "#sh-hud-editor-card{width:min(900px,96vw);background:#0f141c;color:#e6edf5;border:1px solid rgba(255,255,255,0.14);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:14px;padding:18px;box-sizing:border-box;}" +
+      "#sh-hud-editor-stage{position:relative;width:100%;aspect-ratio:2/1;max-height:48vh;min-height:200px;background:radial-gradient(circle at 50% 50%,rgba(56,189,248,0.12),rgba(10,14,20,0.96));border:1px solid rgba(255,255,255,0.16);border-radius:10px;overflow:hidden;user-select:none;}" +
+      "#sh-hud-editor-stage::after{content:'';position:absolute;left:50%;top:50%;width:16px;height:16px;transform:translate(-50%,-50%);background:linear-gradient(rgba(255,255,255,0.4),rgba(255,255,255,0.4)) center/1px 100% no-repeat,linear-gradient(rgba(255,255,255,0.4),rgba(255,255,255,0.4)) center/100% 1px no-repeat;pointer-events:none;}" +
+      ".sh-he-item{position:absolute;display:flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid rgba(255,255,255,0.28);border-radius:7px;background:rgba(15,23,42,0.86);color:#f1f5f9;font-size:12px;font-weight:700;cursor:grab;white-space:nowrap;touch-action:none;}" +
+      ".sh-he-item.selected{border-color:#f59e0b;box-shadow:0 0 0 1px #f59e0b;z-index:2;}" +
+      ".sh-he-item:active{cursor:grabbing;}" +
+      ".sh-he-resize{width:16px;height:16px;border:0;border-radius:4px;background:rgba(255,255,255,0.16);color:#fff;font-size:10px;line-height:1;cursor:nwse-resize;padding:0;}" +
+      "#sh-hud-editor-controls{display:grid;grid-template-columns:1.2fr repeat(3,minmax(0,1fr));gap:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:12px;}" +
+      ".sh-he-ctrl{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:#94a3b8;}" +
+      ".sh-he-ctrl input[type=range]{width:100%;accent-color:#f59e0b;cursor:pointer;}" +
+      ".sh-he-ctrl select{background:#18202c;color:#e6edf5;border:1px solid rgba(255,255,255,0.14);border-radius:6px;padding:6px 8px;font-size:12px;}" +
+      "#sh-hud-editor-foot{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;}"
+    );
+
+    const draft = getHudLayout();
+    const posOf = (k) => (draft[k] ? draft[k].slice() : HUD_FIELDS[k].home.slice());
+    let selected = HUD_FIELD_KEYS[0];
+
+    const modal = document.createElement("div");
+    modal.id = "sh-hud-editor-modal";
+    modal.innerHTML = `
+      <div id="sh-hud-editor-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <div style="font-size:15px;font-weight:800;">Visual HUD Editor</div>
+            <div style="font-size:11.5px;color:#94a3b8;">Drag widgets to reposition, use the handle or sliders to resize, then click Save Layout.</div>
+          </div>
+          <button type="button" id="sh-he-close" class="sh-btn sh-btn-sm">Close</button>
+        </div>
+        <div id="sh-hud-editor-stage"></div>
+        <div id="sh-hud-editor-controls">
+          <label class="sh-he-ctrl">HUD Widget<select id="sh-he-sel"></select></label>
+          <label class="sh-he-ctrl"><span id="sh-he-xlbl">Horizontal</span><input id="sh-he-x" type="range" min="2" max="98" step="1"></label>
+          <label class="sh-he-ctrl"><span id="sh-he-ylbl">Vertical</span><input id="sh-he-y" type="range" min="2" max="98" step="1"></label>
+          <label class="sh-he-ctrl"><span id="sh-he-slbl">Scale</span><input id="sh-he-s" type="range" min="65" max="150" step="1"></label>
+        </div>
+        <div id="sh-hud-editor-foot">
+          <button type="button" id="sh-he-reset-one" class="sh-btn sh-btn-sm">Reset Selected</button>
+          <button type="button" id="sh-he-reset-all" class="sh-btn sh-btn-sm">Reset All</button>
+          <button type="button" id="sh-he-cancel" class="sh-btn sh-btn-sm">Cancel</button>
+          <button type="button" id="sh-he-save" class="sh-btn sh-btn-sm sh-btn-gold">Save Layout</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const stage = modal.querySelector("#sh-hud-editor-stage");
+    const sel = modal.querySelector("#sh-he-sel");
+    const xInp = modal.querySelector("#sh-he-x");
+    const yInp = modal.querySelector("#sh-he-y");
+    const sInp = modal.querySelector("#sh-he-s");
+    const xLbl = modal.querySelector("#sh-he-xlbl");
+    const yLbl = modal.querySelector("#sh-he-ylbl");
+    const sLbl = modal.querySelector("#sh-he-slbl");
+    const widgets = {};
+
+    function render() {
+      for (const k of HUD_FIELD_KEYS) {
+        const [x, y, s] = posOf(k);
+        const box = widgets[k];
+        if (!box) continue;
+        box.classList.toggle("selected", k === selected);
+        box.style.left = `${x}%`;
+        box.style.top = `${y}%`;
+        box.style.translate = `-${x}% -${y}%`;
+        box.style.transformOrigin = `${x}% ${y}%`;
+        box.style.scale = String(s / 100);
+      }
+      const [cx, cy, cs] = posOf(selected);
+      if (sel.value !== selected) sel.value = selected;
+      xInp.value = String(cx);
+      yInp.value = String(cy);
+      sInp.value = String(cs);
+      xLbl.textContent = `Horizontal (${cx}%)`;
+      yLbl.textContent = `Vertical (${cy}%)`;
+      sLbl.textContent = `Scale (${cs}%)`;
+    }
+
+    function updateAxis(k, axis, val) {
+      const next = posOf(k);
+      next[axis] = clampHudVal(val, axis);
+      draft[k] = next;
+      render();
+    }
+
+    for (const k of HUD_FIELD_KEYS) {
+      const f = HUD_FIELDS[k];
+      const opt = document.createElement("option");
+      opt.value = k;
+      opt.textContent = f.label;
+      sel.appendChild(opt);
+
+      const box = document.createElement("div");
+      box.className = "sh-he-item";
+      const label = document.createElement("span");
+      label.textContent = f.sample;
+      const resize = document.createElement("button");
+      resize.type = "button";
+      resize.className = "sh-he-resize";
+      resize.textContent = "+";
+      resize.title = "Drag to resize";
+      box.appendChild(label);
+      box.appendChild(resize);
+      stage.appendChild(box);
+      widgets[k] = box;
+
+      let drag = null;
+      const startDrag = (ev, isResize) => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        selected = k;
+        const sr = stage.getBoundingClientRect();
+        const br = box.getBoundingClientRect();
+        drag = {
+          id: ev.pointerId,
+          resize: isResize,
+          sx: ev.clientX,
+          sy: ev.clientY,
+          base: posOf(k),
+          sw: Math.max(1, sr.width - br.width),
+          sh: Math.max(1, sr.height - br.height),
+          bw: Math.max(1, br.width)
+        };
+        try { box.setPointerCapture(ev.pointerId); } catch (_) {}
+        render();
+      };
+      box.addEventListener("pointerdown", (ev) => startDrag(ev, ev.target === resize));
+      box.addEventListener("pointermove", (ev) => {
+        if (!drag || ev.pointerId !== drag.id) return;
+        const dx = ev.clientX - drag.sx;
+        const dy = ev.clientY - drag.sy;
+        if (drag.resize) {
+          updateAxis(k, 2, drag.base[2] * (1 + dx / drag.bw));
+        } else {
+          draft[k] = [
+            clampHudVal(drag.base[0] + (dx * 100) / drag.sw, 0),
+            clampHudVal(drag.base[1] + (dy * 100) / drag.sh, 1),
+            drag.base[2]
+          ];
+          render();
+        }
+      });
+      const endDrag = () => { drag = null; };
+      box.addEventListener("pointerup", endDrag);
+      box.addEventListener("pointercancel", endDrag);
+    }
+
+    sel.onchange = () => { selected = sel.value; render(); };
+    xInp.oninput = () => updateAxis(selected, 0, xInp.value);
+    yInp.oninput = () => updateAxis(selected, 1, yInp.value);
+    sInp.oninput = () => updateAxis(selected, 2, sInp.value);
+
+    const closeModal = () => modal.remove();
+    modal.querySelector("#sh-he-close").onclick = closeModal;
+    modal.querySelector("#sh-he-cancel").onclick = closeModal;
+    modal.querySelector("#sh-he-reset-one").onclick = () => { delete draft[selected]; render(); };
+    modal.querySelector("#sh-he-reset-all").onclick = () => {
+      HUD_FIELD_KEYS.forEach((k) => delete draft[k]);
+      render();
+    };
+    modal.querySelector("#sh-he-save").onclick = () => {
+      setHudLayout(draft);
+      closeModal();
+      if (window.__shToast) window.__shToast("HUD layout saved!", { type: "ok" });
+    };
+    modal.addEventListener("click", (ev) => { if (ev.target === modal) closeModal(); });
+    render();
+  }
+
+  window.__shHudLayout = {
+    get: getHudLayout,
+    set: setHudLayout,
+    reset: resetHudLayout,
+    openEditor: openHudEditorModal
+  };
+  applyHudLayoutCss();
+
   function syncHudCustomizer() {
     const mod = R.getMod("hud-customizer");
     if (!mod || !mod.enabled) {
@@ -4696,6 +5354,10 @@ window.ShellHelperRegistry = (function () {
     if (v.hideGameStats) rules.push("#teamScores, #captureContainer, #captureIconContainer, #spatulaPlayer, .match-vs { display: none !important; }");
     if (v.hideAmmo) rules.push("#ammo, #grenades, #grenade1, #grenade2, #grenade3 { display: none !important; }");
     if (v.hideHP) rules.push("#healthBar, #healthContainer { display: none !important; }");
+    if (v.hideOtherNames) {
+      rules.push("#playerList .player-name, .kill-ticker-player-name, #killTicker .killer, #killTicker .victim, #chatOut .chat-player-name { filter: blur(5px) !important; transition: filter 0.12s ease; }");
+      rules.push("#playerList .player-name:hover, #chatOut .chat-player-name:hover { filter: none !important; }");
+    }
     if (v.guiScale && Number(v.guiScale) !== 1) {
       rules.push(`:root { --sh-ui-scale: ${v.guiScale}; } #inGameUI, #healthContainer, #ammo, #killTicker { zoom: ${v.guiScale}; }`);
     }
@@ -4709,7 +5371,7 @@ window.ShellHelperRegistry = (function () {
     id: "hud-customizer",
     section: "hud_stats",
     name: "HUD Element Hider & Scaler",
-    description: "Hide individual HUD widgets (Chat, Killfeed, Ammo, HP, Challenges) & scale GUI.",
+    description: "Hide individual HUD widgets, blur player names, scale GUI, or drag widgets in the Visual HUD Editor.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
@@ -4723,12 +5385,209 @@ window.ShellHelperRegistry = (function () {
       { key: "hideGameStats", label: "Hide Game Mode Stats", type: "bool", def: false },
       { key: "hideAmmo", label: "Hide Ammo & Grenades", type: "bool", def: false },
       { key: "hideHP", label: "Hide Health Bar", type: "bool", def: false },
+      { key: "hideOtherNames", label: "Hide Other Players' Names", type: "bool", def: false },
       { key: "guiScale", label: "HUD Scale", type: "range", min: 0.5, max: 1.2, step: 0.05, def: 1.0 },
       { key: "coopIconSize", label: "Coop Ring Size", type: "range", min: 0.25, max: 1.0, step: 0.05, def: 1.0 }
     ],
     onEnable: syncHudCustomizer,
     onDisable: syncHudCustomizer,
-    onSettingChange: syncHudCustomizer
+    onSettingChange: syncHudCustomizer,
+    renderCustomPanel(container) {
+      const wrap = document.createElement("div");
+      wrap.className = "sh-subpanel";
+      wrap.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;align-items:center;";
+      wrap.innerHTML = `
+        <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-open-hud-editor">Open Visual HUD Editor</button>
+        <button type="button" class="sh-btn sh-btn-sm" id="sh-reset-hud-layout">Reset HUD Positions</button>
+      `;
+      container.appendChild(wrap);
+      wrap.querySelector("#sh-open-hud-editor").onclick = () => openHudEditorModal();
+      wrap.querySelector("#sh-reset-hud-layout").onclick = () => {
+        resetHudLayout();
+        if (window.__shToast) window.__shToast("HUD widget positions reset.", { type: "ok" });
+      };
+    }
+  });
+
+  // 9. Hide HUD (Screenshot Mode)
+  function applyHideHudMode() {
+    const mod = R.getMod("hud-hide-hotkey");
+    const on = !!(mod && mod.enabled);
+    if (document.documentElement) {
+      document.documentElement.classList.toggle("solas-hide-hud", on);
+    }
+    setStyleTag(
+      "sh-hide-hud-css",
+      on
+        ? "html.solas-hide-hud #inGameUI, html.solas-hide-hud #killTicker, html.solas-hide-hud #healthContainer, html.solas-hide-hud #weaponBox, html.solas-hide-hud #ammo, html.solas-hide-hud #grenades, html.solas-hide-hud #teamScores, html.solas-hide-hud #captureContainer, html.solas-hide-hud .chat-wrapper, html.solas-hide-hud #crosshairContainer, html.solas-hide-hud #reticleDot, html.solas-hide-hud #sh-ch-static-cont, html.solas-hide-hud #sh-active-mods-hud { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }"
+        : ""
+    );
+  }
+
+  R.registerMod({
+    id: "hud-hide-hotkey",
+    section: "hud_stats",
+    name: "Hide HUD (Screenshot Mode)",
+    description: "Toggles all in-game HUD overlays on/off with a hotkey for clean screenshots or cinematics.",
+    defaultEnabled: false,
+    defaultBind: "",
+    onEnable: applyHideHudMode,
+    onDisable: applyHideHudMode
+  });
+
+  // 10. Pinned Pause Stats & Personal Records
+  const RECORDS_KEY = "sh-personal-records-v1";
+  const recordToastedMaps = new Set();
+
+  function getPersonalRecords() {
+    const raw = window.__shLSJson(RECORDS_KEY, {});
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  }
+
+  function currentMapLabel() {
+    try {
+      const m = (window.__shState && window.__shState.mapName) ||
+        (window.vueData && window.vueData.game && window.vueData.game.mapName) ||
+        (window.vueApp && window.vueApp.game && window.vueApp.game.mapName) ||
+        "";
+      return String(m || "").trim() || "Match";
+    } catch (_) {
+      return "Match";
+    }
+  }
+
+  function localPlayerStats() {
+    let myName = "";
+    try {
+      myName = String(
+        (window.vueData && window.vueData.playerName) ||
+        (window.vueApp && window.vueApp.playerName) ||
+        ""
+      ).trim();
+    } catch (_) {}
+    if (myName && matchStats[myName]) {
+      const s = matchStats[myName];
+      const kdr = s.deaths === 0 ? s.kills : s.kills / s.deaths;
+      return { name: myName, kills: s.kills, deaths: s.deaths, kdr };
+    }
+    const gStats = (window.vueData && window.vueData.game && window.vueData.game.stats) || null;
+    if (gStats && Number.isFinite(Number(gStats.kills))) {
+      const k = Number(gStats.kills) || 0;
+      const d = Number(gStats.deaths) || 0;
+      return { name: myName || "You", kills: k, deaths: d, kdr: d === 0 ? k : k / d };
+    }
+    return { name: myName || "You", kills: 0, deaths: 0, kdr: 0 };
+  }
+
+  function updatePersonalRecord(mapName, stats) {
+    if (!mapName || stats.kills <= 0) return null;
+    const records = getPersonalRecords();
+    const cur = records[mapName] || { bestKills: 0, bestKdr: 0 };
+    let beat = false;
+    if (stats.kills > (Number(cur.bestKills) || 0)) {
+      cur.bestKills = stats.kills;
+      beat = true;
+    }
+    if (stats.kills >= 10 && stats.kdr > (Number(cur.bestKdr) || 0)) {
+      cur.bestKdr = Math.round(stats.kdr * 100) / 100;
+      beat = true;
+    }
+    if (beat) {
+      records[mapName] = cur;
+      window.__shLSWrite(RECORDS_KEY, JSON.stringify(records), "hud.records");
+      const toastKey = `${mapName}:${cur.bestKills}:${cur.bestKdr}`;
+      if (!recordToastedMaps.has(toastKey) && window.__shToast && !document.pointerLockElement) {
+        recordToastedMaps.add(toastKey);
+        window.__shToast(`New Personal Record on ${mapName}: ${cur.bestKills} K / ${cur.bestKdr} KDR`, { type: "ok", ms: 3200 });
+      }
+    }
+    return cur;
+  }
+
+  function syncPinnedPauseStats() {
+    const mod = R.getMod("pinned-pause-stats");
+    const existing = document.getElementById("sh-pinned-stats");
+    if (!mod || !mod.enabled) {
+      if (existing) existing.remove();
+      return;
+    }
+    const host = document.getElementsByClassName("pause-game-weapon-select")[0] || document.getElementById("respawn-menu");
+    if (!host) return;
+    let card = existing;
+    if (!card) {
+      card = document.createElement("div");
+      card.id = "sh-pinned-stats";
+      card.style.cssText = "margin-top:8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(12,18,28,0.88);color:#e6edf5;font-family:'Inter','Nunito',sans-serif;box-sizing:border-box;";
+      card.innerHTML = `
+        <div style="font-size:10px;font-weight:800;letter-spacing:0.06em;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;" id="sh-ps-map">Match Stats</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;">
+          <div><div style="font-size:10px;color:#94a3b8;font-weight:700;">KILLS</div><div id="sh-ps-k" style="font-size:18px;font-weight:800;color:#ffffff;">0</div></div>
+          <div><div style="font-size:10px;color:#94a3b8;font-weight:700;">DEATHS</div><div id="sh-ps-d" style="font-size:18px;font-weight:800;color:#f87171;">0</div></div>
+          <div><div style="font-size:10px;color:#94a3b8;font-weight:700;">KDR</div><div id="sh-ps-r" style="font-size:18px;font-weight:800;color:#fbbf24;">0.00</div></div>
+        </div>
+        <div id="sh-ps-pr" style="margin-top:6px;font-size:10.5px;color:#7dd3fc;text-align:center;"></div>
+      `;
+      host.appendChild(card);
+    } else if (card.parentNode !== host) {
+      host.appendChild(card);
+    }
+    const mapName = currentMapLabel();
+    const st = localPlayerStats();
+    const pr = updatePersonalRecord(mapName, st) || getPersonalRecords()[mapName] || null;
+    const mapEl = card.querySelector("#sh-ps-map");
+    const kEl = card.querySelector("#sh-ps-k");
+    const dEl = card.querySelector("#sh-ps-d");
+    const rEl = card.querySelector("#sh-ps-r");
+    const prEl = card.querySelector("#sh-ps-pr");
+    if (mapEl) mapEl.textContent = `Match Stats - ${mapName}`;
+    if (kEl) kEl.textContent = String(st.kills);
+    if (dEl) dEl.textContent = String(st.deaths);
+    if (rEl) rEl.textContent = st.kdr.toFixed(2);
+    if (prEl) {
+      prEl.textContent = pr && (pr.bestKills > 0 || pr.bestKdr > 0)
+        ? `Personal Best (${mapName}): ${pr.bestKills || 0} K | ${Number(pr.bestKdr || 0).toFixed(2)} KDR`
+        : "Personal Best: play a match to set a record (10+ kills for KDR)";
+    }
+  }
+
+  window.__shPoll(syncPinnedPauseStats, 1000, { inMatch: true });
+
+  R.registerMod({
+    id: "pinned-pause-stats",
+    section: "hud_stats",
+    name: "Pinned Pause Stats & Personal Records",
+    description: "Pins a live Kills / Deaths / KDR card on the pause menu and tracks Personal Records per map.",
+    defaultEnabled: true,
+    defaultBind: "",
+    onEnable: syncPinnedPauseStats,
+    onDisable: syncPinnedPauseStats,
+    renderCustomPanel(container) {
+      const wrap = document.createElement("div");
+      wrap.className = "sh-subpanel";
+      const renderList = () => {
+        const recs = getPersonalRecords();
+        const keys = Object.keys(recs).sort();
+        const rowsHtml = keys.length
+          ? keys.map((m) => {
+              const r = recs[m];
+              return `<div style="display:flex;justify-content:space-between;font-size:11.5px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.06);"><span>${m}</span><span style="color:#fbbf24;font-weight:700;">${r.bestKills || 0} K · ${Number(r.bestKdr || 0).toFixed(2)} KDR</span></div>`;
+            }).join("")
+          : `<div style="font-size:11px;color:#94a3b8;">No personal records saved yet.</div>`;
+        wrap.innerHTML = `
+          <div style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Saved Personal Records</div>
+          <div style="margin-bottom:8px;">${rowsHtml}</div>
+          <button type="button" class="sh-btn sh-btn-sm" id="sh-pr-clear">Clear Records</button>
+        `;
+        wrap.querySelector("#sh-pr-clear").onclick = () => {
+          window.__shLSWrite(RECORDS_KEY, "{}", "hud.records.clear");
+          recordToastedMaps.clear();
+          renderList();
+          if (window.__shToast) window.__shToast("Personal records cleared.", { type: "ok" });
+        };
+      };
+      renderList();
+      container.appendChild(wrap);
+    }
   });
 })();
 
@@ -4954,6 +5813,1357 @@ window.ShellHelperRegistry = (function () {
     description: "Automatically enters fullscreen when joining pointer-locked gameplay.",
     defaultEnabled: false,
     defaultBind: ""
+  });
+})();
+
+// ===== 07b-mods-qol-suite.js =====
+// 07b-mods-qol-suite.js — Game Fixes, Quick Match Actions, Rejoin, Chat Enhancer, Inventory Favorites & Account Guard
+
+(function () {
+  "use strict";
+  const R = window.ShellHelperRegistry;
+  if (!R) return;
+
+  function setStyleTag(id, css) {
+    const p = document.head || document.documentElement;
+    if (!p) return;
+    let s = document.getElementById(id);
+    if (!css) {
+      if (s) s.remove();
+      return;
+    }
+    if (!s) {
+      s = document.createElement("style");
+      s.id = id;
+      p.appendChild(s);
+    }
+    if (s.textContent !== css) s.textContent = css;
+  }
+
+  function safeToast(msg, opts) {
+    if (typeof window.__shToast === "function") window.__shToast(msg, opts);
+  }
+
+  function isEditable(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.isContentEditable) return true;
+    return /^(INPUT|TEXTAREA|SELECT)$/i.test(el.tagName || "");
+  }
+
+  // ===========================================================================
+  // 1. Shell Shockers Game Fixes (automation, ON by default)
+  // ===========================================================================
+  const FIX_ID = "game-fixes";
+  let chwSince = 0;
+  let chwSawPopup = false;
+  let lastLeaveAt = 0;
+  let leaveCount = 0;
+  let leaveWrapped = false;
+  let earlyRespawnToastCode = "";
+
+  function fixEnabled(key) {
+    const mod = R.getMod(FIX_ID);
+    if (!mod || !mod.enabled) return false;
+    return mod.values[key] !== false;
+  }
+
+  function isLocalDead() {
+    try {
+      const list = window.players;
+      const idx = window.myPlayerIdx;
+      const me = list && idx != null ? list[idx] : null;
+      if (me) return typeof me.isDead === "function" ? !!me.isDead() : !(me.hp > 0);
+    } catch (_) {}
+    try {
+      const g = (window.vueData && window.vueData.game) || (window.vueApp && window.vueApp.$data && window.vueApp.$data.game);
+      return !!(g && g.respawnTime > 0);
+    } catch (_) {}
+    return false;
+  }
+
+  function isHomeScreenShown() {
+    try {
+      const v = window.vueApp;
+      const ex = window.extern;
+      return !!(v && ex && !ex.inGame && v.screens && v.showScreen === v.screens.home);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function redrawHomeEgg() {
+    try {
+      const ex = window.extern;
+      if (!ex) return;
+      if (typeof ex.resetPaperDoll === "function") ex.resetPaperDoll();
+      if (typeof ex.openEquipInGame === "function") ex.openEquipInGame();
+    } catch (_) {}
+  }
+
+  function tickChicknWinnerFix() {
+    if (!fixEnabled("chicknWinnerFix") || document.pointerLockElement) {
+      chwSince = 0;
+      return;
+    }
+    try {
+      const v = window.vueApp;
+      if (!v || !v.chw || !v.chw.onClick || typeof v.chwOnClick !== "function") {
+        chwSince = 0;
+        chwSawPopup = false;
+        return;
+      }
+      const now = Date.now();
+      if (!chwSince) chwSince = now;
+      const el = document.getElementById("chickenNugget");
+      const open = !!(el && (el.checkVisibility ? el.checkVisibility() : el.offsetParent));
+      if (open) {
+        chwSawPopup = true;
+        chwSince = now;
+        return;
+      }
+      const limit = chwSawPopup ? 4000 : 25000;
+      if (now - chwSince < limit) return;
+      chwSince = 0;
+      chwSawPopup = false;
+      v.chwOnClick(false);
+      const ex = window.extern;
+      if (ex && ex.inGame) {
+        if (document.pointerLockElement) return;
+        if (typeof v.disableRespawnButton === "function") v.disableRespawnButton(false);
+        if (typeof v.showGameMenu === "function") v.showGameMenu();
+      } else if (typeof v.chwHomeForceReset === "function") {
+        v.chwHomeForceReset();
+      }
+    } catch (_) {}
+  }
+
+  function installBlankEggFix() {
+    if (leaveWrapped) return;
+    try {
+      const ex = window.extern;
+      const v = window.vueApp;
+      const gs = v && v.$refs && v.$refs.gameScreen;
+      if (!ex || typeof ex.leaveGame !== "function") return;
+      leaveWrapped = true;
+
+      const origLeave = ex.leaveGame;
+      ex.leaveGame = function () {
+        if (!fixEnabled("blankEggFix")) return origLeave.apply(this, arguments);
+        const wasInGame = !!ex.inGame;
+        if (!wasInGame && Date.now() - lastLeaveAt < 3000) return;
+        try {
+          return origLeave.apply(this, arguments);
+        } finally {
+          if (wasInGame) {
+            leaveCount++;
+            lastLeaveAt = Date.now();
+          } else if (isHomeScreenShown()) {
+            redrawHomeEgg();
+          }
+          setTimeout(() => {
+            if (fixEnabled("blankEggFix") && isHomeScreenShown() && !document.hidden) redrawHomeEgg();
+          }, 350);
+          setTimeout(() => {
+            if (fixEnabled("blankEggFix") && isHomeScreenShown() && !document.hidden) redrawHomeEgg();
+          }, 1600);
+        }
+      };
+
+      if (gs && typeof gs.delayGameMenuPlayButtons === "function") {
+        const origDelay = gs.delayGameMenuPlayButtons;
+        gs.delayGameMenuPlayButtons = function () {
+          if (!fixEnabled("blankEggFix")) return origDelay.apply(this, arguments);
+          const n = leaveCount;
+          const out = origDelay.apply(this, arguments);
+          setTimeout(() => {
+            try {
+              if (n !== leaveCount || !ex.inGame) this.delayTheCracking = false;
+            } catch (_) {}
+          }, 3050);
+          return out;
+        };
+      }
+
+      if (typeof ex.prepRespawnButton === "function") {
+        const origPrep = ex.prepRespawnButton;
+        ex.prepRespawnButton = function () {
+          if (!fixEnabled("blankEggFix") || ex.inGame) return origPrep.apply(this, arguments);
+        };
+      }
+    } catch (_) {}
+  }
+
+  function onFixClick(ev) {
+    try {
+      const t = ev.target;
+      if (!t) return;
+
+      // Instant Chick'n Winner (1-click egg crack)
+      if (fixEnabled("instantChicknWinner") && t.classList && t.classList.contains("incentivized-egg-chick")) {
+        const v = window.vueApp;
+        const n = v && v.$refs && v.$refs.chickenNugget;
+        if (n && !n.isMiniGameComplete && Array.isArray(n.eggs)) {
+          const egg = n.eggs.find((e) => e && e.id === t.id);
+          if (egg && typeof egg.value === "number" && egg.value < 5) egg.value = 5;
+        }
+        return;
+      }
+
+      // Early Respawn Guard
+      if (fixEnabled("earlyRespawnGuard") && t !== document.pointerLockElement && typeof t.closest === "function") {
+        const btn = t.closest(".btn-respawn.btn_big");
+        if (!btn || btn.classList.contains("btn_team_switch")) return;
+        const v = window.vueApp;
+        const gs = v && v.$refs && v.$refs.gameScreen;
+        if (!v || !v.game) return;
+        const ready = !gs || typeof gs.delayTheCracking !== "boolean" || gs.delayTheCracking;
+        if (!(v.game.respawnTime > 0) && ready && !v.game.disableRespawn && !v.game.disableRespawnButton) return;
+        ev.stopImmediatePropagation();
+        ev.preventDefault();
+        if (gs && typeof gs.jiggleRespawnButton === "function") gs.jiggleRespawnButton();
+        const code = String((window.vueData && window.vueData.game && window.vueData.game.shareLinkPopup && window.vueData.game.shareLinkPopup.code) || "");
+        if (earlyRespawnToastCode !== code) {
+          earlyRespawnToastCode = code;
+          safeToast("Early Respawn Guard: wait for the countdown to finish.", { ms: 3200 });
+        }
+      }
+    } catch (_) {}
+  }
+
+  function onFixKeyDown(ev) {
+    if (!fixEnabled("chatWhileDead")) return;
+    if (ev.defaultPrevented || ev.repeat || ev.isComposing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key !== "Enter") return;
+    if (window.__shMentionsOpen && window.__shMentionsOpen()) return;
+    try {
+      const ex = window.extern;
+      if (!ex || ex.inGame !== true || typeof ex.startChat !== "function") return;
+      const vd = window.vueData || (window.vueApp && window.vueApp.$data);
+      if (vd && vd.chatEnabled === false) return;
+      if (vd && vd.ui && vd.ui.game && (vd.ui.game.spectate || vd.ui.game.spectatingPlayerName)) return;
+      if (!isLocalDead()) return;
+      const chatIn = document.getElementById("chatIn");
+      if (!chatIn || document.activeElement === chatIn || ev.target === chatIn) return;
+      if (isEditable(ev.target) || isEditable(document.activeElement)) return;
+      if (typeof window.__shIsGuiOpen === "function" && window.__shIsGuiOpen()) return;
+      ex.startChat();
+      if (document.activeElement === chatIn) ev.preventDefault();
+    } catch (_) {}
+  }
+
+  if (typeof document.addEventListener === "function") {
+    document.addEventListener("click", onFixClick, true);
+    document.addEventListener("keydown", onFixKeyDown, false);
+  }
+  window.__shPoll(() => {
+    tickChicknWinnerFix();
+    installBlankEggFix();
+  }, 1000);
+
+  R.registerMod({
+    id: FIX_ID,
+    section: "automation",
+    name: "Shell Shockers Game Fixes",
+    description: "Fixes common game bugs: Chick'n Winner lockups, 1-click crack, early respawn reset, chat while dead & blank home egg.",
+    defaultEnabled: true,
+    defaultBind: "",
+    settings: [
+      { key: "chicknWinnerFix", label: "Chick'n Winner Recovery Fix", type: "bool", def: true },
+      { key: "instantChicknWinner", label: "Instant Chick'n Winner (1-Click Crack)", type: "bool", def: true },
+      { key: "earlyRespawnGuard", label: "Early Respawn Guard", type: "bool", def: true },
+      { key: "chatWhileDead", label: "Chat While Dead (Enter)", type: "bool", def: true },
+      { key: "blankEggFix", label: "Blank Egg & Double-Leave Fix", type: "bool", def: true }
+    ]
+  });
+
+  // ===========================================================================
+  // 2. Quick Quit & Quick Team Switch (automation, OFF by default)
+  // ===========================================================================
+  const QUICK_ID = "quick-match-actions";
+  const quickWrapped = new WeakSet();
+
+  function locateVueRef(root, refName, maxDepth) {
+    const seen = new Set();
+    function walk(vm, depth) {
+      if (!vm || typeof vm !== "object" || depth > maxDepth || seen.has(vm)) return null;
+      seen.add(vm);
+      const popup = vm.$refs && vm.$refs[refName];
+      if (popup && typeof popup.show === "function") return { owner: vm, popup };
+      const refs = vm.$refs || {};
+      for (const k of Object.keys(refs)) {
+        const found = walk(refs[k], depth + 1);
+        if (found) return found;
+      }
+      const kids = vm.$children || [];
+      for (let i = 0; i < kids.length; i++) {
+        const found = walk(kids[i], depth + 1);
+        if (found) return found;
+      }
+      return null;
+    }
+    return walk(root, 0);
+  }
+
+  function wrapQuickPopup(refName, depth, valueKey, confirmFn) {
+    const app = window.vueApp;
+    if (!app) return;
+    const directOwner = refName === "switchTeamPopup" ? (app.$refs && app.$refs.gameScreen) : app;
+    const directPopup = directOwner && directOwner.$refs && directOwner.$refs[refName];
+    const target = (directPopup && typeof directPopup.show === "function")
+      ? { owner: directOwner, popup: directPopup }
+      : locateVueRef(app, refName, depth);
+    if (!target || !target.popup || quickWrapped.has(target.popup)) return;
+    quickWrapped.add(target.popup);
+    const origShow = target.popup.show;
+    target.popup.show = function () {
+      const mod = R.getMod(QUICK_ID);
+      const ex = window.extern;
+      if (mod && mod.enabled && mod.values[valueKey] && ex && ex.inGame) {
+        try {
+          if (confirmFn(app, target.owner, ex)) return;
+        } catch (_) {}
+      }
+      return origShow.apply(this, arguments);
+    };
+  }
+
+  function syncQuickActions() {
+    const mod = R.getMod(QUICK_ID);
+    if (!mod || !mod.enabled || document.pointerLockElement) return;
+    wrapQuickPopup("leaveGameConfirmPopup", 8, "quickQuit", (app) => {
+      if (typeof app.onLeaveGameConfirm !== "function") return false;
+      app.onLeaveGameConfirm();
+      return true;
+    });
+    wrapQuickPopup("switchTeamPopup", 6, "quickTeamSwitch", (_app, owner, ex) => {
+      if (owner && typeof owner.onSwitchTeamConfirm === "function") owner.onSwitchTeamConfirm();
+      else if (typeof ex.switchTeam === "function") ex.switchTeam();
+      else return false;
+      return true;
+    });
+  }
+
+  window.__shPoll(syncQuickActions, 1200);
+
+  R.registerMod({
+    id: QUICK_ID,
+    section: "automation",
+    name: "Quick Quit & Quick Team Switch",
+    description: "Skips confirmation popups when leaving a match or switching teams in the pause menu.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "quickQuit", label: "Quick Quit (Skip Confirm)", type: "bool", def: true },
+      { key: "quickTeamSwitch", label: "Quick Team Switch (Skip Confirm)", type: "bool", def: false }
+    ],
+    onEnable: syncQuickActions
+  });
+
+  // ===========================================================================
+  // 3. Rejoin Last Match Button (automation, ON by default)
+  // ===========================================================================
+  const REJOIN_ID = "rejoin-last-game";
+  const REJOIN_KEY = "sh-rejoin-match-v1";
+  const REJOIN_BTN_ID = "sh-rejoin-box";
+  const REJOIN_TTL_MS = 5 * 60 * 1000;
+  const GAME_CODE_RX = /^[a-z]{4}-[a-z]{4}-[a-z]{4}$/;
+
+  function readRejoin() {
+    const r = window.__shLSJson(REJOIN_KEY, null);
+    if (!r || typeof r !== "object" || !GAME_CODE_RX.test(String(r.code || ""))) return null;
+    const ts = Number(r.ts) || 0;
+    if (!ts || Date.now() - ts > REJOIN_TTL_MS || Date.now() - ts < -60000) return null;
+    return {
+      code: String(r.code),
+      map: typeof r.map === "string" ? r.map.trim().slice(0, 40) : "",
+      ts,
+      dismissed: !!r.dismissed
+    };
+  }
+
+  function writeRejoin(rec) {
+    if (!rec) {
+      try { localStorage.removeItem(REJOIN_KEY); } catch (_) {}
+      return;
+    }
+    window.__shLSWrite(REJOIN_KEY, JSON.stringify(rec), "rejoin.save");
+  }
+
+  function currentGameShareCode() {
+    try {
+      const c = String(window.vueData && window.vueData.game && window.vueData.game.shareLinkPopup && window.vueData.game.shareLinkPopup.code || "").toLowerCase();
+      return GAME_CODE_RX.test(c) ? c : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function currentGameMapName() {
+    try {
+      const m = (window.__shState && window.__shState.mapName) ||
+        (window.vueData && window.vueData.game && window.vueData.game.mapName) ||
+        (window.vueApp && window.vueApp.game && window.vueApp.game.mapName) ||
+        "";
+      return String(m || "").trim().slice(0, 40);
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function joinGameCode(code) {
+    const clean = String(code || "").trim().toLowerCase();
+    if (!GAME_CODE_RX.test(clean)) return false;
+    try {
+      const play = window.vueApp && window.vueApp.$refs && window.vueApp.$refs.homeScreen && window.vueApp.$refs.homeScreen.$refs && window.vueApp.$refs.homeScreen.$refs.playPanel;
+      if (play && typeof play.showJoinPrivateGamePopup === "function" && typeof play.onJoinConfirmed === "function") {
+        play.showJoinPrivateGamePopup(clean, true);
+        play.onJoinConfirmed();
+        return true;
+      }
+    } catch (_) {}
+    safeToast("Return to the home screen to rejoin code: " + clean, { type: "warn" });
+    return false;
+  }
+
+  function syncRejoin() {
+    const mod = R.getMod(REJOIN_ID);
+    const existing = document.getElementById(REJOIN_BTN_ID);
+    if (!mod || !mod.enabled) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const ex = window.extern;
+    if (ex && ex.inGame) {
+      const code = currentGameShareCode();
+      if (code) {
+        const prev = readRejoin();
+        writeRejoin({
+          code,
+          map: currentGameMapName() || (prev && prev.code === code ? prev.map : ""),
+          ts: Date.now(),
+          dismissed: false
+        });
+      }
+      if (existing) existing.remove();
+      return;
+    }
+
+    const rec = readRejoin();
+    if (!rec || rec.dismissed || !isHomeScreenShown() || document.pointerLockElement) {
+      if (existing) existing.remove();
+      return;
+    }
+    const grp = document.querySelector(".play-panel-btn-group");
+    if (!grp) return;
+
+    setStyleTag(
+      "sh-rejoin-css",
+      "#sh-rejoin-box{position:relative;display:inline-flex;align-items:center;margin-left:8px;z-index:5;}" +
+      "#sh-rejoin-go{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:6px 14px;border-radius:8px;border:1px solid rgba(251,191,36,0.55);background:linear-gradient(180deg,#f59e0b,#d97706);color:#111;font-family:'Inter','Nunito',sans-serif;font-weight:800;font-size:12px;line-height:1.15;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.3);}" +
+      "#sh-rejoin-go small{font-size:10px;font-weight:700;opacity:0.85;}" +
+      "#sh-rejoin-x{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:1px solid rgba(255,255,255,0.28);background:#18202c;color:#e6edf5;font-size:11px;line-height:1;cursor:pointer;padding:0;}"
+    );
+
+    let box = existing;
+    if (!box) {
+      box = document.createElement("div");
+      box.id = REJOIN_BTN_ID;
+      box.innerHTML = `<button type="button" id="sh-rejoin-go"><span>Rejoin</span><small id="sh-rejoin-map"></small></button><button type="button" id="sh-rejoin-x" title="Hide">x</button>`;
+      grp.appendChild(box);
+      box.querySelector("#sh-rejoin-go").onclick = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const r = readRejoin();
+        if (!r) return;
+        writeRejoin(Object.assign({}, r, { dismissed: true }));
+        box.remove();
+        joinGameCode(r.code);
+      };
+      box.querySelector("#sh-rejoin-x").onclick = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const r = readRejoin();
+        if (r) writeRejoin(Object.assign({}, r, { dismissed: true }));
+        box.remove();
+      };
+    }
+    const mapEl = box.querySelector("#sh-rejoin-map");
+    if (mapEl) mapEl.textContent = rec.map || rec.code;
+  }
+
+  window.__shPoll(syncRejoin, 1500);
+
+  R.registerMod({
+    id: REJOIN_ID,
+    section: "automation",
+    name: "Rejoin Last Match Button",
+    description: "Shows a Rejoin button on the home screen for 5 minutes after leaving or disconnecting from a match.",
+    defaultEnabled: true,
+    defaultBind: "",
+    onEnable: syncRejoin,
+    onDisable: syncRejoin,
+    renderCustomPanel(container) {
+      const wrap = document.createElement("div");
+      wrap.className = "sh-subpanel";
+      const rec = readRejoin();
+      const label = rec ? `Last match: ${rec.map || "Unknown"} (${rec.code})` : "No recent match saved in the last 5 minutes.";
+      wrap.innerHTML = `
+        <div style="font-size:11.5px;color:#cbd5e1;margin-bottom:8px;">${label}</div>
+        <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-rejoin-panel-btn">Rejoin Last Match</button>
+      `;
+      container.appendChild(wrap);
+      wrap.querySelector("#sh-rejoin-panel-btn").onclick = () => {
+        const r = readRejoin();
+        if (!r) {
+          safeToast("No recent match available to rejoin.", { type: "warn" });
+          return;
+        }
+        if (typeof window.__shCloseGui === "function") window.__shCloseGui();
+        joinGameCode(r.code);
+      };
+    }
+  });
+
+  // ===========================================================================
+  // 4. Chat Enhancer (History, Timestamps, Mentions, Cooldown & Clickable Codes)
+  // ===========================================================================
+  const CHAT_ID = "chat-enhancer";
+  const CHAT_SEEN = new WeakSet();
+  const CODE_IN_CHAT_RX = /(?<![\w-])[a-z]{4}-[a-z]{4}-[a-z]{4}(?![\w-])/gi;
+  const FRIEND_IN_CHAT_RX = /(?<![\w-])[A-Za-z0-9]{3}-[A-Za-z0-9]{3}-[A-Za-z0-9]{3}(?![\w-])/g;
+  const XH_IN_CHAT_RX = [
+    /(?<![\w-])SOLAS-CH-[A-Za-z0-9+/=]{12,}/g,
+    /(?<![\w;.])0;(?:[0-9A-Za-z.]+;){2,}[0-9A-Za-z.]+/g,
+    /(?<![\w-])CSGO(?:-[A-HJ-Za-fh-km-z2-9]{5}){5}(?![\w-])/g,
+    /(?<![\w-])CS[A-HJ-Za-fh-km-z2-9]{44}(?![\w-])/g
+  ];
+
+  let chatObs = null;
+  let chatHookedEl = null;
+  let mentionListEl = null;
+  let mentionRows = [];
+  let mentionSel = 0;
+  let mentionField = null;
+  let mentionTok = null;
+  let mentionUnread = 0;
+  let mentionBaseTitle = null;
+  let lastPingAt = 0;
+  let cooldownBoxEl = null;
+  let cooldownBarEl = null;
+  let cooldownLblEl = null;
+
+  function chatCfg() {
+    const mod = R.getMod(CHAT_ID);
+    return mod && mod.enabled ? (mod.values || {}) : null;
+  }
+
+  function applyChatCss() {
+    const c = chatCfg();
+    if (!c) {
+      setStyleTag("sh-chat-enhancer-css", "");
+      return;
+    }
+    const parts = [
+      ".sh-chat-ts{display:none;font-size:0.78em;opacity:0.65;margin-right:4px;font-variant-numeric:tabular-nums;}",
+      ".is-paused .sh-chat-ts{display:inline;}",
+      ".sh-chat-code{text-decoration:underline!important;cursor:pointer;pointer-events:auto!important;}",
+      "#sh-mention-list{position:fixed;z-index:2147482500;min-width:140px;max-width:260px;background:#111827;color:#f1f5f9;border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:4px 0;box-shadow:0 8px 24px rgba(0,0,0,0.48);font-family:'Inter','Nunito',sans-serif;font-size:13px;}",
+      "#sh-mention-list[hidden]{display:none!important;}",
+      "#sh-mention-list > div{padding:4px 10px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+      "#sh-mention-list > div[aria-selected=\"true\"]{background:#f59e0b;color:#111;font-weight:700;}",
+      "#sh-chat-cooldown{position:relative;height:18px;margin-top:2px;border-radius:5px;background:rgba(10,14,22,0.72);color:#e2e8f0;font-size:11px;font-weight:700;display:flex;align-items:center;padding:0 6px;overflow:hidden;}",
+      "#sh-chat-cooldown[hidden]{display:none!important;}",
+      "#sh-chat-cooldown-bar{position:absolute;left:0;bottom:0;height:2px;background:#f59e0b;transform-origin:left center;width:100%;}"
+    ];
+    if (c.longHistory) {
+      parts.push(
+        ".game-screen #chatOut:not(.is-paused *){overflow-y:auto!important;scrollbar-width:none!important;}",
+        ".game-screen #chatOut:not(.is-paused *) > .chat-item:not(.chat-pinned-item):nth-last-child(n+6){display:none!important;}",
+        ".game-screen #chatOut:not(.is-paused *)::-webkit-scrollbar{width:0!important;height:0!important;display:none!important;}"
+      );
+    }
+    setStyleTag("sh-chat-enhancer-css", parts.join("\n"));
+  }
+
+  function playMentionChime(volPct) {
+    const now = Date.now();
+    if (now - lastPingAt < 1500) return;
+    lastPingAt = now;
+    const gainVal = Math.max(0, Math.min(1, (Number(volPct) || 80) / 100));
+    if (gainVal <= 0) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = (window.BAWK && window.BAWK.audioCtx) || new AC();
+      if (ctx.state === "suspended" && typeof ctx.resume === "function") ctx.resume().catch(() => {});
+      const t0 = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(1046.5, t0);
+      osc.frequency.setValueAtTime(1568, t0 + 0.085);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.14 * gainVal, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.3);
+    } catch (_) {}
+  }
+
+  function bumpTabTitle() {
+    if (!document.hidden) return;
+    const cur = String(document.title || "");
+    if (mentionUnread === 0) mentionBaseTitle = cur.replace(/^\(\d+\)\s+/, "");
+    mentionUnread++;
+    document.title = `(${mentionUnread}) ${mentionBaseTitle || cur}`;
+  }
+
+  function clearTabTitle() {
+    if (!mentionUnread) return;
+    if (mentionBaseTitle !== null) document.title = mentionBaseTitle;
+    mentionUnread = 0;
+    mentionBaseTitle = null;
+  }
+
+  function myPlayerNames() {
+    const names = [];
+    const add = (n) => {
+      const s = String(n || "").trim();
+      if (s && !names.includes(s)) names.push(s);
+    };
+    try {
+      const me = (window.players || [])[window.myPlayerIdx];
+      if (me) {
+        add(me.name);
+        add(me.safeName);
+      }
+      add(window.vueData && window.vueData.playerName);
+      add(window.vueApp && window.vueApp.playerName);
+    } catch (_) {}
+    return names;
+  }
+
+  function otherPlayerNames() {
+    const out = [];
+    const seen = new Set();
+    const mine = new Set(myPlayerNames().map((n) => n.toLowerCase()));
+    try {
+      const ps = window.players;
+      const arr = Array.isArray(ps) ? ps : (ps && typeof ps === "object" ? Object.values(ps) : []);
+      for (const p of arr) {
+        if (!p || typeof p.name !== "string") continue;
+        const n = p.name.trim();
+        const k = n.toLowerCase();
+        if (!n || mine.has(k) || seen.has(k)) continue;
+        seen.add(k);
+        out.push(n);
+      }
+    } catch (_) {}
+    return out.sort((a, b) => a.localeCompare(b));
+  }
+
+  function decorateChatItem(item, c) {
+    if (!item || CHAT_SEEN.has(item)) return;
+    CHAT_SEEN.add(item);
+
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const stamp = `${hh}:${mm}`;
+    item.setAttribute("data-sh-t", stamp);
+
+    if (c.timestamps && !item.querySelector(".sh-chat-ts")) {
+      const ts = document.createElement("span");
+      ts.className = "sh-chat-ts";
+      ts.textContent = `[${stamp}]`;
+      item.insertBefore(ts, item.firstChild);
+    }
+
+    const txt = String(item.textContent || "");
+    const nameEl = item.querySelector(".chat-player-name");
+    const from = nameEl ? String(nameEl.textContent || "").replace(/:\s*$/, "").trim().toLowerCase() : "";
+    const myNames = myPlayerNames();
+    const isSelf = myNames.some((n) => n.toLowerCase() === from);
+
+    // Mention detection
+    if (c.mentions && !isSelf && myNames.length) {
+      const low = txt.toLowerCase();
+      const hit = myNames.some((n) => {
+        const nl = n.toLowerCase();
+        if (nl.length < 2) return false;
+        return c.atOnly ? low.includes("@" + nl) : low.includes(nl);
+      });
+      if (hit) {
+        if (c.mentionPing) playMentionChime(c.pingVolume);
+        if (document.hidden) bumpTabTitle();
+      }
+    }
+
+    // Clickable codes inside message text node (never touch player name)
+    if (c.clickableCodes && typeof document.createTreeWalker === "function" && typeof NodeFilter !== "undefined") {
+      const bodyEl = item.children && item.children[1] ? item.children[1] : item;
+      const walker = document.createTreeWalker(bodyEl, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      let n;
+      while ((n = walker.nextNode())) {
+        const p = n.parentElement;
+        if (p && !p.closest(".sh-chat-code, .chat-player-name, .sh-chat-ts")) nodes.push(n);
+      }
+      for (const tn of nodes) {
+        const s = String(tn.nodeValue || "");
+        const hits = [];
+        let m;
+        CODE_IN_CHAT_RX.lastIndex = 0;
+        while ((m = CODE_IN_CHAT_RX.exec(s))) hits.push({ at: m.index, text: m[0], kind: "game" });
+        FRIEND_IN_CHAT_RX.lastIndex = 0;
+        while ((m = FRIEND_IN_CHAT_RX.exec(s))) {
+          if (m[0] === m[0].toUpperCase() || /[0-9]/.test(m[0])) {
+            hits.push({ at: m.index, text: m[0], kind: "friend" });
+          }
+        }
+        if (window.__shCrosshairCodes) {
+          for (const rx of XH_IN_CHAT_RX) {
+            rx.lastIndex = 0;
+            while ((m = rx.exec(s))) {
+              try {
+                window.__shCrosshairCodes.decode(m[0]);
+                hits.push({ at: m.index, text: m[0], kind: "crosshair" });
+              } catch (_) {}
+            }
+          }
+        }
+        if (!hits.length) continue;
+        hits.sort((a, b) => a.at - b.at || b.text.length - a.text.length);
+        const frag = document.createDocumentFragment();
+        let cursor = 0;
+        for (const h of hits) {
+          if (h.at < cursor) continue;
+          if (h.at > cursor) frag.appendChild(document.createTextNode(s.slice(cursor, h.at)));
+          const sp = document.createElement("span");
+          sp.className = "sh-chat-code";
+          sp.textContent = h.text;
+          sp.dataset.shKind = h.kind;
+          sp.dataset.shVal = h.text;
+          sp.title = h.kind === "game"
+            ? `Click to join ${h.text}`
+            : h.kind === "friend"
+              ? `Click to send friend request to ${h.text}`
+              : "Click to import crosshair code";
+          frag.appendChild(sp);
+          cursor = h.at + h.text.length;
+        }
+        if (cursor < s.length) frag.appendChild(document.createTextNode(s.slice(cursor)));
+        if (tn.parentNode) tn.parentNode.replaceChild(frag, tn);
+      }
+    }
+  }
+
+  function handleChatBatch(records) {
+    const c = chatCfg();
+    const out = chatHookedEl;
+    if (!c || !out) return;
+    if (chatObs) chatObs.disconnect();
+
+    const maxKeep = Math.max(50, Math.min(1000, Number(c.historyLimit) || 500));
+    if (c.longHistory) {
+      for (let k = records.length - 1; k >= 0; k--) {
+        const rec = records[k];
+        if (!rec.removedNodes || rec.removedNodes.length !== 1) continue;
+        const node = rec.removedNodes[0];
+        if (!node || node.nodeType !== 1 || !node.classList || !node.classList.contains("chat-item") || node.classList.contains("chat-pinned-item")) continue;
+        if (out.getElementsByClassName("chat-item").length >= maxKeep) continue;
+        const ref = (rec.nextSibling && rec.nextSibling.parentNode === out)
+          ? rec.nextSibling
+          : (rec.previousSibling && rec.previousSibling.parentNode === out)
+            ? rec.previousSibling.nextSibling
+            : out.firstChild;
+        try { out.insertBefore(node, ref); } catch (_) {}
+      }
+      const items = out.getElementsByClassName("chat-item");
+      while (items.length > maxKeep) {
+        const oldest = out.querySelector(".chat-item:not(.chat-pinned-item)");
+        if (!oldest) break;
+        oldest.remove();
+      }
+    }
+
+    for (let k = 0; k < records.length; k++) {
+      const added = records[k].addedNodes || [];
+      for (let j = 0; j < added.length; j++) {
+        const n = added[j];
+        if (!n || n.nodeType !== 1) continue;
+        if (n.classList && n.classList.contains("chat-item")) decorateChatItem(n, c);
+        else if (n.querySelectorAll) n.querySelectorAll(".chat-item").forEach((el) => decorateChatItem(el, c));
+      }
+    }
+
+    if (chatObs && out.isConnected) chatObs.observe(out, { childList: true });
+  }
+
+  function ensureChatObserver() {
+    const c = chatCfg();
+    if (!c) {
+      if (chatObs) chatObs.disconnect();
+      chatObs = null;
+      chatHookedEl = null;
+      return;
+    }
+    const out = document.getElementById("chatOut");
+    if (!out || out === chatHookedEl) return;
+    if (chatObs) chatObs.disconnect();
+    chatHookedEl = out;
+    if (typeof MutationObserver === "function") {
+      chatObs = new MutationObserver(handleChatBatch);
+      chatObs.observe(out, { childList: true });
+    }
+    out.querySelectorAll(".chat-item").forEach((el) => decorateChatItem(el, c));
+  }
+
+  function closeMentions() {
+    mentionRows = [];
+    mentionTok = null;
+    if (mentionListEl) mentionListEl.hidden = true;
+  }
+
+  window.__shMentionsOpen = () => !!(mentionListEl && !mentionListEl.hidden && mentionRows.length);
+
+  function updateMentions(el) {
+    const c = chatCfg();
+    if (!c || !c.mentions || !el || el.id !== "chatIn" || document.activeElement !== el) {
+      closeMentions();
+      return;
+    }
+    const pos = typeof el.selectionStart === "number" ? el.selectionStart : -1;
+    if (pos < 0 || pos !== el.selectionEnd) { closeMentions(); return; }
+    const val = String(el.value || "");
+    const at = val.lastIndexOf("@", pos - 1);
+    if (at < 0 || pos - at - 1 > 28 || (at > 0 && !/\s/.test(val[at - 1]))) { closeMentions(); return; }
+    const q = val.slice(at + 1, pos).toLowerCase();
+    if (q.includes("@") || /^\s/.test(q)) { closeMentions(); return; }
+    const matches = otherPlayerNames().filter((n) => n.toLowerCase().includes(q)).slice(0, 6);
+    if (!matches.length) { closeMentions(); return; }
+
+    if (!mentionListEl && document.body) {
+      mentionListEl = document.createElement("div");
+      mentionListEl.id = "sh-mention-list";
+      mentionListEl.hidden = true;
+      mentionListEl.addEventListener("mousedown", (ev) => {
+        const row = ev.target && ev.target.closest ? ev.target.closest("[data-i]") : null;
+        if (!row) return;
+        ev.preventDefault();
+        pickMention(Number(row.dataset.i));
+      });
+      document.body.appendChild(mentionListEl);
+    }
+    if (!mentionListEl) return;
+    mentionField = el;
+    mentionTok = { at, end: pos };
+    mentionRows = matches;
+    mentionSel = 0;
+    mentionListEl.innerHTML = "";
+    matches.forEach((n, i) => {
+      const row = document.createElement("div");
+      row.dataset.i = String(i);
+      row.textContent = n;
+      row.setAttribute("aria-selected", i === 0 ? "true" : "false");
+      mentionListEl.appendChild(row);
+    });
+    const rect = el.getBoundingClientRect();
+    mentionListEl.hidden = false;
+    mentionListEl.style.left = Math.round(rect.left) + "px";
+    mentionListEl.style.top = Math.max(8, Math.round(rect.top - mentionListEl.offsetHeight - 4)) + "px";
+  }
+
+  function pickMention(idx) {
+    const name = mentionRows[idx];
+    if (!name || !mentionField || !mentionTok) { closeMentions(); return; }
+    const v = String(mentionField.value || "");
+    const ins = "@" + name + " ";
+    mentionField.value = v.slice(0, mentionTok.at) + ins + v.slice(mentionTok.end);
+    const caret = mentionTok.at + ins.length;
+    try { mentionField.setSelectionRange(caret, caret); } catch (_) {}
+    closeMentions();
+  }
+
+  function syncCooldownBar() {
+    const c = chatCfg();
+    const chatIn = document.getElementById("chatIn");
+    if (!c || !c.chatCooldown || !chatIn) {
+      if (cooldownBoxEl) cooldownBoxEl.hidden = true;
+      return;
+    }
+    let linesLeft = null;
+    try {
+      const me = (window.players || [])[window.myPlayerIdx];
+      if (me && typeof me.chatLines === "number") linesLeft = me.chatLines;
+    } catch (_) {}
+    if (linesLeft === null || linesLeft <= 2) {
+      if (cooldownBoxEl) cooldownBoxEl.hidden = true;
+      return;
+    }
+    if (!cooldownBoxEl && chatIn.parentNode) {
+      cooldownBoxEl = document.createElement("div");
+      cooldownBoxEl.id = "sh-chat-cooldown";
+      cooldownLblEl = document.createElement("span");
+      cooldownBarEl = document.createElement("span");
+      cooldownBarEl.id = "sh-chat-cooldown-bar";
+      cooldownBoxEl.appendChild(cooldownLblEl);
+      cooldownBoxEl.appendChild(cooldownBarEl);
+      chatIn.parentNode.appendChild(cooldownBoxEl);
+    }
+    if (!cooldownBoxEl) return;
+    const waitSec = Math.max(1, Math.ceil((linesLeft - 2) * 4));
+    cooldownBoxEl.hidden = false;
+    cooldownLblEl.textContent = `Chat cooldown: ${waitSec}s`;
+    cooldownBarEl.style.transform = `scaleX(${Math.min(1, waitSec / 12).toFixed(3)})`;
+  }
+
+  function copyChatLog() {
+    const out = document.getElementById("chatOut");
+    if (!out) { safeToast("No chat messages to copy yet."); return; }
+    const rows = Array.from(out.getElementsByClassName("chat-item")).map((el) => {
+      const t = el.getAttribute("data-sh-t");
+      const s = String(el.textContent || "").replace(/\s+/g, " ").trim();
+      return s ? (t ? `[${t}] ` : "") + s : "";
+    }).filter(Boolean);
+    if (!rows.length) { safeToast("No chat messages to copy yet."); return; }
+    const text = rows.join("\n");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    safeToast(`Copied ${rows.length} chat line${rows.length === 1 ? "" : "s"}.`, { type: "ok" });
+  }
+
+  if (typeof document.addEventListener === "function") {
+    document.addEventListener("input", (ev) => {
+      if (ev.target && ev.target.id === "chatIn") updateMentions(ev.target);
+    }, true);
+    document.addEventListener("keydown", (ev) => {
+      if (!window.__shMentionsOpen()) return;
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        mentionSel = (mentionSel + (ev.key === "ArrowDown" ? 1 : mentionRows.length - 1)) % mentionRows.length;
+        Array.from(mentionListEl.children).forEach((el, i) => el.setAttribute("aria-selected", i === mentionSel ? "true" : "false"));
+      } else if (ev.key === "Tab" || ev.key === "Enter") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        pickMention(mentionSel);
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeMentions();
+      }
+    }, true);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) clearTabTitle();
+    });
+    document.addEventListener("click", (ev) => {
+      const el = ev.target && ev.target.closest ? ev.target.closest(".sh-chat-code") : null;
+      if (!el) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const kind = el.dataset.shKind;
+      const val = el.dataset.shVal || "";
+      if (kind === "game") {
+        if (window.confirm(`Join match code ${val}?`)) joinGameCode(val);
+      } else if (kind === "friend") {
+        if (window.confirm(`Send friend request to ${val}?`)) {
+          try {
+            if (window.extern && window.extern.friends && typeof window.extern.friends.sendRequest === "function") {
+              window.extern.friends.sendRequest(val);
+              safeToast(`Friend request sent to ${val}.`, { type: "ok" });
+            }
+          } catch (_) {}
+        }
+      } else if (kind === "crosshair" && window.__shCrosshairCodes) {
+        try {
+          window.__shCrosshairCodes.applyCode(val);
+          safeToast("Imported crosshair code from chat!", { type: "ok" });
+        } catch (err) {
+          safeToast(String(err.message || err), { type: "err" });
+        }
+      }
+    }, true);
+  }
+
+  window.__shPoll(() => {
+    ensureChatObserver();
+    syncCooldownBar();
+  }, 1000, { inMatch: true });
+
+  R.registerMod({
+    id: CHAT_ID,
+    section: "automation",
+    name: "Chat Enhancer",
+    description: "Long chat history, timestamps, @player autocomplete, mention chime, cooldown bar & clickable game/friend/crosshair codes.",
+    defaultEnabled: true,
+    defaultBind: "",
+    settings: [
+      { key: "longHistory", label: "Long Chat History", type: "bool", def: true },
+      { key: "historyLimit", label: "Chat History Limit", type: "range", min: 50, max: 1000, step: 50, def: 500 },
+      { key: "timestamps", label: "Chat Timestamps (When Paused)", type: "bool", def: true },
+      { key: "mentions", label: "@Player Autocomplete & Mentions", type: "bool", def: true },
+      { key: "mentionPing", label: "Mention Ping Chime", type: "bool", def: true },
+      { key: "pingVolume", label: "Mention Ping Volume (%)", type: "range", min: 0, max: 100, step: 5, def: 80 },
+      { key: "atOnly", label: "Ping Only for @Name", type: "bool", def: false },
+      { key: "chatCooldown", label: "Chat Cooldown Countdown", type: "bool", def: true },
+      { key: "clickableCodes", label: "Clickable Game, Friend & Crosshair Codes", type: "bool", def: true }
+    ],
+    onEnable() { applyChatCss(); ensureChatObserver(); },
+    onDisable() { applyChatCss(); ensureChatObserver(); closeMentions(); },
+    onSettingChange() { applyChatCss(); },
+    renderCustomPanel(container) {
+      const wrap = document.createElement("div");
+      wrap.className = "sh-subpanel";
+      wrap.innerHTML = `<button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-copy-chat-btn">Copy Chat Log</button>`;
+      container.appendChild(wrap);
+      wrap.querySelector("#sh-copy-chat-btn").onclick = copyChatLog;
+    }
+  });
+
+  // ===========================================================================
+  // 5. Inventory Favorites & Collection Counter (shell_helper, ON by default)
+  // ===========================================================================
+  const INV_ID = "inventory-favorites";
+  const FAV_KEY = "sh-fav-items-v1";
+  const INV_KINDS = [
+    ["hats", "Hats"],
+    ["stamps", "Stamps"],
+    ["primaryWeapons", "Primary Guns"],
+    ["secondaryWeapons", "Secondary Guns"],
+    ["grenades", "Grenades"],
+    ["melee", "Melee"]
+  ];
+
+  function getFavSet() {
+    const arr = window.__shLSJson(FAV_KEY, []);
+    return new Set(Array.isArray(arr) ? arr : []);
+  }
+  function saveFavSet(set) {
+    window.__shLSWrite(FAV_KEY, JSON.stringify(Array.from(set)), "inv.favs");
+  }
+  function toggleFavId(id) {
+    const set = getFavSet();
+    if (set.has(id)) set.delete(id);
+    else set.add(id);
+    saveFavSet(set);
+    return set.has(id);
+  }
+
+  function computeCollectionStats() {
+    try {
+      const ex = window.extern;
+      const cat = ex && ex.catalog;
+      if (!cat || typeof ex.isItemOwned !== "function") return null;
+      const kinds = [];
+      let owned = 0;
+      let total = 0;
+      for (const [prop, label] of INV_KINDS) {
+        const list = cat[prop];
+        if (!Array.isArray(list)) continue;
+        let o = 0;
+        let t = 0;
+        for (const it of list) {
+          if (!it) continue;
+          t++;
+          if (it.unlock === "default" || ex.isItemOwned(it)) o++;
+        }
+        kinds.push({ label, owned: o, total: t });
+        owned += o;
+        total += t;
+      }
+      return total > 0 ? { kinds, owned, total } : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  let favHookInstalled = false;
+  function refreshEquipGrid() {
+    try {
+      const es = window.vueApp && window.vueApp.$refs && window.vueApp.$refs.equipScreen;
+      if (es && es.equip && typeof es.populateItemGridWithType === "function") {
+        es.populateItemGridWithType(es.equip.selectedItemType);
+      }
+    } catch (_) {}
+  }
+
+  function installFavHook() {
+    if (favHookInstalled) return;
+    try {
+      const es = window.vueApp && window.vueApp.$refs && window.vueApp.$refs.equipScreen;
+      if (!es || typeof es.populateItemGrid !== "function") return;
+      favHookInstalled = true;
+      const orig = es.populateItemGrid;
+      es.populateItemGrid = function (items, ...rest) {
+        const mod = R.getMod(INV_ID);
+        if (mod && mod.enabled && Array.isArray(items)) {
+          const isInv = !window.vueData || this.currentEquipMode === window.vueData.equipMode.inventory;
+          if (isInv) {
+            const favs = getFavSet();
+            if (mod.values.favoritesOnly) {
+              items = items.filter((it) => it && favs.has(it.id));
+            } else if (mod.values.favoritesFirst) {
+              items = items.slice().sort((a, b) => {
+                const fa = a && favs.has(a.id) ? 1 : 0;
+                const fb = b && favs.has(b.id) ? 1 : 0;
+                return fb - fa;
+              });
+            }
+          }
+        }
+        return orig.call(this, items, ...rest);
+      };
+    } catch (_) {}
+  }
+
+  function syncInventoryStars() {
+    const mod = R.getMod(INV_ID);
+    if (!mod || !mod.enabled || !mod.values.showStars) {
+      document.querySelectorAll(".sh-inv-star").forEach((el) => el.remove());
+      return;
+    }
+    if (document.pointerLockElement) return;
+    installFavHook();
+    setStyleTag(
+      "sh-inv-fav-css",
+      ".sh-inv-star{position:absolute;top:4px;right:4px;z-index:25;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;cursor:pointer;}" +
+      ".sh-inv-star:hover{transform:scale(1.12);background:rgba(0,0,0,0.68);}"
+    );
+    const grids = document.querySelectorAll("#item_grid, .equip_grid");
+    let grid = null;
+    for (let i = 0; i < grids.length; i++) {
+      const r = grids[i].getBoundingClientRect ? grids[i].getBoundingClientRect() : null;
+      if (r && r.width > 4 && r.height > 4) { grid = grids[i]; break; }
+    }
+    if (!grid) return;
+    const es = window.vueApp && window.vueApp.$refs && window.vueApp.$refs.equipScreen;
+    const showing = (es && es.equip && es.equip.showingItems) || [];
+    const favs = getFavSet();
+    const tips = grid.querySelectorAll(".tool-tip");
+    tips.forEach((tip, i) => {
+      const item = showing[i];
+      const tile = tip.querySelector(".grid-item") || tip;
+      if (!item || item.id == null) return;
+      if (tile.style && !tile.style.position) tile.style.position = "relative";
+      let btn = tile.querySelector(".sh-inv-star");
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sh-inv-star";
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const on = toggleFavId(Number(btn.dataset.itemId));
+          btn.innerHTML = starSvg(on);
+          const m = R.getMod(INV_ID);
+          if (m && (m.values.favoritesOnly || m.values.favoritesFirst)) refreshEquipGrid();
+        }, true);
+        tile.appendChild(btn);
+      }
+      btn.dataset.itemId = String(item.id);
+      const isFav = favs.has(item.id);
+      if (btn.dataset.on !== String(isFav)) {
+        btn.dataset.on = String(isFav);
+        btn.title = isFav ? "Remove from favorites" : "Add to favorites";
+        btn.innerHTML = starSvg(isFav);
+      }
+    });
+  }
+
+  function starSvg(filled) {
+    return filled
+      ? '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="#fbbf24" stroke="#92400e" stroke-width="1.2" d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.27 5.82 21 7 14.14l-5-4.87 6.91-1.01z"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="14" height="14"><path fill="rgba(0,0,0,0.2)" stroke="#fff" stroke-width="1.5" d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.27 5.82 21 7 14.14l-5-4.87 6.91-1.01z"/></svg>';
+  }
+
+  window.__shPoll(syncInventoryStars, 1200);
+
+  R.registerMod({
+    id: INV_ID,
+    section: "shell_helper",
+    name: "Inventory Favorites & Collection Counter",
+    description: "Star favorite items, filter or sort favorites first, and view your collection completion breakdown.",
+    defaultEnabled: true,
+    defaultBind: "",
+    settings: [
+      { key: "showStars", label: "Show Favorite Stars", type: "bool", def: true },
+      { key: "favoritesOnly", label: "Only Show Favorites", type: "bool", def: false },
+      { key: "favoritesFirst", label: "Sort Favorites First", type: "bool", def: false }
+    ],
+    onEnable() { syncInventoryStars(); refreshEquipGrid(); },
+    onDisable() { syncInventoryStars(); refreshEquipGrid(); },
+    onSettingChange() { syncInventoryStars(); refreshEquipGrid(); },
+    renderCustomPanel(container) {
+      const wrap = document.createElement("div");
+      wrap.className = "sh-subpanel";
+      const stats = computeCollectionStats();
+      if (!stats) {
+        wrap.innerHTML = `<div style="font-size:11.5px;color:#94a3b8;">Collection progress will appear once the game catalog finishes loading.</div>`;
+      } else {
+        const pct = Math.round((stats.owned / stats.total) * 100);
+        const rows = stats.kinds.map((k) => {
+          const kp = k.total ? Math.round((k.owned / k.total) * 100) : 0;
+          return `
+            <div style="margin-bottom:6px;">
+              <div style="display:flex;justify-content:space-between;font-size:11.5px;"><span>${k.label}</span><b>${k.owned} / ${k.total}</b></div>
+              <div style="height:5px;border-radius:4px;background:rgba(255,255,255,0.08);overflow:hidden;margin-top:2px;"><div style="height:100%;width:${kp}%;background:#38bdf8;"></div></div>
+            </div>`;
+        }).join("");
+        wrap.innerHTML = `
+          <div style="font-size:11px;font-weight:800;color:#94a3b8;text-transform:uppercase;margin-bottom:6px;">Collection Progress (${stats.owned} / ${stats.total} · ${pct}%)</div>
+          ${rows}
+          <div style="font-size:10.5px;color:#94a3b8;margin-top:4px;">Starred favorites: ${getFavSet().size}</div>
+        `;
+      }
+      container.appendChild(wrap);
+    }
+  });
+
+  // ===========================================================================
+  // 6. Account Guard (performance, ON by default)
+  // ===========================================================================
+  const GUARD_ID = "account-guard";
+  const GUARD_METHODS = ["updateEmail", "verifyBeforeUpdateEmail", "updatePassword"];
+  let guardUser = null;
+  let guardHooks = [];
+  let guardUnlockedUntil = 0;
+  let guardStatus = "Waiting for sign-in";
+
+  function guardIsEnabled() {
+    const mod = R.getMod(GUARD_ID);
+    return !!(mod && mod.enabled);
+  }
+  function guardIsUnlocked() {
+    if (guardUnlockedUntil && Date.now() >= guardUnlockedUntil) guardUnlockedUntil = 0;
+    return !!guardUnlockedUntil;
+  }
+
+  function detachGuard() {
+    if (guardUser) {
+      for (const h of guardHooks) {
+        try {
+          if (guardUser[h.name] === h.wrapper) {
+            if (h.own) Object.defineProperty(guardUser, h.name, h.own);
+            else delete guardUser[h.name];
+          }
+        } catch (_) {}
+      }
+    }
+    guardHooks = [];
+    guardUser = null;
+  }
+
+  function checkGuard() {
+    if (!guardIsEnabled()) {
+      detachGuard();
+      guardStatus = "Off";
+      return guardStatus;
+    }
+    guardIsUnlocked();
+    const sdk = window.firebase;
+    if (!sdk || typeof sdk.auth !== "function") {
+      guardStatus = "Waiting for Firebase";
+      return guardStatus;
+    }
+    let user = null;
+    try {
+      const auth = sdk.auth();
+      user = auth && auth.currentUser ? auth.currentUser : null;
+    } catch (_) {
+      guardStatus = "Firebase unavailable";
+      return guardStatus;
+    }
+    if (user !== guardUser) {
+      detachGuard();
+      guardUser = user;
+    }
+    if (!user) {
+      guardStatus = "Waiting for sign-in";
+      return guardStatus;
+    }
+    let guardedCount = 0;
+    for (const name of GUARD_METHODS) {
+      let existing = guardHooks.find((h) => h.name === name);
+      if (!existing && typeof user[name] === "function") {
+        const original = user[name];
+        const own = Object.getOwnPropertyDescriptor(user, name);
+        const wrapper = function () {
+          if (!guardIsEnabled() || guardIsUnlocked()) return original.apply(this, arguments);
+          safeToast(`Account Guard blocked ${name}() call.`, { type: "err", ms: 4000 });
+          return Promise.reject(new Error(`Account Guard blocked ${name}`));
+        };
+        try {
+          Object.defineProperty(user, name, own ? { value: wrapper } : { value: wrapper, configurable: true, writable: true });
+          existing = { name, own, wrapper };
+          guardHooks.push(existing);
+        } catch (_) {}
+      }
+      if (existing && user[name] === existing.wrapper) guardedCount++;
+    }
+    if (guardIsUnlocked()) {
+      const d = new Date(guardUnlockedUntil);
+      guardStatus = `Unlocked until ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    } else if (guardedCount === GUARD_METHODS.length) {
+      guardStatus = "Active: email & password changes blocked";
+    } else {
+      guardStatus = `Guarding ${guardedCount}/${GUARD_METHODS.length} methods`;
+    }
+    return guardStatus;
+  }
+
+  window.__shPoll(checkGuard, 3000);
+
+  window.__shAccountGuard = {
+    isEnabled: guardIsEnabled,
+    isUnlocked: guardIsUnlocked,
+    status: () => checkGuard()
+  };
+
+  R.registerMod({
+    id: GUARD_ID,
+    section: "performance",
+    name: "Account Guard",
+    description: "Blocks unauthorized email and password changes on the active Firebase session from external scripts.",
+    defaultEnabled: true,
+    defaultBind: "",
+    settings: [
+      { key: "unlockMinutes", label: "Temporary Unlock Duration", type: "select", options: [{ v: "1", l: "1 min" }, { v: "3", l: "3 min" }, { v: "5", l: "5 min" }], def: "3" }
+    ],
+    onEnable: checkGuard,
+    onDisable() { guardUnlockedUntil = 0; detachGuard(); guardStatus = "Off"; },
+    renderCustomPanel(container, mod) {
+      const wrap = document.createElement("div");
+      wrap.className = "sh-subpanel";
+      const render = () => {
+        const st = checkGuard();
+        const unlocked = guardIsUnlocked();
+        wrap.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="font-size:11.5px;color:${unlocked ? "#fcd34d" : "#86efac"};font-weight:700;">${st}</div>
+            <button type="button" class="sh-btn sh-btn-sm ${unlocked ? "sh-btn-gold" : ""}" id="sh-ag-toggle">${unlocked ? "Relock Now" : "Temporary Unlock"}</button>
+          </div>
+        `;
+        wrap.querySelector("#sh-ag-toggle").onclick = () => {
+          if (guardIsUnlocked()) {
+            guardUnlockedUntil = 0;
+            safeToast("Account Guard relocked.", { type: "ok" });
+          } else {
+            const mins = Math.max(1, Math.min(5, Number(mod.values.unlockMinutes) || 3));
+            if (!window.confirm(`Allow email and password changes for ${mins} minute${mins === 1 ? "" : "s"}?`)) return;
+            guardUnlockedUntil = Date.now() + mins * 60000;
+            safeToast(`Account Guard unlocked for ${mins} min.`, { type: "warn" });
+          }
+          render();
+        };
+      };
+      render();
+      container.appendChild(wrap);
+    }
   });
 })();
 
@@ -5349,7 +7559,7 @@ window.ShellHelperRegistry = (function () {
   });
 
   // ---------------------------------------------------------------------------
-  // 3. Valorant Kill Sounds & Banners (Virojet v1.2.9 engine — Fun Tab Option)
+  // 3. Valorant Kill Sounds & Banners (Fun Tab Option)
   // ---------------------------------------------------------------------------
   (function initValorantKillSounds() {
     if (window.ssKillSounds) return;
@@ -6640,7 +8850,7 @@ window.ShellHelperRegistry = (function () {
         const synthOpts = PACKS.filter((p) => !p.valorant).map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
         const valoOpts = PACKS.filter((p) => p.valorant).map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
         wrap.innerHTML = `
-          <div style="font-size:11px;color:var(--solas-muted);margin-bottom:8px;">Plays a climbing sound and beat-synced banner on kills 1-5 (by Virojet). Resets on death or round switch.</div>
+          <div style="font-size:11px;color:var(--solas-muted);margin-bottom:8px;">Plays a climbing sound and beat-synced banner on kills 1-5. Resets on death or round switch.</div>
           <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
             <select id="sh-vks-pack" class="sh-input" style="flex:1;min-width:0;">
               <optgroup label="Built-In Synth Packs">${synthOpts}</optgroup>
@@ -6782,11 +8992,11 @@ window.ShellHelperRegistry = (function () {
 })();
 
 // ===== 08b-mods-replay.js =====
-// 08b-mods-replay.js — ShellShockers Replay Mod (Author: Lanrad | Credits: DANDE's ShellClips & Virojet's userscript template)
+// 08b-mods-replay.js — ShellShockers Replay Mod (Author: Lanrad | Credits: DANDE's ShellClips)
 /*
 MIT License
 Copyright (c) 2026 Lanrad (ShellShockers Replay Mod)
-Original ShellClips engine Copyright (c) 2026 DANDE (adapted from Virojet's userscript template).
+Original ShellClips engine Copyright (c) 2026 DANDE.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -6806,7 +9016,7 @@ copies or substantial portions of the Software.
   const R = window.ShellHelperRegistry;
   const VERSION = "1.2.0";
   const AUTHOR = "Lanrad";
-  const CREDITS = "Based on ShellClips by DANDE (adapted from Virojet's userscript template)";
+  const CREDITS = "Based on ShellClips by DANDE";
   const STORE = "ssReplayMod";
   const LEGACY_STORE = "ssShellClips";
   const ID = "ss-replay-mod";

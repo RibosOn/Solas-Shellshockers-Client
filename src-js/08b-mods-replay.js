@@ -1,8 +1,8 @@
-// 08b-mods-replay.js — ShellShockers Replay Mod (Author: Lanrad | Credits: DANDE's ShellClips & Virojet's userscript template)
+// 08b-mods-replay.js — ShellShockers Replay Mod (Author: Lanrad | Credits: DANDE's ShellClips)
 /*
 MIT License
 Copyright (c) 2026 Lanrad (ShellShockers Replay Mod)
-Original ShellClips engine Copyright (c) 2026 DANDE (adapted from Virojet's userscript template).
+Original ShellClips engine Copyright (c) 2026 DANDE.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -22,7 +22,7 @@ copies or substantial portions of the Software.
   const R = window.ShellHelperRegistry;
   const VERSION = "1.2.0";
   const AUTHOR = "Lanrad";
-  const CREDITS = "Based on ShellClips by DANDE (adapted from Virojet's userscript template)";
+  const CREDITS = "Based on ShellClips by DANDE";
   const STORE = "ssReplayMod";
   const LEGACY_STORE = "ssShellClips";
   const ID = "ss-replay-mod";
