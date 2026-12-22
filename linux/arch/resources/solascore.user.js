@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.5.2
+// @version      1.5.3
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine with Anti-Cheat, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Loadout Saver, Friends Chat, Motion Blur, Skin Visualizer, Item Organizer, Account Switcher, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -94,7 +94,7 @@ const __SOLAS_SUN_ICON__ = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAA
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.5.2";
+const SH_CORE_VER = "1.5.3";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -914,7 +914,8 @@ window.__shPatches = (function () {
   return {
     add(name, fn) {
       patches.push({ name, fn });
-    }
+    },
+    apply: runPatches
   };
 })();
 
@@ -1091,7 +1092,7 @@ window.__shKill = function (killer, victim, weaponName) {
 
   window.__shPatches.add("skin-visualizer", (src) => {
     const rx = /if\(this\.inventory\[(\w+)\]&&this\.inventory\[\1\]\.id===(\w+)\.id\)return!0;return!1/g;
-    return src.replace(rx, "if(window.__shSkinVisualizer)return!0;if(this.inventory[$1]&&this.inventory[$1].id===$2.id)return!0;return!1");
+    return src.replace(rx, "if(window.__shSkinVisualizer||(this.inventory[$1]&&this.inventory[$1].id===$2.id))return!0;return!!window.__shSkinVisualizer");
   });
 
   window.__shPatchRustWorker = function (code) {
@@ -3394,6 +3395,15 @@ window.ShellHelperRegistry = (function () {
   // ---------------------------------------------------------------------------
   // 1. Skin Visualizer (Visual Only)
   // ---------------------------------------------------------------------------
+  function refreshInventoryGrid() {
+    try {
+      const es = window.vueApp && window.vueApp.$refs && window.vueApp.$refs.equipScreen;
+      if (es && es.equip && typeof es.populateItemGridWithType === "function") {
+        es.populateItemGridWithType(es.equip.selectedItemType);
+      }
+    } catch (_) {}
+  }
+
   R.registerMod({
     id: "skin-visualizer",
     section: "world",
@@ -3403,9 +3413,11 @@ window.ShellHelperRegistry = (function () {
     defaultBind: "",
     onEnable() {
       window.__shSkinVisualizer = true;
+      refreshInventoryGrid();
     },
     onDisable() {
       window.__shSkinVisualizer = false;
+      refreshInventoryGrid();
     }
   });
 
@@ -6900,22 +6912,24 @@ window.ShellHelperRegistry = (function () {
       favHookInstalled = true;
       const orig = es.populateItemGrid;
       es.populateItemGrid = function (items, ...rest) {
-        const mod = R.getMod(INV_ID);
-        if (mod && mod.enabled && Array.isArray(items)) {
-          const isInv = !window.vueData || this.currentEquipMode === window.vueData.equipMode.inventory;
-          if (isInv) {
-            const favs = getFavSet();
-            if (mod.values.favoritesOnly) {
-              items = items.filter((it) => it && favs.has(it.id));
-            } else if (mod.values.favoritesFirst) {
-              items = items.slice().sort((a, b) => {
-                const fa = a && favs.has(a.id) ? 1 : 0;
-                const fb = b && favs.has(b.id) ? 1 : 0;
-                return fb - fa;
-              });
+        try {
+          const mod = R.getMod(INV_ID);
+          if (mod && mod.enabled && Array.isArray(items)) {
+            const isInv = !window.vueData || (window.vueData.equipMode && this.currentEquipMode === window.vueData.equipMode.inventory);
+            if (isInv) {
+              const favs = getFavSet();
+              if (mod.values.favoritesOnly) {
+                items = items.filter((it) => it && favs.has(it.id));
+              } else if (mod.values.favoritesFirst) {
+                items = items.slice().sort((a, b) => {
+                  const fa = a && favs.has(a.id) ? 1 : 0;
+                  const fb = b && favs.has(b.id) ? 1 : 0;
+                  return fb - fa;
+                });
+              }
             }
           }
-        }
+        } catch (_) {}
         return orig.call(this, items, ...rest);
       };
     } catch (_) {}
@@ -6949,7 +6963,9 @@ window.ShellHelperRegistry = (function () {
       const item = showing[i];
       const tile = tip.querySelector(".grid-item") || tip;
       if (!item || item.id == null) return;
-      if (tile.style && !tile.style.position) tile.style.position = "relative";
+      if (tile.style && (typeof getComputedStyle === "function" ? getComputedStyle(tile).position === "static" : !tile.style.position)) {
+        tile.style.position = "relative";
+      }
       let btn = tile.querySelector(".sh-inv-star");
       if (!btn) {
         btn = document.createElement("button");

@@ -1,6 +1,6 @@
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.5.2";
+const SH_CORE_VER = "1.5.3";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -820,7 +820,8 @@ window.__shPatches = (function () {
   return {
     add(name, fn) {
       patches.push({ name, fn });
-    }
+    },
+    apply: runPatches
   };
 })();
 
@@ -997,7 +998,7 @@ window.__shKill = function (killer, victim, weaponName) {
 
   window.__shPatches.add("skin-visualizer", (src) => {
     const rx = /if\(this\.inventory\[(\w+)\]&&this\.inventory\[\1\]\.id===(\w+)\.id\)return!0;return!1/g;
-    return src.replace(rx, "if(window.__shSkinVisualizer)return!0;if(this.inventory[$1]&&this.inventory[$1].id===$2.id)return!0;return!1");
+    return src.replace(rx, "if(window.__shSkinVisualizer||(this.inventory[$1]&&this.inventory[$1].id===$2.id))return!0;return!!window.__shSkinVisualizer");
   });
 
   window.__shPatchRustWorker = function (code) {
