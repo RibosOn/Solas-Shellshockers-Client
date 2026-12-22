@@ -1,6 +1,6 @@
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.5.4";
+const SH_CORE_VER = "1.5.5";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);

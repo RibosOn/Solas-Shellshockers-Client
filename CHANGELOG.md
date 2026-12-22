@@ -9,6 +9,9 @@
 
 ---
 
+## `v1.5.5` — Beta Pre-Release (Health-Bar Mod)
+- **Added Health-Bar Mod (`sh-health-bar`)**: Added an optional animated SVG health bar replacement with low-health and heal sound FX to the Shell Helper / Utility section (OFF by default, scoped CSS/SVG with clean enable/disable teardown). Credits: `flygOn LiTe`.
+
 ## `v1.5.4` — Beta Pre-Release (High-FPS Freeze Fixes, Faster Map Drawing & Faster Screen Clearing)
 - **Faster Map Drawing (`fast-map-drawing`)**: Added spatial chunking, frustum culling, nearest-first draw ordering, and `WEBGL_multi_draw` support in the Rust WebGL2 worker so only visible parts of the map are drawn each frame with identical visuals.
 - **Faster Screen Clearing (`fast-screen-clearing`)**: Added NVIDIA Direct3D11 screen-clearing optimizations in the Rust WebGL2 worker that skip redundant color/depth clears and `READ_FRAMEBUFFER` invalidations via split depth ranges (`0.125–1` / `0–0.125`) after skybox frames.

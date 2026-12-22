@@ -934,8 +934,26 @@ try {
 }
 assert.equal(hudParseCount, 1, `Expected identical HUD frame JSON to parse once, parsed ${hudParseCount} times`);
 
-// 15d. Verify native version bumped to 1.5.4
-assert.equal(sandbox.SH_VERSION, "1.5.4", "SH_VERSION must be 1.5.4");
+// 15d. Verify native version bumped to 1.5.5
+assert.equal(sandbox.SH_VERSION, "1.5.5", "SH_VERSION must be 1.5.5");
+
+// 15d-ii. Verify Health-Bar Mod (Utility / Shell Helper, credits flygOn LiTe)
+const hbMod = R.getMod("sh-health-bar");
+assert.ok(hbMod && hbMod.section === "shell_helper" && hbMod.defaultEnabled === false && /flygOn LiTe/.test(hbMod.description), "sh-health-bar missing, wrong section, or missing flygOn LiTe credit");
+const mockHc = new MockElement("div");
+mockHc.id = "healthContainer";
+const mockHp = new MockElement("div");
+mockHp.id = "healthHp";
+mockHp.textContent = "100";
+mockHc.appendChild(mockHp);
+doc.body.appendChild(mockHc);
+R.setEnabled("sh-health-bar", true, true);
+assert.ok(doc.getElementById("sh-healthbar-css"), "#sh-healthbar-css did not mount");
+assert.ok(doc.getElementById("sh-healthbar-svg"), "#sh-healthbar-svg did not mount");
+R.setEnabled("sh-health-bar", false, true);
+assert.equal(doc.getElementById("sh-healthbar-css"), null, "#sh-healthbar-css not removed on disable");
+assert.equal(doc.getElementById("sh-healthbar-svg"), null, "#sh-healthbar-svg not removed on disable");
+mockHc.remove();
 
 // 15e. Faster Map Drawing & Faster Screen Clearing mods + WebGL2 worker behavior
 const fmMod = R.getMod("fast-map-drawing");

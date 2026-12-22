@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.5.4
+// @version      1.5.5
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine with Anti-Cheat, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Loadout Saver, Friends Chat, Motion Blur, Skin Visualizer, Item Organizer, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -94,7 +94,7 @@ const __SOLAS_SUN_ICON__ = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAA
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.5.4";
+const SH_CORE_VER = "1.5.5";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -12749,6 +12749,266 @@ copies or substantial portions of the Software.
         };
       });
     }
+  });
+
+  // ---------------------------------------------------------------------------
+  // 4. Health-Bar Mod (Credits: flygOn LiTe)
+  // ---------------------------------------------------------------------------
+  const HB_MOD_ID = "sh-health-bar";
+  const HB_STYLE_ID = "sh-healthbar-css";
+  const HB_SVG_ID = "sh-healthbar-svg";
+  const HB_CSS = `
+  @import url("https://use.typekit.net/ega2xty.css");
+  @keyframes sh-hb-shift {
+    0% { fill: #6a00ff; }
+    100% { fill: #03fcf0; }
+  }
+  @keyframes sh-hb-shift-two {
+    0% { fill: #ff0000; }
+    100% { fill: #990000; }
+  }
+  #sh-healthbar-svg .cls-2 { fill: #bc5810; }
+  #sh-healthbar-svg .cls-3 { fill: #bc5810; transform: translate(-40%, -20%); }
+  #sh-healthbar-svg .cls-4 { transform: translate(-40%, -20%); opacity: 0.4; fill: #f5feff; mix-blend-mode: screen; }
+  #sh-healthbar-svg .cls-5 { transform: translate(-40%, -20%); opacity: 0.4; mix-blend-mode: overlay; }
+  #sh-healthbar-svg .cls-6 { fill: url(#linear-gradient); }
+  #sh-healthbar-svg .fill-overlay { fill: #f5feff; opacity: 0.3; }
+  #sh-healthbar-svg .fill { transition: width 1.5s ease, fill 1s ease; animation: sh-hb-shift 3s infinite alternate; }
+  #healthContainer {
+    position: absolute;
+    left: 40% !important;
+    bottom: 1em;
+    transform: translateY(5%) !important;
+    display: inline-block;
+    width: 600px;
+    height: 100px;
+    background: transparent !important;
+    text-align: center !important;
+    font-size: 1.2em !important;
+  }
+  #healthHp {
+    font-family: snicker, sans-serif;
+    font-weight: 400;
+    font-style: normal;
+    color: #d4a537;
+    font-size: 1em !important;
+    transform: translateY(60px) !important;
+    text-shadow: 2px 2px 2px black;
+    text-align: center !important;
+  }
+  .healthBar, .healthYolk, .healthSvg { display: none !important; }
+  `;
+
+  let hbObserver = null;
+  let hbRetryTimer = null;
+  let hbTransTimer = null;
+  let hbActive = false;
+  let hbHealthGain = null;
+  let hbLowHealth = null;
+  let hbPrevHp = null;
+
+  function hbCreateEl(tag) {
+    if (typeof document.createElementNS === "function") {
+      return document.createElementNS("http://www.w3.org/2000/svg", tag);
+    }
+    return document.createElement(tag);
+  }
+
+  function hbEnsureAudio() {
+    if (typeof Audio !== "function") return;
+    if (!hbHealthGain) {
+      hbHealthGain = new Audio();
+      hbHealthGain.src = "https://berrybroscrypto.com/images/healthgain.mp3";
+    }
+    if (!hbLowHealth) {
+      hbLowHealth = new Audio();
+      hbLowHealth.src = "https://berrybroscrypto.com/images/lowhealth.mp3";
+      hbLowHealth.loop = false;
+    }
+  }
+
+  function hbSoundAllowed() {
+    const m = R.getMod(HB_MOD_ID);
+    return !m || !m.values || m.values.soundFx !== false;
+  }
+
+  function hbPlay(audio) {
+    if (!audio || !hbSoundAllowed()) return;
+    try {
+      const p = audio.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch (_) {}
+  }
+
+  function hbInjectCss() {
+    if (document.getElementById(HB_STYLE_ID)) return;
+    const p = document.head || document.documentElement;
+    if (!p) return;
+    const style = document.createElement("style");
+    style.id = HB_STYLE_ID;
+    style.textContent = HB_CSS;
+    p.appendChild(style);
+  }
+
+  function hbTeardown() {
+    hbActive = false;
+    hbPrevHp = null;
+    if (hbRetryTimer !== null) { clearTimeout(hbRetryTimer); hbRetryTimer = null; }
+    if (hbTransTimer !== null) { clearTimeout(hbTransTimer); hbTransTimer = null; }
+    if (hbObserver) {
+      try { hbObserver.disconnect(); } catch (_) {}
+      hbObserver = null;
+    }
+    const svg = document.getElementById(HB_SVG_ID);
+    if (svg && typeof svg.remove === "function") svg.remove();
+    const css = document.getElementById(HB_STYLE_ID);
+    if (css && typeof css.remove === "function") css.remove();
+  }
+
+  function hbMount(healthContainer) {
+    if (!hbActive || !healthContainer) return;
+    if (document.getElementById(HB_SVG_ID)) return;
+
+    const svg = hbCreateEl("svg");
+    const pokeGym = hbCreateEl("rect");
+    const pokeBall = hbCreateEl("path");
+    const greatBall = hbCreateEl("path");
+    const ultraBall = hbCreateEl("path");
+    const masterBall = hbCreateEl("rect");
+    const fillOverlay = hbCreateEl("rect");
+
+    svg.setAttribute("id", HB_SVG_ID);
+    svg.id = HB_SVG_ID;
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("viewBox", "0 0 530 80");
+    svg.setAttribute("width", "530px");
+    svg.setAttribute("height", "76px");
+
+    pokeGym.setAttribute("width", "530px");
+    pokeGym.setAttribute("height", "76px");
+    pokeGym.setAttribute("y", "3");
+    pokeGym.setAttribute("rx", "30.08");
+    pokeGym.classList.add("cls-2");
+
+    pokeBall.setAttribute(
+      "d",
+      "M1055.8,388a15.09,15.09,0,0,1,15.08,15.08v15.84A15.09,15.09,0,0,1,1055.8,434H586a15.09,15.09,0,0,1-15.08-15.08V403.08A15.09,15.09,0,0,1,586,388H1055.8m0-15H586a30.17,30.17,0,0,0-30.08,30.08v15.84A30.17,30.17,0,0,0,586,449H1055.8a30.17,30.17,0,0,0,30.08-30.08V403.08A30.17,30.17,0,0,0,1055.8,373Z"
+    );
+    pokeBall.classList.add("cls-3");
+
+    greatBall.setAttribute(
+      "d",
+      "M1055.8,371H586a30.17,30.17,0,0,0-30.08,30.08v5A30.17,30.17,0,0,1,586,376H1055.8a30.17,30.17,0,0,1,30.08,30.08v-5A30.17,30.17,0,0,0,1055.8,371Z"
+    );
+    greatBall.classList.add("cls-4");
+
+    ultraBall.setAttribute(
+      "d",
+      "M1055.8,445H586a30.17,30.17,0,0,1-30.08-30.08v6A30.17,30.17,0,0,0,586,451H1055.8a30.17,30.17,0,0,0,30.08-30.08v-6A30.17,30.17,0,0,1,1055.8,445Z"
+    );
+    ultraBall.classList.add("cls-5");
+
+    masterBall.setAttribute("width", "500px");
+    masterBall.setAttribute("height", "46px");
+    masterBall.setAttribute("y", "19");
+    masterBall.setAttribute("x", "15");
+    masterBall.setAttribute("rx", "15.08");
+    masterBall.classList.add("fill", "cls-6");
+
+    fillOverlay.setAttribute("width", "500px");
+    fillOverlay.setAttribute("height", "46px");
+    fillOverlay.setAttribute("y", "19");
+    fillOverlay.setAttribute("x", "15");
+    fillOverlay.setAttribute("rx", "15.08");
+    fillOverlay.classList.add("fill-overlay");
+
+    svg.appendChild(pokeGym);
+    svg.appendChild(pokeBall);
+    svg.appendChild(greatBall);
+    svg.appendChild(ultraBall);
+    svg.appendChild(masterBall);
+    svg.appendChild(fillOverlay);
+    healthContainer.appendChild(svg);
+
+    hbEnsureAudio();
+    const healthNode = document.getElementById("healthHp");
+    if (!healthNode || typeof MutationObserver !== "function") return;
+
+    const initialHp = Number(healthNode.textContent);
+    if (Number.isFinite(initialHp)) {
+      hbPrevHp = initialHp;
+      masterBall.style.setProperty("width", (initialHp >= 100 ? 94.5 : Math.max(0, initialHp)) + "%");
+    }
+
+    const applyUpdate = (prevHp, curHp) => {
+      if (!Number.isFinite(curHp)) return;
+      masterBall.style.setProperty("width", (curHp >= 100 ? 94.5 : Math.max(0, curHp)) + "%");
+      if (prevHp !== null && prevHp < 30 && prevHp > 0 && curHp < 30) {
+        masterBall.style.setProperty("animation", "sh-hb-shift-two 1s infinite alternate");
+        hbPlay(hbLowHealth);
+      } else if (curHp < 30 && curHp > 0) {
+        masterBall.style.setProperty("animation", "sh-hb-shift-two 1s infinite alternate");
+        if (prevHp === null || prevHp >= 30) hbPlay(hbLowHealth);
+      } else {
+        masterBall.style.setProperty("animation", "sh-hb-shift 3s infinite alternate");
+      }
+      if (prevHp === 40 && curHp === 41) {
+        hbPlay(hbHealthGain);
+        masterBall.style.setProperty("transition", "width .1s");
+        if (hbTransTimer !== null) clearTimeout(hbTransTimer);
+        hbTransTimer = setTimeout(() => {
+          hbTransTimer = null;
+          masterBall.style.setProperty("transition", "width 1s");
+        }, 3000);
+      }
+    };
+
+    hbObserver = new MutationObserver((mutations) => {
+      for (let i = 0; i < mutations.length; i++) {
+        const rec = mutations[i];
+        let prevHp = hbPrevHp;
+        if (rec.removedNodes && rec.removedNodes.length === 1 && rec.removedNodes[0].nodeType === 3) {
+          const parsed = Number(rec.removedNodes[0].nodeValue);
+          if (Number.isFinite(parsed)) prevHp = parsed;
+        }
+        const curHp = Number(healthNode.textContent);
+        if (Number.isFinite(curHp)) {
+          applyUpdate(prevHp, curHp);
+          hbPrevHp = curHp;
+        }
+      }
+    });
+    hbObserver.observe(healthNode, { childList: true, characterData: true, subtree: true });
+  }
+
+  function hbStart() {
+    hbTeardown();
+    hbActive = true;
+    hbInjectCss();
+    const tryMount = () => {
+      if (!hbActive) return;
+      const el = document.getElementById("healthContainer");
+      if (el) {
+        hbMount(el);
+      } else {
+        hbRetryTimer = setTimeout(tryMount, 150);
+      }
+    };
+    tryMount();
+  }
+
+  R.registerMod({
+    id: HB_MOD_ID,
+    section: "shell_helper",
+    name: "Health-Bar Mod",
+    description: "Replaces the default egg health display with an animated SVG health bar and low-health/heal sound FX. Credits: flygOn LiTe.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "soundFx", label: "Health Sound FX", type: "bool", def: true }
+    ],
+    onEnable: hbStart,
+    onDisable: hbTeardown
   });
 })();
 
