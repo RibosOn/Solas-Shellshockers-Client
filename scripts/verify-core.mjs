@@ -699,6 +699,17 @@ for (const tc of acTests) {
 }
 const legitScan = GM.scanScript("// ==UserScript==\n// @name Custom Theme Helper\n// @match *://*.shellshock.io/*\n// ==/UserScript==\nGM_addStyle('body { font-family: sans-serif; }');");
 assert.equal(legitScan.blocked, false, "Anti-cheat falsely blocked a legitimate CSS userscript");
+const stitchyOnly = [
+  "// ==UserScript==",
+  "// @name Stitchy Theme V2",
+  "// @author Lanrad & Wish?",
+  "// ==/UserScript==",
+  'const clientKeysURL = "https://raw.githubusercontent.com/StateFarmNetwork/client-keys/refs/heads/main/statefarm_";',
+  "window.tp = { colors: {}, additional: { playerOutlines: true } };"
+].join("\n");
+assert.equal(GM.scanScript(stitchyOnly).blocked, false, "Anti-cheat falsely blocked Stitchy Theme V2 alone");
+const stitchyPlusCheat = stitchyOnly + "\n// ==UserScript==\n// @name BlockedCheat\n// @author Unknown\n// ==/UserScript==\nconst SilentAim = 1; const Aimbot = 1;";
+assert.equal(GM.scanScript(stitchyPlusCheat).blocked, true, "Anti-cheat must block Stitchy Theme V2 when concatenated with a cheat payload");
 
 // v1.5.1 QoL, Visual HUD Editor, Crosshair Codes & Account Guard checks
 for (const id of ["game-fixes", "quick-match-actions", "rejoin-last-game", "chat-enhancer", "inventory-favorites", "account-guard", "hud-hide-hotkey", "pinned-pause-stats"]) {
@@ -818,6 +829,209 @@ assert.equal(Upd.triggerNativeUpdate(pickedClean.downloadUrl, "1.4.5"), true, "t
 assert.ok(updIpc.some((m) => m.cmd === "install_update" && m.url === pickedClean.downloadUrl), "install_update IPC not sent");
 delete sandbox.__SH_NATIVE_CLIENT__;
 delete sandbox.ipc;
+
+console.log("[verify] 15. Testing v1.5.4 High-FPS Freeze Fixes...");
+// 15a. Main-thread rAF never spins MessageChannel when uncap-fps is ON
+assert.ok(!coreText.includes("scheduleUncappedPump"), "Main-thread MessageChannel spin loop must be removed");
+sandbox.__shPerfState.uncapFps = true;
+sandbox.__shPerfState.targetFps = 0;
+let mainRafCalled = false;
+sandbox.requestAnimationFrame(() => { mainRafCalled = true; });
+await new Promise((resolve) => setTimeout(resolve, 40));
+assert.equal(mainRafCalled, true, "Main-thread rAF must invoke callback via nativeRAF when uncap-fps is ON");
+sandbox.__shPerfState.uncapFps = false;
+
+// 15b. Worker bootstrap scheduler: FIFO queue, nativeUncapActive, and backpressure
+assert.equal(typeof sandbox.__shBuildRustBootstrap, "function", "__shBuildRustBootstrap missing");
+const makeWorkerSandbox = (initCfg) => {
+  const rafQueue = [];
+  const mcQueue = [];
+  let mcPosts = 0;
+  let nowVal = 1000;
+  const timeoutQueue = [];
+  const wsb = {
+    URL: { createObjectURL: () => "blob:x", revokeObjectURL() {} },
+    Blob: class { constructor(p, o) { this.p = p; this.o = o; } },
+    performance: { now: () => nowVal },
+    requestAnimationFrame: (cb) => { rafQueue.push(cb); return rafQueue.length; },
+    MessageChannel: class {
+      constructor() {
+        this.port1 = { onmessage: null };
+        this.port2 = {
+          postMessage: () => {
+            mcPosts++;
+            mcQueue.push(() => { if (this.port1.onmessage) this.port1.onmessage({ data: null }); });
+          }
+        };
+      }
+    },
+    setTimeout: (cb, ms) => { timeoutQueue.push({ cb, ms }); return timeoutQueue.length; },
+    clearTimeout() {},
+    fetch: () => Promise.reject(new Error("offline")),
+    __shTickNow: (v) => { nowVal = v; },
+    __shRafQueue: rafQueue,
+    __shMcQueue: mcQueue,
+    __shTimeouts: timeoutQueue,
+    __shGetMcPosts: () => mcPosts
+  };
+  wsb.self = wsb;
+  const src = sandbox.__shBuildRustBootstrap("https://shellshock.io/rust/worker.js", initCfg);
+  // Strip dynamic import fallback so vm stays synchronous-safe on offline test
+  const testableSrc = src.replace(/await import\([^)]+\);/g, "");
+  vm.runInNewContext(testableSrc, wsb, { filename: "rust-bootstrap-test.js" });
+  return wsb;
+};
+
+// Native uncap mode delegates directly to nRAF (0 MessageChannel posts)
+const wNative = makeWorkerSandbox({ uncapFps: true, nativeUncapActive: true, driverVsyncBypassed: false, monitorHz: 240, targetFps: 0, menuFps: 0, defaultFpsCap: 0, bgGpuSaver: true, hidden: false, pointerLocked: true });
+await new Promise((r) => setImmediate(r));
+let nativeFired = 0;
+wNative.__shNextFrame(() => { nativeFired++; });
+assert.equal(wNative.__shGetMcPosts(), 0, "nativeUncapActive must not post to MessageChannel");
+assert.equal(wNative.__shRafQueue.length, 1, "nativeUncapActive must delegate directly to nRAF");
+wNative.__shRafQueue.shift()(1010);
+assert.equal(nativeFired, 1, "nativeUncapActive nRAF callback did not fire");
+
+// Software uncap mode uses FIFO queue (concurrent calls never drop callbacks)
+const wSoft = makeWorkerSandbox({ uncapFps: true, nativeUncapActive: false, driverVsyncBypassed: false, monitorHz: 144, targetFps: 0, menuFps: 0, defaultFpsCap: 0, bgGpuSaver: true, hidden: false, pointerLocked: true });
+await new Promise((r) => setImmediate(r));
+wSoft.__shTickNow(2000);
+let softFired = 0;
+wSoft.__shNextFrame(() => { softFired++; });
+wSoft.__shNextFrame(() => { softFired++; });
+assert.equal(wSoft.__shGetMcPosts(), 2, "Expected 2 FIFO MessageChannel posts");
+while (wSoft.__shMcQueue.length) wSoft.__shMcQueue.shift()();
+assert.equal(softFired, 2, "FIFO MessageChannel queue dropped a concurrent render callback!");
+
+// Software uncap backpressure falls back to nRAF after >=8 unacked frames & >250ms without ack
+for (let i = 0; i < 8; i++) {
+  wSoft.__shNextFrame(() => {});
+  while (wSoft.__shMcQueue.length) wSoft.__shMcQueue.shift()();
+  while (wSoft.__shTimeouts.length) wSoft.__shTimeouts.shift().cb();
+}
+wSoft.__shTickNow(2400);
+const mcBeforeBp = wSoft.__shGetMcPosts();
+const rafBeforeBp = wSoft.__shRafQueue.length;
+wSoft.__shNextFrame(() => {});
+assert.equal(wSoft.__shGetMcPosts(), mcBeforeBp, "Backpressure must stop posting to MessageChannel");
+assert.equal(wSoft.__shRafQueue.length, rafBeforeBp + 1, "Backpressure must fall back to nRAF");
+
+// 15c. SsbWorker deduplicates identical msg[4] HUD strings
+const vmJson = vm.runInContext("JSON", sandbox);
+const origParse = vmJson.parse;
+let hudParseCount = 0;
+vmJson.parse = function (s) {
+  if (typeof s === "string" && s.includes('"dedupProbe"')) hudParseCount++;
+  return origParse.apply(this, arguments);
+};
+try {
+  const dedupHud = JSON.stringify({ gunClass: "EggK47", weaponName: "EggK-47", scoped: false, inPlay: true, me: 0, dedupProbe: 1 });
+  rustW.emitMessage(["frame", 99, 16, "[]", dedupHud, "", 1]);
+  rustW.emitMessage(["frame", 99, 16, "[]", dedupHud, "", 1]);
+  rustW.emitMessage(["frame", 99, 16, "[]", dedupHud, "", 1]);
+} finally {
+  vmJson.parse = origParse;
+}
+assert.equal(hudParseCount, 1, `Expected identical HUD frame JSON to parse once, parsed ${hudParseCount} times`);
+
+// 15d. Verify native version bumped to 1.5.4
+assert.equal(sandbox.SH_VERSION, "1.5.4", "SH_VERSION must be 1.5.4");
+
+// 15e. Faster Map Drawing & Faster Screen Clearing mods + WebGL2 worker behavior
+const fmMod = R.getMod("fast-map-drawing");
+const fcMod = R.getMod("fast-screen-clearing");
+assert.ok(fmMod && fmMod.section === "performance" && fmMod.enabled === true, "fast-map-drawing missing or not default ON");
+assert.ok(fcMod && fcMod.section === "performance" && fcMod.enabled === true, "fast-screen-clearing missing or not default ON");
+const glToggleBefore = mockWorkers[0].posted.length;
+R.setEnabled("fast-map-drawing", false, true);
+R.setEnabled("fast-screen-clearing", false, true);
+const glToggleMsgs = mockWorkers[0].posted.slice(glToggleBefore);
+assert.equal(sandbox.__shPerfState.fastMap, false, "fastMap did not toggle off");
+assert.equal(sandbox.__shPerfState.fastClear, false, "fastClear did not toggle off");
+assert.ok(glToggleMsgs.some((m) => Array.isArray(m) && m[0] === "__shCfg" && m[1].fastMap === false && m[1].fastClear === false), "Worker did not receive fastMap/fastClear __shCfg update");
+R.setEnabled("fast-map-drawing", true, true);
+R.setEnabled("fast-screen-clearing", true, true);
+
+const bootSrcCheck = sandbox.__shBuildRustBootstrap("https://shellshock.io/rust/worker.js", { fastMap: true, fastClear: true });
+assert.ok(bootSrcCheck.includes("multiDrawElementsWEBGL") && bootSrcCheck.includes("invalidateFramebuffer") && bootSrcCheck.includes("depthRange"), "Worker bootstrap missing WebGL2 optimization hooks");
+
+// Mock WebGL2RenderingContext test for Faster Screen Clearing (NVIDIA D3D11 vs other GPU) & map shader detection
+const runGlOptTest = (rendererStr) => {
+  const calls = { clears: [], depthRanges: [], invalidates: [], matrixCopies: 0, attribLookups: [] };
+  const fbo = {};
+  class MockGL2 {}
+  MockGL2.prototype.DRAW_FRAMEBUFFER_BINDING = 36006;
+  MockGL2.prototype.RENDERER = 7937;
+  MockGL2.prototype.UNMASKED_RENDERER_WEBGL = 37446;
+  MockGL2.prototype.getExtension = (n) => (n === "WEBGL_debug_renderer_info" ? { UNMASKED_RENDERER_WEBGL: 37446 } : null);
+  MockGL2.prototype.getParameter = (p) => (p === 36006 ? fbo : p === 37446 ? rendererStr : null);
+  MockGL2.prototype.shaderSource = function () {};
+  MockGL2.prototype.attachShader = function () {};
+  MockGL2.prototype.linkProgram = function () {};
+  MockGL2.prototype.useProgram = function () {};
+  MockGL2.prototype.getAttribLocation = function (p, name) { calls.attribLookups.push({ p, name }); return -1; };
+  MockGL2.prototype.getUniformLocation = (p, name) => (name === "viewProjection" ? { prog: p, name } : null);
+  MockGL2.prototype.uniformMatrix4fv = function () { calls.matrixCopies++; };
+  MockGL2.prototype.bufferData = function () {};
+  MockGL2.prototype.bufferSubData = function () {};
+  MockGL2.prototype.copyBufferSubData = function () {};
+  MockGL2.prototype.deleteVertexArray = function () {};
+  MockGL2.prototype.drawElements = function () {};
+  MockGL2.prototype.clear = function (bits) { calls.clears.push(bits); };
+  MockGL2.prototype.depthRange = function (n, f) { calls.depthRanges.push([n, f]); };
+  MockGL2.prototype.bindTexture = function () {};
+  MockGL2.prototype.blitFramebuffer = function () {};
+  MockGL2.prototype.invalidateFramebuffer = function (kind) { calls.invalidates.push(kind); };
+  function MockOC() {}
+  MockOC.prototype.getContext = function (type) { return type === "webgl2" ? new MockGL2() : null; };
+  const ctxSb = {
+    WebGL2RenderingContext: MockGL2,
+    OffscreenCanvas: MockOC,
+    __shCfg: { fastMap: true, fastClear: true },
+    performance, setTimeout, clearTimeout,
+    WeakMap, Map, Set, Uint8Array, Uint32Array, Int32Array, Float32Array, Float64Array, RegExp, Math, Object, String, Number, Error
+  };
+  ctxSb.self = ctxSb;
+  vm.runInNewContext(`(${sandbox.__shInstallWorkerGlOptimizations.toString()})();`, ctxSb);
+  const gl = new MockOC().getContext("webgl2");
+  // Frame 1: skybox + blit populates covered FBO
+  gl.clear(16640);
+  gl.bindTexture(34067);
+  gl.blitFramebuffer();
+  // Frame 2: should optimize clears on NVIDIA D3D11, untouched on other GPU
+  gl.clear(16640);
+  gl.clear(256);
+  gl.invalidateFramebuffer(36008);
+  gl.blitFramebuffer();
+  // Map shader detection check: non-map shader must NOT trigger map readback on drawElements
+  const shOther = {}, progOther = { id: "other" };
+  gl.shaderSource(shOther, "in vec3 pos; void main(){ gl_Position = vec4(pos, 1.0); }");
+  gl.attachShader(progOther, shOther);
+  gl.linkProgram(progOther);
+  gl.useProgram(progOther);
+  const locOther = gl.getUniformLocation(progOther, "viewProjection");
+  gl.uniformMatrix4fv(locOther, false, new Float32Array(16));
+  gl.drawElements(4, 30003, 5125, 0);
+  assert.equal(calls.attribLookups.length, 0, "Non-map shader must not trigger map shader interception");
+  // Matching map shader MUST be tracked (viewProjection recorded)
+  const shV = {}, progMap = { id: "map" };
+  gl.shaderSource(shV, "in vec3 position; uniform mat4 shadowMat; uniform mat4 viewProjection; void main(){ vec4 p = vec4(position, 1.0); gl_Position = viewProjection * p; }");
+  gl.attachShader(progMap, shV);
+  gl.linkProgram(progMap);
+  gl.useProgram(progMap);
+  const loc = gl.getUniformLocation(progMap, "viewProjection");
+  gl.uniformMatrix4fv(loc, false, new Float32Array(16));
+  return calls;
+};
+
+const nvCalls = runGlOptTest("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)");
+assert.deepEqual(nvCalls.clears, [16640, 256], `NVIDIA D3D11 should skip color clear and gun depth clear, got ${JSON.stringify(nvCalls.clears)}`);
+assert.deepEqual(nvCalls.depthRanges, [[0.125, 1], [0, 0.125], [0, 1]], `NVIDIA D3D11 depthRange split mismatch: ${JSON.stringify(nvCalls.depthRanges)}`);
+assert.equal(nvCalls.invalidates.length, 0, "NVIDIA D3D11 should skip invalidateFramebuffer(36008)");
+
+const otherCalls = runGlOptTest("ANGLE (AMD, Radeon RX 6600, OpenGL)");
+assert.deepEqual(otherCalls.clears, [16640, 16640, 256], "Non-NVIDIA GPU clears must pass through untouched");
+assert.equal(otherCalls.invalidates.length, 1, "Non-NVIDIA GPU invalidateFramebuffer must pass through untouched");
 
 console.log("[verify] ALL CHECKS PASSED!");
 process.exit(0);

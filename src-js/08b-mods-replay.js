@@ -991,7 +991,8 @@ copies or substantial portions of the Software.
     }
   }
   function releaseInputs(s) {
-    if (s.pump != null) cancelAnimationFrame(s.pump);
+    const caf = (window.__shNativeRAF && window.__shNativeRAF.cancel) || cancelAnimationFrame;
+    if (s.pump != null) caf(s.pump);
     s.pump = null;
     s.ui?.stop();
     s.ui = null;
@@ -1047,9 +1048,10 @@ copies or substantial portions of the Software.
     let due = 0, last = -Infinity, previous = 0, refresh = 0;
     s.deferred = 0;
     s.easeUntil = 0;
+    const raf = (window.__shNativeRAF && window.__shNativeRAF.request) || requestAnimationFrame;
     function draw(t) {
       if (session !== s) return;
-      s.pump = requestAnimationFrame(draw);
+      s.pump = raf(draw);
       const delta = t - previous;
       previous = t;
       if (delta > 0 && delta < 40 && delta < t) {
@@ -1066,7 +1068,7 @@ copies or substantial portions of the Software.
       last = t;
       due = Math.max(due + step, t + step * 0.7);
     }
-    s.pump = requestAnimationFrame(draw);
+    s.pump = raf(draw);
     return track;
   }
 

@@ -143,10 +143,12 @@
   let overlayTimer = null;
 
   let opaqueCache = true;
-  let opaqueFrame = 0;
+  let lastOpaqueCheckAt = 0;
   const PW = 48, PH = 27;
   let probe = null;
   let pctx = null;
+
+  const reqFrame = (cb) => ((window.__shNativeRAF && window.__shNativeRAF.request) || window.requestAnimationFrame)(cb);
 
   let panel = null;
   let statusEl = null;
@@ -210,8 +212,11 @@
     attach(c);
   }
 
-  function canvasOpaque() {
-    if (opaqueFrame++ % 6 !== 0) return opaqueCache;
+  function canvasOpaque(now) {
+    if (document.pointerLockElement) return true;
+    const t = typeof now === "number" ? now : performance.now();
+    if (lastOpaqueCheckAt > 0 && (t - lastOpaqueCheckAt) < 500) return opaqueCache;
+    lastOpaqueCheckAt = t;
     try {
       if (!probe) {
         probe = document.createElement("canvas");
@@ -259,7 +264,7 @@
       pendingDY = 0;
       return;
     }
-    rafId = requestAnimationFrame(tick);
+    rafId = reqFrame(tick);
 
     const dt = clamp(now - lastNow, 0, 250);
     lastNow = now;
@@ -326,7 +331,7 @@
       return;
     }
 
-    if (cfg.skipTransparent && !canvasOpaque()) {
+    if (cfg.skipTransparent && !canvasOpaque(now)) {
       st.visibility = "hidden";
       octx.clearRect(0, 0, overlay.width, overlay.height);
       return;
@@ -362,9 +367,9 @@
   }
 
   function ensureLoop() {
-    if ((cfg.enabled || isMenuOpen()) && rafId === null && typeof requestAnimationFrame === "function") {
+    if ((cfg.enabled || isMenuOpen()) && rafId === null && (typeof window.requestAnimationFrame === "function" || (window.__shNativeRAF && window.__shNativeRAF.request))) {
       lastNow = performance.now();
-      rafId = requestAnimationFrame(tick);
+      rafId = reqFrame(tick);
     }
     if (cfg.enabled && !overlayTimer) {
       ensureOverlay();

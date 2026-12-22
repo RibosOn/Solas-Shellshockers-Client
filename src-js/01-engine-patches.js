@@ -1,6 +1,6 @@
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.5.3";
+const SH_CORE_VER = "1.5.4";
 window.SH_VERSION = SH_CORE_VER;
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
@@ -114,6 +114,7 @@ const __shNativeRamLimitMb = (function () {
 
 window.__shPerfState = window.__shPerfState || {
   uncapFps: false,
+  nativeUncapActive: !!(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.nativeUncapActive),
   defaultFpsCap: 0,
   monitorHz: Math.round(Number(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.monitorHz) || 0),
   detectedHz: 0,
@@ -121,6 +122,8 @@ window.__shPerfState = window.__shPerfState || {
   menuFps: 0,
   disableAA: false,
   gpuHighPerf: true,
+  fastMap: true,
+  fastClear: true,
   audioOptimizer: true,
   renderScale: 1,
   renderScaleEnabled: true,
@@ -242,6 +245,8 @@ window.__shSkinVisualizer = false;
     }
     if (m["disable-aa"]) S.disableAA = !!m["disable-aa"].enabled;
     if (m["gpu-high-perf"]) S.gpuHighPerf = m["gpu-high-perf"].enabled !== false;
+    if (m["fast-map-drawing"]) S.fastMap = m["fast-map-drawing"].enabled !== false;
+    if (m["fast-screen-clearing"]) S.fastClear = m["fast-screen-clearing"].enabled !== false;
     if (m["audio-optimizer"]) S.audioOptimizer = m["audio-optimizer"].enabled !== false;
     if (m["render-scale"]) {
       S.renderScaleEnabled = m["render-scale"].enabled !== false;
@@ -461,12 +466,10 @@ window.__shEffectiveMonitorHz = function () {
   const nativeCAF = window.cancelAnimationFrame.bind(window);
   window.__shNativeRAF = { request: nativeRAF, cancel: nativeCAF };
 
-  let nextId = 1;
+  let nextId = 1000000;
   const pending = new Map();
-  let mc = null;
-  let mcScheduled = false;
+  const hiddenTimers = new Set();
   let rafScheduled = false;
-  let lastFrameAt = 0;
   let nextCappedFrameAt = 0;
 
   const COMMON_HZ = [60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 280, 300, 360, 480, 540];
@@ -521,14 +524,6 @@ window.__shEffectiveMonitorHz = function () {
     return 0; // 0 = pure 1:1 hardware VSync (matches 60Hz, 144Hz, 240Hz, 360Hz, etc.)
   }
 
-  if (typeof MessageChannel === "function") {
-    mc = new MessageChannel();
-    mc.port1.onmessage = function () {
-      mcScheduled = false;
-      runDueFrames();
-    };
-  }
-
   function flushPending(now) {
     const batch = Array.from(pending.entries());
     pending.clear();
@@ -544,27 +539,19 @@ window.__shEffectiveMonitorHz = function () {
     }
   }
 
-  function effectiveCap() {
-    const S = window.__shPerfState;
-    if (!S.uncapFps) return -1; // Capped automatically to monitor Hz
-    const inMatch = !!document.pointerLockElement;
-    if (!inMatch && S.menuFps > 0) return S.menuFps;
-    return S.targetFps > 0 ? S.targetFps : 0; // 0 = unlimited
-  }
-
   function scheduleCappedNativePump() {
     if (rafScheduled || !pending.size) return;
     rafScheduled = true;
     nativeRAF((rafNow) => {
       rafScheduled = false;
       if (!pending.size) return;
-      if (window.__shPerfState.uncapFps) {
-        nextCappedFrameAt = 0;
-        scheduleUncappedPump();
-        return;
-      }
       const now = typeof rafNow === "number" && rafNow > 0 ? rafNow : performance.now();
       recordVSyncTick(now);
+      if (window.__shPerfState.uncapFps) {
+        nextCappedFrameAt = 0;
+        flushPending(now);
+        return;
+      }
       const limit = activeCappedLimit();
       if (limit > 0) {
         const interval = 1000 / limit;
@@ -582,52 +569,16 @@ window.__shEffectiveMonitorHz = function () {
     });
   }
 
-  function scheduleUncappedPump() {
-    if (mcScheduled || !pending.size) return;
-    mcScheduled = true;
-    if (mc) {
-      mc.port2.postMessage(null);
-    } else {
-      setTimeout(() => {
-        mcScheduled = false;
-        runDueFrames();
-      }, 0);
-    }
-  }
-
-  function runDueFrames() {
-    if (!pending.size) return;
-    const cap = effectiveCap();
-    if (cap < 0) {
-      scheduleCappedNativePump();
-      return;
-    }
-
-    const now = performance.now();
-    if (cap > 0) {
-      const interval = 1000 / cap;
-      const delta = now - lastFrameAt;
-      if (delta < interval - 0.35) {
-        const wait = Math.max(0, interval - delta - 0.5);
-        if (wait >= 1.2) {
-          setTimeout(scheduleUncappedPump, Math.max(1, Math.floor(wait)));
-        } else {
-          scheduleUncappedPump();
-        }
-        return;
-      }
-    }
-    lastFrameAt = now;
-    flushPending(now);
-  }
-
   window.requestAnimationFrame = function (cb) {
     if (document.hidden && window.__shPerfState.bgGpuSaver !== false) {
-      return setTimeout(() => {
+      const tid = setTimeout(() => {
+        hiddenTimers.delete(tid);
         if (typeof cb === "function") cb(performance.now());
       }, 500);
+      hiddenTimers.add(tid);
+      return tid;
     }
-    if (effectiveCap() < 0 && activeCappedLimit() === 0) {
+    if (window.__shPerfState.uncapFps || activeCappedLimit() === 0) {
       return nativeRAF((ts) => {
         recordVSyncTick(ts);
         if (typeof cb === "function") cb(ts);
@@ -635,15 +586,16 @@ window.__shEffectiveMonitorHz = function () {
     }
     const id = nextId++;
     pending.set(id, cb);
-    if (effectiveCap() < 0) {
-      scheduleCappedNativePump();
-    } else {
-      scheduleUncappedPump();
-    }
+    scheduleCappedNativePump();
     return id;
   };
 
   window.cancelAnimationFrame = function (id) {
+    if (hiddenTimers.has(id)) {
+      hiddenTimers.delete(id);
+      clearTimeout(id);
+      return;
+    }
     if (pending.has(id)) {
       pending.delete(id);
       return;
@@ -1026,7 +978,7 @@ window.__shKill = function (killer, victim, weaponName) {
     );
     out = out.replace(
       'self.onmessage=t=>engine.receive(t.data)',
-      'self.onmessage=t=>engine.receive(t.data);engine._shLastParticleKey=0;engine._shSaveParticles=function(R){try{this._shRawParticles&&this._shRawParticles!==R&&this._shRawParticles.close()}catch(_){}this._shRawParticles=R};engine._shApplyParticles=function(g){self.__shApplyParticlesToEngine&&self.__shApplyParticlesToEngine(this,g)};self.__shOnCfg=function(cfg){try{if(cfg.hidden!==undefined&&cfg.bgGpuSaver)engine.setVisible(!cfg.hidden);engine._shApplyParticles();if(engine.match&&engine.match.game&&engine.match._shMunitions&&!engine.match._shBulletsAdded&&!cfg.noBulletProjectiles){engine.match.game.add_props(engine.match._shMunitions,"bullet","glow",!1);engine.match._shBulletsAdded=!0}if(engine.match&&engine.match.running)engine.wake()}catch(_){}}'
+      'self.onmessage=t=>engine.receive(t.data);engine._shLastParticleKey=0;engine._shSaveParticles=function(R){try{this._shRawParticles&&this._shRawParticles!==R&&this._shRawParticles.close()}catch(_){}this._shRawParticles=R};engine._shApplyParticles=function(g){self.__shApplyParticlesToEngine&&self.__shApplyParticlesToEngine(this,g)};self.__shOnCfg=function(cfg){try{if(cfg.hidden!==undefined&&typeof engine.setVisible==="function")engine.setVisible(!(cfg.hidden&&cfg.bgGpuSaver));engine._shApplyParticles();if(engine.match&&engine.match.game&&engine.match._shMunitions&&!engine.match._shBulletsAdded&&!cfg.noBulletProjectiles){engine.match.game.add_props(engine.match._shMunitions,"bullet","glow",!1);engine.match._shBulletsAdded=!0}if(engine.match&&engine.match.running)engine.wake()}catch(_){}}'
     );
     return out;
   };
@@ -1035,12 +987,15 @@ window.__shKill = function (killer, victim, weaponName) {
     const S = window.__shPerfState;
     return {
       uncapFps: !!S.uncapFps,
+      nativeUncapActive: !!S.nativeUncapActive,
       defaultFpsCap: Number(S.defaultFpsCap) || 0,
       monitorHz: Number(S.monitorHz) || 0,
       driverVsyncBypassed: !!S.driverVsyncBypassed,
       targetFps: Number(S.targetFps) || 0,
       menuFps: Number(S.menuFps) || 0,
       gpuHighPerf: S.gpuHighPerf !== false,
+      fastMap: S.fastMap !== false,
+      fastClear: S.fastClear !== false,
       bgGpuSaver: S.bgGpuSaver !== false,
       renderScaleEnabled: S.renderScaleEnabled !== false,
       renderScalePct: Number(S.renderScalePct) || 0,
@@ -1057,11 +1012,524 @@ window.__shKill = function (killer, victim, weaponName) {
     };
   }
 
+  function installWorkerGlOptimizations() {
+    const W2 = typeof WebGL2RenderingContext !== "undefined" && WebGL2RenderingContext.prototype;
+    if (!W2 || W2.__shGlOptInstalled) return;
+    W2.__shGlOptInstalled = true;
+
+    const wrap = (name, make) => {
+      const orig = W2[name];
+      if (typeof orig === "function") W2[name] = make(orig);
+    };
+
+    let glMain = null;
+    let current = null;
+    let gpuName = "";
+    const sources = new WeakMap();
+    const attached = new WeakMap();
+    const mapProgs = new WeakMap();
+    const mapViews = new WeakMap();
+    const maps = new WeakMap();
+    const mapBuffers = new WeakMap();
+
+    const readGpuName = (gl) => {
+      try {
+        const ext = typeof gl.getExtension === "function" ? gl.getExtension("WEBGL_debug_renderer_info") : null;
+        const ren = typeof gl.getParameter === "function" ? gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : "";
+        if (ren) gpuName = String(ren);
+      } catch (_) {}
+    };
+
+    const OC = typeof OffscreenCanvas !== "undefined" && OffscreenCanvas.prototype;
+    if (OC && typeof OC.getContext === "function" && !OC.getContext.__shGlOptCtx) {
+      const origGetCtx = OC.getContext;
+      const wrappedGetCtx = function (type) {
+        const c = origGetCtx.apply(this, arguments);
+        if (c && type === "webgl2" && c !== glMain) {
+          glMain = c;
+          current = null;
+          readGpuName(c);
+        }
+        return c;
+      };
+      wrappedGetCtx.__shGlOptCtx = true;
+      OC.getContext = wrappedGetCtx;
+    }
+
+    const MAP_PART = 2000;
+    const mapEdges = new Float64Array(20);
+    let mapCounts = new Int32Array(64);
+    let mapOffsets = new Int32Array(64);
+    let mapNear = new Float64Array(64);
+    let uploadedVertices = null;
+    let uploadedIndices = null;
+    let expireUploads = 0;
+
+    const isMapShader = (all) =>
+      /\bin\s+vec3\s+position\s*;/.test(all) &&
+      /\buniform\s+mat4\s+shadowMat\s*;/.test(all) &&
+      /\buniform\s+mat4\s+viewProjection\s*;/.test(all) &&
+      /\bvec4\s+p\s*=\s*vec4\(\s*position\s*,\s*1\.0?\s*\)\s*;/.test(all) &&
+      /\bgl_Position\s*=\s*viewProjection\s*\*\s*p\s*;/.test(all) &&
+      all.split("gl_Position").length === 2 &&
+      !/\bp(?:\.\w+)?\s*[-+*/]?=[^=]/.test(all.replace(/\bvec4\s+p\s*=/, ""));
+
+    function* splitMap(f, first, step, idx) {
+      const n = idx.length / 3;
+      if (!Number.isInteger(n) || !n) return null;
+      const blocks = new Map();
+      const coords = [[], [], []];
+      const weights = [];
+      const owner = new Uint32Array(n);
+      let prev = NaN;
+      let id = 0;
+      for (let t = 0; t < n; t++) {
+        const a = first + idx[3 * t] * step;
+        const b = first + idx[3 * t + 1] * step;
+        const c = first + idx[3 * t + 2] * step;
+        const x1 = f[b] - f[a], y1 = f[b + 1] - f[a + 1], z1 = f[b + 2] - f[a + 2];
+        const x2 = f[c] - f[a], y2 = f[c + 1] - f[a + 1], z2 = f[c + 2] - f[a + 2];
+        const nx = y1 * z2 - z1 * y2, ny = z1 * x2 - x1 * z2, nz = x1 * y2 - y1 * x2;
+        const sc = 0.02 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+        const x = Math.floor((f[a] + f[b] + f[c]) / 3 - nx * sc);
+        const y = Math.floor((f[a + 1] + f[b + 1] + f[c + 1]) / 3 - ny * sc);
+        const z = Math.floor((f[a + 2] + f[b + 2] + f[c + 2]) / 3 - nz * sc);
+        if (!(x >= -32768 && x < 32768 && y >= -32768 && y < 32768 && z >= -32768 && z < 32768)) return null;
+        const key = x + 65536 * (y + 65536 * z);
+        if (key !== prev) {
+          id = blocks.get(key);
+          if (id === undefined) {
+            id = weights.length;
+            blocks.set(key, id);
+            coords[0].push(x);
+            coords[1].push(y);
+            coords[2].push(z);
+            weights.push(0);
+          }
+          prev = key;
+        }
+        weights[id]++;
+        owner[t] = id;
+        if ((t & 1023) === 1023) yield;
+      }
+      const len = weights.length;
+      const order = new Uint32Array(len);
+      const part = new Uint32Array(len);
+      for (let i = 0; i < len; i++) order[i] = i;
+      const todo = [0, len, n];
+      const sizes = [];
+      let hist = new Uint32Array(128);
+      let work = 0;
+      while (todo.length) {
+        const total = todo.pop(), hi = todo.pop(), lo = todo.pop();
+        let axis = null, span = 0, base = 0;
+        if (total > MAP_PART && hi - lo > 1) {
+          for (const values of coords) {
+            let min = Infinity, max = -Infinity;
+            for (let i = lo; i < hi; i++) {
+              const val = values[order[i]];
+              if (val < min) min = val;
+              if (val > max) max = val;
+              if (!(++work & 4095)) yield;
+            }
+            if (max - min > span) {
+              span = max - min;
+              base = min;
+              axis = values;
+            }
+          }
+        }
+        if (!axis) {
+          for (let i = lo; i < hi; i++) part[order[i]] = sizes.length;
+          sizes.push(total);
+          continue;
+        }
+        if (span >= hist.length) hist = new Uint32Array(span + 1);
+        else hist.fill(0, 0, span + 1);
+        for (let i = lo; i < hi; i++) {
+          const k = order[i];
+          hist[axis[k] - base] += weights[k];
+          if (!(++work & 4095)) yield;
+        }
+        let mid = 0, left = 0;
+        while (left + hist[mid] <= (total >> 1)) left += hist[mid++];
+        if (!left) left = hist[mid++];
+        let cut = lo;
+        for (let i = lo; i < hi; i++) {
+          const k = order[i];
+          if (axis[k] - base < mid) {
+            order[i] = order[cut];
+            order[cut++] = k;
+          }
+          if (!(++work & 4095)) yield;
+        }
+        todo.push(cut, hi, total - left, lo, cut, left);
+      }
+      yield;
+      const parts = sizes.length;
+      const from = new Int32Array(parts);
+      const count = new Int32Array(parts);
+      const box = new Float32Array(6 * parts);
+      const cursor = new Int32Array(parts);
+      const out = new Uint32Array(idx.length);
+      for (let i = 0, at = 0; i < parts; i++) {
+        from[i] = at * 4;
+        cursor[i] = at;
+        count[i] = sizes[i] * 3;
+        at += count[i];
+        const b = 6 * i;
+        box[b] = box[b + 1] = box[b + 2] = Infinity;
+        box[b + 3] = box[b + 4] = box[b + 5] = -Infinity;
+      }
+      for (let t = 0; t < n; t++) {
+        const p = part[owner[t]], b = 6 * p;
+        for (let j = t * 3; j < t * 3 + 3; j++) {
+          const v = idx[j], q = first + v * step;
+          out[cursor[p]++] = v;
+          for (let k = 0; k < 3; k++) {
+            const x = f[q + k];
+            if (x < box[b + k]) box[b + k] = x;
+            if (x > box[b + 3 + k]) box[b + 3 + k] = x;
+          }
+        }
+        if ((t & 1023) === 1023) yield;
+      }
+      idx.set(out);
+      return { parts, from, count, box };
+    }
+
+    function forgetUploads() {
+      uploadedVertices = uploadedIndices = null;
+      expireUploads = 0;
+    }
+
+    function uploadedMap(target, buffer, data) {
+      const n = data.byteLength;
+      if (n <= 120000 || n > 32 * 1024 * 1024 || n % (target === 34962 ? 20 : 12)) return;
+      const copy = { buffer, bytes: new Uint8Array(data).buffer };
+      if (target === 34962) uploadedVertices = copy;
+      else uploadedIndices = copy;
+      if (!expireUploads && typeof setTimeout === "function") expireUploads = setTimeout(forgetUploads, 3000);
+    }
+
+    function dropMap(gl, vao, left) {
+      const map = maps.get(vao);
+      if (map) {
+        if (mapBuffers.get(map.ib) === vao) mapBuffers.delete(map.ib);
+        if (mapBuffers.get(map.vb) === vao) mapBuffers.delete(map.vb);
+        if (map.vao) gl.deleteVertexArray(map.vao);
+        if (map.own) gl.deleteBuffer(map.own);
+      }
+      if (left) maps.set(vao, null);
+      else maps.delete(vao);
+    }
+
+    function changedMap(gl, target) {
+      const b = gl.getParameter(target === 34962 ? 34964 : target === 34963 ? 34965 : target);
+      if (!b) return null;
+      if (uploadedVertices && uploadedVertices.buffer === b) uploadedVertices = null;
+      if (uploadedIndices && uploadedIndices.buffer === b) uploadedIndices = null;
+      const vao = mapBuffers.get(b);
+      const map = vao && maps.get(vao);
+      if (map) dropMap(gl, vao, !!map.job);
+      return b;
+    }
+
+    function readMap(gl, count, ib) {
+      const loc = gl.getAttribLocation(current, "position");
+      const attribs = [];
+      let f, idx;
+      if (loc < 0 || gl.getBufferParameter(gl.ELEMENT_ARRAY_BUFFER, gl.BUFFER_SIZE) !== count * 4) return null;
+      for (let l = gl.getParameter(gl.MAX_VERTEX_ATTRIBS) - 1; l >= 0; l--) {
+        const at = (k) => gl.getVertexAttrib(l, k);
+        if (!at(gl.VERTEX_ATTRIB_ARRAY_ENABLED)) continue;
+        if (at(gl.VERTEX_ATTRIB_ARRAY_INTEGER) || at(gl.VERTEX_ATTRIB_ARRAY_DIVISOR)) return null;
+        attribs.push([
+          l,
+          at(gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING),
+          at(gl.VERTEX_ATTRIB_ARRAY_SIZE),
+          at(gl.VERTEX_ATTRIB_ARRAY_TYPE),
+          at(gl.VERTEX_ATTRIB_ARRAY_NORMALIZED),
+          at(gl.VERTEX_ATTRIB_ARRAY_STRIDE),
+          gl.getVertexAttribOffset(l, gl.VERTEX_ATTRIB_ARRAY_POINTER)
+        ]);
+      }
+      const pos = attribs.find((a) => a[0] === loc);
+      if (!pos) return null;
+      const vb = pos[1];
+      const stride = pos[5] || 12;
+      const first = pos[6];
+      if (!vb || pos[2] !== 3 || pos[3] !== gl.FLOAT || (stride & 3) || (first & 3)) return null;
+      const was = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+      try {
+        const size = gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE);
+        if (
+          uploadedVertices && uploadedVertices.buffer === vb && uploadedVertices.bytes.byteLength === size &&
+          uploadedIndices && uploadedIndices.buffer === ib && uploadedIndices.bytes.byteLength === count * 4
+        ) {
+          f = new Float32Array(uploadedVertices.bytes);
+          idx = new Uint32Array(uploadedIndices.bytes);
+          if (expireUploads && typeof clearTimeout === "function") clearTimeout(expireUploads);
+          forgetUploads();
+        } else {
+          f = new Float32Array(size >> 2);
+          gl.getBufferSubData(gl.ARRAY_BUFFER, 0, f);
+        }
+      } finally {
+        gl.bindBuffer(gl.ARRAY_BUFFER, was);
+      }
+      if (!idx) {
+        idx = new Uint32Array(count);
+        gl.getBufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, idx);
+      }
+      return { total: count, ib, vb, loc, attribs, idx, job: splitMap(f, first >> 2, stride >> 2, idx), vao: null, own: null };
+    }
+
+    function buildMap(gl, map, split, engineVao) {
+      const was = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+      map.engineVao = engineVao;
+      map.vao = gl.createVertexArray();
+      map.own = gl.createBuffer();
+      if (!map.vao || !map.own) throw new Error("Map allocation failed");
+      try {
+        gl.bindVertexArray(map.vao);
+        for (const [l, buffer, size, type, norm, stride, offset] of map.attribs) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+          gl.enableVertexAttribArray(l);
+          gl.vertexAttribPointer(l, size, type, norm, stride, offset);
+        }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, map.own);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, map.idx, gl.STATIC_DRAW);
+        if (gl.getBufferParameter(gl.ELEMENT_ARRAY_BUFFER, gl.BUFFER_SIZE) !== map.idx.byteLength) {
+          throw new Error("Map upload failed");
+        }
+      } finally {
+        gl.bindVertexArray(engineVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, was);
+      }
+      Object.assign(map, split, { multi: gl.getExtension("WEBGL_multi_draw") });
+      map.idx = map.attribs = map.job = null;
+      if (mapCounts.length < map.parts) {
+        mapCounts = new Int32Array(map.parts);
+        mapOffsets = new Int32Array(map.parts);
+        mapNear = new Float64Array(map.parts);
+      }
+    }
+
+    function mapOf(gl, count) {
+      const vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+      let map = vao ? maps.get(vao) : null;
+      if (map === null) return null;
+      const ib = gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING);
+      if (map && (map.total !== count || map.ib !== ib || map.vb !== gl.getVertexAttrib(map.loc, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING))) {
+        dropMap(gl, vao);
+        map = undefined;
+      }
+      if (map && !map.job) return map;
+      let step = null;
+      try {
+        if (!map) {
+          map = readMap(gl, count, ib);
+          if (map) {
+            mapBuffers.set(map.ib, vao);
+            mapBuffers.set(map.vb, vao);
+          }
+        } else {
+          const end = performance.now() + 0.6;
+          do step = map.job.next(); while (!step.done && performance.now() < end);
+          if (step.done && !step.value) map = null;
+          else if (step.done) buildMap(gl, map, step.value, vao);
+        }
+      } catch (_) {
+        map = null;
+      }
+      if (!map) dropMap(gl, vao, true);
+      else if (!step) maps.set(vao, map);
+      return map && !map.job ? map : null;
+    }
+
+    function drawMap(gl, draw, map, m, engineVao) {
+      const { box, from, count } = map;
+      const xa = m[0], xb = m[4], xc = m[8], xd = m[12];
+      const ya = m[1], yb = m[5], yc = m[9], yd = m[13];
+      const wa = m[3], wb = m[7], wc = m[11], wd = m[15];
+      const ea = yb * wc - yc * wb, eb = yc * wa - ya * wc, ec = ya * wb - yb * wa;
+      const det = xa * ea + xb * eb + xc * ec;
+      const eye = Math.abs(det) > 1e-6;
+      const ex = eye ? -(xd * ea + yd * (wb * xc - wc * xb) + wd * (xb * yc - xc * yb)) / det : 0;
+      const ey = eye ? -(xd * eb + yd * (wc * xa - wa * xc) + wd * (xc * ya - xa * yc)) / det : 0;
+      const ez = eye ? -(xd * ec + yd * (wa * xb - wb * xa) + wd * (xa * yb - xb * ya)) / det : 0;
+      const E = mapEdges;
+      for (let k = 0; k < 5; k++) {
+        for (let c = 0; c < 4; c++) E[4 * k + c] = m[4 * c + 3] + ((k & 1) ? -1 : 1) * m[4 * c + (k >> 1)];
+      }
+      let n = 0;
+      for (let p = 0, b = 0; p < map.parts; p++, b += 6) {
+        const x0 = box[b], y0 = box[b + 1], z0 = box[b + 2];
+        const x1 = box[b + 3], y1 = box[b + 4], z1 = box[b + 5];
+        let out = false;
+        for (let k = 0; k < 20 && !out; k += 4) {
+          const A = E[k], B = E[k + 1], C = E[k + 2], D = E[k + 3];
+          out = A * (A > 0 ? x1 : x0) + B * (B > 0 ? y1 : y0) + C * (C > 0 ? z1 : z0) + D < -1e-3 * (1 + Math.abs(D));
+        }
+        if (out) continue;
+        let near = 0;
+        let i = n++;
+        if (eye) {
+          const dx = Math.max(x0 - ex, 0, ex - x1);
+          const dy = Math.max(y0 - ey, 0, ey - y1);
+          const dz = Math.max(z0 - ez, 0, ez - z1);
+          near = dx * dx + dy * dy + dz * dz;
+          for (; i > 0 && mapNear[i - 1] > near; i--) {
+            mapNear[i] = mapNear[i - 1];
+            mapCounts[i] = mapCounts[i - 1];
+            mapOffsets[i] = mapOffsets[i - 1];
+          }
+        }
+        mapNear[i] = near;
+        mapCounts[i] = count[p];
+        mapOffsets[i] = from[p];
+      }
+      if (!n) return;
+      try {
+        gl.bindVertexArray(map.vao);
+        if (map.multi) {
+          try {
+            return map.multi.multiDrawElementsWEBGL(gl.TRIANGLES, mapCounts, 0, gl.UNSIGNED_INT, mapOffsets, 0, n);
+          } catch (_) {
+            map.multi = null;
+          }
+        }
+        for (let i = 0; i < n; i++) draw.call(gl, gl.TRIANGLES, mapCounts[i], gl.UNSIGNED_INT, mapOffsets[i]);
+      } finally {
+        gl.bindVertexArray(engineVao);
+      }
+    }
+
+    wrap("shaderSource", (f0) => function (sh, text) {
+      try { sources.set(sh, String(text)); } catch (_) {}
+      return f0.apply(this, arguments);
+    });
+    wrap("attachShader", (f0) => function (p, sh) {
+      try {
+        if (!attached.has(p)) attached.set(p, []);
+        attached.get(p).push(sh);
+      } catch (_) {}
+      return f0.apply(this, arguments);
+    });
+    wrap("linkProgram", (f0) => function (p) {
+      try {
+        const list = attached.get(p) || [];
+        const all = list.map((sh) => sources.get(sh) || "").join("\n");
+        if (isMapShader(all)) mapProgs.set(p, { view: new Float32Array(16), known: false });
+      } catch (_) {}
+      return f0.apply(this, arguments);
+    });
+    wrap("useProgram", (f0) => function (p) {
+      current = p;
+      return f0.apply(this, arguments);
+    });
+    wrap("getUniformLocation", (f0) => function (p, name) {
+      const loc = f0.apply(this, arguments);
+      if (loc && name === "viewProjection") {
+        const rec = mapProgs.get(p);
+        if (rec) mapViews.set(loc, rec);
+      }
+      return loc;
+    });
+    wrap("uniformMatrix4fv", (f0) => function (loc, flip, m) {
+      const rec = loc && mapViews.get(loc);
+      if (rec) {
+        rec.known = !flip && !!m && m.length === 16 && !arguments[3] && (!arguments[4] || arguments[4] === 16);
+        if (rec.known) rec.view.set(m);
+      }
+      return f0.apply(this, arguments);
+    });
+    for (const name of ["bufferData", "bufferSubData"]) {
+      wrap(name, (f0) => function (target, data, usage) {
+        const r = f0.apply(this, arguments);
+        if (this === glMain && (target === 34962 || target === 34963 || target === 36663 || target === 36662)) {
+          try {
+            const b = changedMap(this, target);
+            if (b && self.__shCfg && self.__shCfg.fastMap !== false && name === "bufferData" && arguments.length === 3 && usage === 35044 && (target === 34962 || target === 34963) && data instanceof Uint8Array) {
+              uploadedMap(target, b, data);
+            }
+          } catch (_) {}
+        }
+        return r;
+      });
+    }
+    wrap("copyBufferSubData", (f0) => function (src, dest) {
+      const r = f0.apply(this, arguments);
+      if (this === glMain && (dest === 34962 || dest === 34963 || dest === 36662 || dest === 36663)) {
+        try { changedMap(this, dest); } catch (_) {}
+      }
+      return r;
+    });
+    wrap("deleteVertexArray", (f0) => function (vao) {
+      try { if (vao && maps.get(vao)) dropMap(this, vao); } catch (_) {}
+      return f0.apply(this, arguments);
+    });
+    wrap("drawElements", (f0) => function (mode, count, type, offset) {
+      if (count > 3e4 && count % 3 === 0 && self.__shCfg && self.__shCfg.fastMap !== false && mode === 4 && type === 5125 && offset === 0 && this === glMain) {
+        const rec = current && mapProgs.get(current);
+        let map = null;
+        if (rec && rec.known) {
+          try { map = mapOf(this, count); } catch (_) {}
+        }
+        if (map) return drawMap(this, f0, map, rec.view, map.engineVao);
+      }
+      return f0.apply(this, arguments);
+    });
+
+    // Faster Screen Clearing (NVIDIA Direct3D11)
+    const NEAR = 1 / 8;
+    const target = (gl) => gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    const quick = () => !!(self.__shCfg && self.__shCfg.fastClear !== false) && /nvidia.*direct3d ?11/i.test(gpuName);
+    let drawing = null;
+    let sky = false;
+    let covered = null;
+    let split = 0;
+
+    wrap("clear", (f0) => function (bits) {
+      if (bits === 16640) {
+        if (!gpuName) readGpuName(this);
+        drawing = quick() ? target(this) : null;
+        split = drawing && drawing === covered ? 1 : 0;
+        sky = false;
+        if (split) {
+          this.depthRange(NEAR, 1);
+          return f0.call(this, 256);
+        }
+      } else if (bits === 256 && split === 1 && target(this) === drawing) {
+        split = 2;
+        return this.depthRange(0, NEAR);
+      }
+      return f0.apply(this, arguments);
+    });
+    wrap("bindTexture", (f0) => function (kind) {
+      if (kind === 34067) sky = true;
+      return f0.apply(this, arguments);
+    });
+    wrap("blitFramebuffer", (f0) => function () {
+      if (split) this.depthRange(0, 1);
+      covered = sky ? drawing : null;
+      split = 0;
+      return f0.apply(this, arguments);
+    });
+    wrap("invalidateFramebuffer", (f0) => function (kind) {
+      if (kind === 36008 && quick()) return;
+      return f0.apply(this, arguments);
+    });
+  }
+  window.__shInstallWorkerGlOptimizations = installWorkerGlOptimizations;
+
   function buildRustBootstrapSource(absWorkerUrl, initCfg) {
     return `(async function(){
 self.__shCfg=${JSON.stringify(initCfg)};
 const nRAF="function"==typeof requestAnimationFrame?requestAnimationFrame.bind(self):cb=>setTimeout(()=>cb(performance.now()),16);
-let mc=null,lastAt=0,nextCapAt=0;
+let mc=null,mcQ=[],lastAt=0,nextCapAt=0,lastAckAt=performance.now(),framesSinceAck=0,softBurst=0;
 self.__shResScale=function(w,h){
   const c=self.__shCfg;
   if(!c.renderScaleEnabled)return 1;
@@ -1070,33 +1538,59 @@ self.__shResScale=function(w,h){
 };
 function scheduleFast(cb){
   if(typeof MessageChannel==="function"){
-    if(!mc)mc=new MessageChannel();
-    mc.port1.onmessage=()=>cb(performance.now());
+    if(!mc){
+      mc=new MessageChannel();
+      mc.port1.onmessage=()=>{const fn=mcQ.shift();if(fn)fn(performance.now());};
+    }
+    mcQ.push(cb);
     mc.port2.postMessage(null);
   }else setTimeout(()=>cb(performance.now()),0);
 }
+function paceOnRaf(cb,cap){
+  const interval=1000/cap,jitter=Math.min(1.6,interval*0.22);
+  const tick=now=>{
+    const t=now>0?now:performance.now();
+    if(nextCapAt<=0||t-nextCapAt>interval*2)nextCapAt=t+interval;
+    else if(t+jitter<nextCapAt)return nRAF(tick);
+    else nextCapAt+=interval;
+    cb(t);
+  };
+  return nRAF(tick);
+}
 self.__shNextFrame=function(cb){
   const c=self.__shCfg;
-  if(c.hidden&&c.bgGpuSaver)return setTimeout(()=>cb(performance.now()),500);
+  if(c.hidden&&c.bgGpuSaver){nextCapAt=0;softBurst=0;return setTimeout(()=>cb(performance.now()),500);}
   if(!c.uncapFps){
+    softBurst=0;
     const cap=c.defaultFpsCap>=30?c.defaultFpsCap:(c.driverVsyncBypassed&&c.monitorHz>=30?c.monitorHz:0);
     if(cap<=0){nextCapAt=0;return nRAF(cb);}
-    const interval=1000/cap,jitter=Math.min(1.6,interval*0.22);
-    const tick=now=>{
-      const t=now>0?now:performance.now();
-      if(nextCapAt<=0||t-nextCapAt>interval*2)nextCapAt=t+interval;
-      else if(t+jitter<nextCapAt)return nRAF(tick);
-      else nextCapAt+=interval;
-      cb(t);
-    };
-    return nRAF(tick);
+    return paceOnRaf(cb,cap);
+  }
+  const cap=(!c.pointerLocked&&c.menuFps>0)?c.menuFps:(c.targetFps>0?c.targetFps:0);
+  if(c.nativeUncapActive||c.driverVsyncBypassed){
+    softBurst=0;
+    if(cap<=0){nextCapAt=0;return nRAF(cb);}
+    return paceOnRaf(cb,cap);
   }
   nextCapAt=0;
-  const cap=(!c.pointerLocked&&c.menuFps>0)?c.menuFps:(c.targetFps>0?c.targetFps:0);
-  if(cap<=0)return scheduleFast(now=>{lastAt=now;cb(now);});
-  const interval=1000/cap,rem=interval-(performance.now()-lastAt);
-  if(rem>=1.2)return setTimeout(()=>scheduleFast(now=>{lastAt=now;cb(now);}),Math.max(1,Math.floor(rem-0.5)));
-  return scheduleFast(now=>{lastAt=now;cb(now);});
+  const now=performance.now();
+  if(framesSinceAck>=8&&now-lastAckAt>250){
+    softBurst=0;
+    return nRAF(t=>{lastAt=t>0?t:performance.now();cb(lastAt);});
+  }
+  const softCap=cap>0?Math.min(cap,360):360;
+  const interval=1000/softCap;
+  const rem=interval-(now-lastAt);
+  const run=t=>{lastAt=t>0?t:performance.now();framesSinceAck++;cb(lastAt);};
+  if(rem>=1.0){
+    softBurst=0;
+    return setTimeout(()=>run(performance.now()),Math.max(1,Math.floor(rem)));
+  }
+  if(++softBurst>=4){
+    softBurst=0;
+    return setTimeout(()=>run(performance.now()),1);
+  }
+  return scheduleFast(run);
 };
 const GROUPS=[
   ["hideShellBurst",[[0,0],[3,0],[4,0],[5,0],[6,0]]],
@@ -1132,6 +1626,7 @@ self.__shApplyParticlesToEngine=function(eng,gameOver){
   }
   createImageBitmap(oc).then(b=>{try{if(eng.match&&(!eng.match.game||eng.match.game===g))g.set_particle_atlas(b);}finally{b.close();}}).catch(()=>{});
 };
+(${installWorkerGlOptimizations.toString()})();
 const patchFn=${window.__shPatchRustWorker.toString()};
 const q=[];
 self.onmessage=ev=>q.push(ev);
@@ -1148,8 +1643,15 @@ try{
 const realOnMsg=self.onmessage;
 self.onmessage=ev=>{
   const d=ev&&ev.data;
+  if(Array.isArray(d)&&d[0]==="__shAck"){
+    lastAckAt=performance.now();
+    framesSinceAck=0;
+    return;
+  }
   if(Array.isArray(d)&&d[0]==="__shCfg"){
     Object.assign(self.__shCfg,d[1]||{});
+    lastAckAt=performance.now();
+    framesSinceAck=0;
     self.__shOnCfg&&self.__shOnCfg(self.__shCfg);
     return;
   }
@@ -1159,6 +1661,7 @@ self.__shOnCfg&&self.__shOnCfg(self.__shCfg);
 while(q.length)self.onmessage(q.shift());
 })();`;
   }
+  window.__shBuildRustBootstrap = buildRustBootstrapSource;
 
   let activeRust = null;
   window.__shSyncRustWorker = function () {
@@ -1169,6 +1672,24 @@ while(q.length)self.onmessage(q.shift());
     document.addEventListener("visibilitychange", () => window.__shSyncRustWorker());
     document.addEventListener("pointerlockchange", () => window.__shSyncRustWorker());
   }
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("focus", () => window.__shSyncRustWorker());
+    window.addEventListener("pageshow", () => window.__shSyncRustWorker());
+  }
+  const boundContexts = typeof WeakSet === "function" ? new WeakSet() : null;
+  window.__shPoll(() => {
+    if (!boundContexts || typeof document === "undefined" || !document.querySelector) return;
+    const c = document.querySelector("#rustCanvas, #canvas");
+    if (!c || boundContexts.has(c) || typeof c.addEventListener !== "function") return;
+    boundContexts.add(c);
+    c.addEventListener("webglcontextlost", (e) => {
+      try { if (e && typeof e.preventDefault === "function") e.preventDefault(); } catch (_) {}
+      window.__shToast && window.__shToast("Graphics context reset — recovering...", { type: "warn", ms: 4000 });
+    });
+    c.addEventListener("webglcontextrestored", () => {
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    });
+  }, 1500, { inMatch: true });
 
   function resolveAbsUrl(href) {
     try {
@@ -1209,8 +1730,24 @@ while(q.length)self.onmessage(q.shift());
         window.__shActiveRustWorker = activeRust;
         const getClient = (id) => {
           let c = clients.get(id);
-          if (!c) clients.set(id, (c = { slow: { roster: [] }, hud: null }));
+          if (!c) clients.set(id, (c = { slow: { roster: [] }, hud: null, lastHudStr: "", lastSlowStr: "" }));
           return c;
+        };
+        let ackPending = false;
+        let lastAckSentAt = 0;
+        const scheduleAck = () => {
+          if (ackPending) return;
+          const now = performance.now();
+          if (now - lastAckSentAt < 100) return;
+          ackPending = true;
+          const raf = (window.__shNativeRAF && window.__shNativeRAF.request) || window.requestAnimationFrame;
+          const send = () => {
+            ackPending = false;
+            lastAckSentAt = performance.now();
+            try { nativePost(["__shAck"]); } catch (_) {}
+          };
+          if (typeof raf === "function") raf(send);
+          else setTimeout(send, 16);
         };
         w.postMessage = function (msg) {
           try {
@@ -1232,9 +1769,11 @@ while(q.length)self.onmessage(q.shift());
         w.addEventListener("message", (ev) => {
           const msg = ev && ev.data;
           if (!Array.isArray(msg) || msg[0] !== "frame") return;
+          scheduleAck();
           try {
             const c = getClient(msg[1]);
-            if (typeof msg[4] === "string" && msg[4]) {
+            if (typeof msg[4] === "string" && msg[4] && msg[4] !== c.lastHudStr) {
+              c.lastHudStr = msg[4];
               c.hud = JSON.parse(msg[4]);
               if (c.hud && typeof c.hud === "object") {
                 const prevGun = window.__shState.gunClass;
@@ -1254,7 +1793,8 @@ while(q.length)self.onmessage(q.shift());
                 }
               }
             }
-            if (typeof msg[5] === "string" && msg[5]) {
+            if (typeof msg[5] === "string" && msg[5] && msg[5] !== c.lastSlowStr) {
+              c.lastSlowStr = msg[5];
               c.slow = JSON.parse(msg[5]);
               window.__shRoster(c);
             }

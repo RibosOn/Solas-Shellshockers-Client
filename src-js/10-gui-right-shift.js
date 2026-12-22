@@ -38,7 +38,7 @@
     id: "uncap-fps",
     section: "performance",
     name: "Uncap FPS & Frame Pacer",
-    description: "Off by default (FPS automatically caps to your monitor's refresh rate, e.g. 60Hz = 60 FPS, 144Hz = 144 FPS, 240Hz = 240 FPS). Turn on to uncap beyond monitor Hz.",
+    description: "Off by default (FPS automatically caps to your monitor's refresh rate, e.g. 60Hz = 60 FPS, 144Hz = 144 FPS, 240Hz = 240 FPS). Turn on to uncap using native compositor uncapping (relaunch for --disable-frame-rate-limit) with automatic freeze-prevention backpressure.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
@@ -78,7 +78,7 @@
       const hz = window.__shEffectiveMonitorHz ? window.__shEffectiveMonitorHz() : 0;
       const man = Math.max(0, Math.min(360, Number(mod.values && mod.values.defaultFpsCap) || 0));
       const modeText = mod.enabled
-        ? (window.__shPerfState.targetFps > 0 ? `Uncapped (Target ${window.__shPerfState.targetFps} FPS)` : "Uncapped (Unlimited)")
+        ? (window.__shPerfState.targetFps > 0 ? `Uncapped (Target ${window.__shPerfState.targetFps} FPS, freeze-safe)` : (window.__shPerfState.nativeUncapActive ? "Uncapped (Native compositor)" : "Uncapped (Soft-capped w/ backpressure; relaunch for native)"))
         : (man >= 30 ? `Capped (${man} FPS manual override)` : `Auto Monitor Refresh Rate (${hz >= 30 ? hz + " Hz / " + hz + " FPS" : "Hardware VSync"})`);
       info.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--solas-muted);"><span>Detected Display Refresh</span><strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${hz >= 30 ? hz + " Hz" : "Measuring VSync..."}</strong></div><div style="margin-top:4px;font-size:11px;color:var(--solas-muted);">Active Cap: <span style="color:var(--solas-text);">${modeText}</span></div>`;
       container.appendChild(info);
@@ -113,6 +113,40 @@
     }
   });
 
+  R.registerMod({
+    id: "fast-map-drawing",
+    section: "performance",
+    name: "Faster Map Drawing",
+    description: "Draws only visible map sections nearest-first using spatial chunking and frustum culling to boost FPS with identical visuals.",
+    defaultEnabled: true,
+    defaultBind: "",
+    onEnable() {
+      window.__shPerfState.fastMap = true;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    },
+    onDisable() {
+      window.__shPerfState.fastMap = false;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    }
+  });
+
+  R.registerMod({
+    id: "fast-screen-clearing",
+    section: "performance",
+    name: "Faster Screen Clearing",
+    description: "Skips redundant color/depth clears and framebuffer invalidations on NVIDIA Direct3D11 GPUs for higher FPS with no visual change.",
+    defaultEnabled: true,
+    defaultBind: "",
+    onEnable() {
+      window.__shPerfState.fastClear = true;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    },
+    onDisable() {
+      window.__shPerfState.fastClear = false;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    }
+  });
+
   const MAX_SYS_RAM_MB = Math.max(1024, Number(window.__shTotalRamMb) || 8192);
   const DEFAULT_RAM_MB = Math.min(MAX_SYS_RAM_MB, Math.max(300, Number(window.__shPerfState.maxRamMb) || 2048));
   let ramWatchdogId = null;
@@ -141,13 +175,26 @@
     return clamped;
   }
 
+  let trimmedWhileHidden = false;
   function startRamWatchdog() {
     if (ramWatchdogId) return;
     ramWatchdogId = setInterval(() => {
       const m = R.getMod("ram-optimizer");
       if (!m || !m.enabled) return;
-      applyRamLimit(window.__shPerfState.maxRamMb || DEFAULT_RAM_MB, false);
-    }, 10000);
+      if (!document.hidden) trimmedWhileHidden = false;
+      if (document.pointerLockElement) return;
+      const clamped = Math.max(300, Math.min(MAX_SYS_RAM_MB, Math.round(Number(window.__shPerfState.maxRamMb) || DEFAULT_RAM_MB)));
+      const pm = typeof performance !== "undefined" && performance.memory;
+      const heapHigh = !!(pm && pm.usedJSHeapSize > clamped * 1024 * 1024 * 0.92);
+      const shouldTrimHidden = !!(document.hidden && !trimmedWhileHidden);
+      if (shouldTrimHidden || heapHigh) {
+        if (shouldTrimHidden) trimmedWhileHidden = true;
+        if (window.__shClearThumbCaches) window.__shClearThumbCaches();
+        if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+          try { window.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
+        }
+      }
+    }, 30000);
   }
 
   function stopRamWatchdog() {
