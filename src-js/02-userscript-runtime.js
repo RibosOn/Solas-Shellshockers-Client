@@ -6,6 +6,75 @@ window.ShellHelperGM = (function () {
   const liveStyles = new Map(); // scriptId -> Set<HTMLStyleElement>
   const menuCommands = new Map(); // scriptId -> Array<{ id, caption, fn }>
   const ranScripts = new Set();
+  let blockedDiskScripts = [];
+
+  // ---------------------------------------------------------------------------
+  // Solas Anti-Cheat Scanner (Blocks aimbot, ESP, wallhack & exploit scripts)
+  // ---------------------------------------------------------------------------
+  const CHEAT_META_SIGNATURES = [
+    { rx: /\b(shellhax|libertymutual|statefarm\s*client|statefarmclient)\b/i, label: "Known cheat client signature" },
+    { rx: /\b(caringjellyemu|onlypuppy7\/libertymutual|hydroflame52\d*\/statefarm)\b/i, label: "Known cheat client repository/author" },
+    { rx: /\b(aimbot|aimlock|silent[\s_-]*aim|semi[\s_-]*silent|wallhack|triggerbot|spinbot)\b/i, label: "Aimbot / Wallhack feature" },
+    { rx: /\b(anti[\s_-]*bloom|no[\s_-]*spread|esp\s*\+\s*aim|aimbot\s*\+\s*esp)\b/i, label: "Anti-bloom / Cheat overlay signature" }
+  ];
+
+  const CHEAT_CODE_SIGNATURES = [
+    { rx: /\b(aimbot|aimlock|silentAim|semiSilent|silentSync|autoAim|autoFire|grenadeMax|antiBloom|bloomSmooth|aimbotAntiSnap|antiSneak|playerESP|ammoESP|grenadeESP|itemEsp|enableAimbot|enableESP|enableTracers)\b/i, label: "Cheat module identifier" },
+    { rx: /\b(SSH_SERVERSYNC|predictPositionSF|calcAimAngles|dirToYawPitch|setToYawPitch|forceMainThreadEngine|realPointerListener|set_mouse_params|beforeFiring|rayCollidesWithPlayer|coordsForYawPitch|computeSilentAngles)\b/, label: "Known aimbot/exploit hook" },
+    { rx: /["']Worker unavailable["']/, label: "Rust worker blocking exploit" }
+  ];
+
+  function scanScriptForCheats(code, meta) {
+    const src = String(code || "");
+    const m = meta || parseMeta(src);
+    const metaText = [m.name, m.namespace, m.author, m.description].filter(Boolean).join(" \n ");
+    const reasons = [];
+    const pushReason = (r) => { if (!reasons.includes(r)) reasons.push(r); };
+
+    // 1. High-confidence metadata & identifier rules
+    for (const rule of CHEAT_META_SIGNATURES) {
+      if (rule.rx.test(metaText)) pushReason(rule.label);
+    }
+    for (const rule of CHEAT_CODE_SIGNATURES) {
+      if (rule.rx.test(src)) pushReason(rule.label);
+    }
+
+    // 2. High-confidence engine exploit rules
+    if (/WebAssembly\s*\.\s*instantiate(Streaming)?/.test(src) && /\b(game_mouse_move|game_frame)\b/.test(src)) {
+      pushReason("WASM engine aim/frame hooking");
+    }
+    if (/Worker\s*\.\s*prototype\s*\.\s*postMessage/.test(src) && /["'](set_look|mouse_move)["']/.test(src)) {
+      pushReason("Worker camera/mouse injection");
+    }
+    if (/arr\s*\[\s*0\s*\]\s*===?\s*49\b/.test(src) && /arr\s*\[\s*1\s*\]\s*=\s*255\b/.test(src)) {
+      pushReason("Binary grenade packet tampering");
+    }
+    if (/arr\s*\[\s*0\s*\]\s*===?\s*39\b/.test(src) && /constructChatPacket/.test(src)) {
+      pushReason("Binary WebSocket packet spam exploit");
+    }
+
+    // 3. Behavioral heuristics (requires 2+ independent signals to avoid false positives)
+    const signals = [];
+    if (/\b(hud\.positions|hud\.roster|ss\.players|yourPlayer)\b/.test(src)) signals.push("entity enumeration");
+    if (/\b(worldToScreen|BOX_EDGES|CreateLineSystem|pierceWalls|setDepthFunction|forceWireframe|renderingGroupId)\b/.test(src)) signals.push("ESP/wallhack rendering");
+    if (/\b(bodyMesh\.scaling|eggSize)\b/.test(src)) signals.push("hitbox/model scaling");
+    if (/\b(calcYaw|calculateYaw|calculatePitch|radianDiff|radianAngleDiff)\b/.test(src) && /\b(movementX|mouse_move|set_look)\b/.test(src)) signals.push("automated camera aiming");
+    if (signals.length >= 2) {
+      pushReason(`Cheat behavior pattern (${signals.join(" + ")})`);
+    }
+
+    return {
+      blocked: reasons.length > 0,
+      name: m.name || "Untitled Userscript",
+      reasons
+    };
+  }
+
+  function warnBlockedScript(scan) {
+    const msg = `Blocked by Solas Anti-Cheat: "${scan.name}" cannot be added as a script (${scan.reasons.join("; ")}).`;
+    if (window.__shToast) window.__shToast(msg, { type: "err", ms: 8000 });
+    try { console.warn("[Solas Anti-Cheat]", msg); } catch (_) {}
+  }
 
   function parseMeta(code) {
     const meta = {
@@ -83,11 +152,22 @@ window.ShellHelperGM = (function () {
     }
     const list = loadStoredList();
     const byId = new Map(list.map((s) => [s.id, s]));
+    const nextBlocked = [];
     let changed = false;
     for (const d of nativeInfo.diskScripts) {
       if (!d || !d.filename || !d.code) continue;
-      const id = "disk:" + d.filename;
       const meta = parseMeta(d.code);
+      const scan = scanScriptForCheats(d.code, meta);
+      if (scan.blocked) {
+        nextBlocked.push({ filename: d.filename, name: scan.name, reasons: scan.reasons });
+        if (byId.has("disk:" + d.filename)) {
+          const rmIdx = list.findIndex((s) => s.id === "disk:" + d.filename);
+          if (rmIdx >= 0) { list.splice(rmIdx, 1); changed = true; }
+        }
+        warnBlockedScript(scan);
+        continue;
+      }
+      const id = "disk:" + d.filename;
       const prev = byId.get(id);
       if (!prev) {
         list.push({
@@ -106,6 +186,7 @@ window.ShellHelperGM = (function () {
         changed = true;
       }
     }
+    blockedDiskScripts = nextBlocked;
     if (changed) saveStoredList(list);
     return list;
   }
@@ -288,6 +369,13 @@ window.ShellHelperGM = (function () {
     if (!entry || !entry.enabled) return false;
     if (!force && ranScripts.has(entry.id)) return false;
     const meta = entry.meta || parseMeta(entry.code);
+    const scan = scanScriptForCheats(entry.code, meta);
+    if (scan.blocked) {
+      entry.enabled = false;
+      entry.lastError = "Blocked by Solas Anti-Cheat: " + scan.reasons.join("; ");
+      warnBlockedScript(scan);
+      return false;
+    }
     if (!urlMatches(meta)) return false;
 
     ranScripts.add(entry.id);
@@ -329,6 +417,12 @@ window.ShellHelperGM = (function () {
   function installScript(code, opts) {
     opts = opts || {};
     const meta = parseMeta(code);
+    const scan = scanScriptForCheats(code, meta);
+    if (scan.blocked) {
+      warnBlockedScript(scan);
+      document.dispatchEvent(new Event("sh:userscripts-updated"));
+      return { blocked: true, name: scan.name, reasons: scan.reasons };
+    }
     const list = loadStoredList();
     const id = opts.id || ("usr:" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     const entry = {
@@ -417,6 +511,8 @@ window.ShellHelperGM = (function () {
       return entry ? executeEntry(entry, true) : false;
     },
     getMenuCommands: (id) => menuCommands.get(id) || [],
-    isRunning: (id) => ranScripts.has(id)
+    isRunning: (id) => ranScripts.has(id),
+    scanScript: scanScriptForCheats,
+    getBlockedScripts: () => blockedDiskScripts.slice()
   };
 })();

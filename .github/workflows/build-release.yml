@@ -53,4 +53,3 @@ jobs:
             target/release/solasclient.exe
             target/release/WebView2Loader.dll
             solascore.user.js
-            solas_photobooth.html

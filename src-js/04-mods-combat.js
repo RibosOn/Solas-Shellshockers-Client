@@ -388,6 +388,15 @@
   // ---------------------------------------------------------------------------
   // 4. Hide Sniper Scope Lines
   // ---------------------------------------------------------------------------
+  // Solid black outer mask with a clean transparent circular lens cutout (zero lines inside)
+  const CLEAN_SCOPE_MASK_SVG = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">' +
+    '<defs><mask id="lens"><rect width="1000" height="1000" fill="#fff"/>' +
+    '<circle cx="500" cy="500" r="468" fill="#000"/></mask></defs>' +
+    '<rect width="1000" height="1000" fill="#000" mask="url(#lens)"/>' +
+    '<circle cx="500" cy="500" r="468" fill="none" stroke="#000" stroke-width="6"/></svg>'
+  );
+
   function applyScopeLinesCss() {
     const mod = R.getMod("hide-scope-lines");
     if (!mod || !mod.enabled) {
@@ -398,6 +407,10 @@
     window.__shPerfState.hideScopeLines = true;
     const v = mod.values || {};
     const rules = [];
+    if (v.hideScopeGraphicLines !== false) {
+      // Keep the black outer scope circle intact while stripping the crosshair lines baked into #maskmiddle
+      rules.push(`#maskmiddle { background: url("${CLEAN_SCOPE_MASK_SVG}") center center / contain no-repeat !important; }`);
+    }
     if (v.hideCrosshairLines !== false) {
       rules.push('html.solas-scoped #crosshairContainer, html.solas-scoped .crosshair, body:has(#scopeBorder[style*="flex"]) #crosshairContainer, body:has(#scopeBorder[style*="flex"]) .crosshair { display: none !important; visibility: hidden !important; opacity: 0 !important; }');
     }
@@ -414,11 +427,12 @@
     id: "hide-scope-lines",
     section: "combat",
     name: "Hide Sniper Scope Lines",
-    description: "Hides scope crosshair lines (and optional AUG red-dot / center dot) while scoped without removing the black outer scope circle.",
+    description: "Removes the crosshair lines inside the sniper scope lens while keeping the black outer circle intact (plus optional AUG red-dot / center dot hide).",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
-      { key: "hideCrosshairLines", label: "Hide Crosshair Lines While Scoped", type: "bool", def: true },
+      { key: "hideScopeGraphicLines", label: "Remove Scope Crosshair Lines (Keep Black Circle)", type: "bool", def: true },
+      { key: "hideCrosshairLines", label: "Hide Dynamic Crosshair Lines While Scoped", type: "bool", def: true },
       { key: "hideRedDot", label: "Hide Tri-Hard (AUG) Red-Dot Reticle", type: "bool", def: true },
       { key: "hideCenterDot", label: "Hide Center Dot While Scoped", type: "bool", def: false }
     ],

@@ -46,8 +46,8 @@ These are all the external addresses the client code contacts.
 | `discord.com/api/webhooks/...` | **Only** when you press **Send** in the Feedback box | Username you typed, your message, category, window size, platform, and your average FPS / ping / map-time numbers | Feedback to the developer. See section 5 |
 | Discord webhook **you** paste in HUD & Stats | Only if you set one up yourself | Match K/D tables you chose to share | Optional stats sharing to your own Discord |
 | `raw.githubusercontent.com` / `cdn.jsdelivr.net` | Only if you select a Valorant kill-sound pack | Nothing but a normal file request | Downloads the sound/banner files from a **pinned** commit of a public repo |
-| `x.yolkbot.xyz` | Only when you open the 3D Photobooth or Item Organizer | Nothing but a normal file request | Item catalog and 3D models (the same public asset server the original photobooth used) |
-| `cdn.jsdelivr.net`, `www.gstatic.com` | Only when you open the Photobooth | Normal file request | Three.js, Preact and Google's Draco decoder libraries |
+| `x.yolkbot.xyz` | Only when you open the Item Organizer | Nothing but a normal file request | Item catalog metadata & thumbnails |
+| `wss://188.245.41.10` | When Friends Chat (credits to saad) is active | Your player ID, display name, and chat messages you send to friends | Third-party Friends Chat relay server (credits to saad) |
 | `raw.githubusercontent.com` (MegaMod) | Only if you turn on "Legacy Sounds" | Normal file request | Old weapon sound files |
 | `open.spotify.com` / `accounts.spotify.com` | **Only** if you turn on the **Spotify** mod or click **Link Spotify Account** | Track/playlist URL you pasted or your own direct Spotify login inside WebView2 | Official Spotify embed player & persistent Spotify session (Solas never reads your Spotify password or cookies) |
 | `api.github.com` / `github.com/RibosOn/Solas-Shellshockers-Client` | When **In-App Auto-Updater** checks releases or you click **Update & Relaunch Now** | Public read-only release metadata lookup (and downloads the official ZIP strictly from `RibosOn/Solas-Shellshockers-Client/releases/download/` on update) | Built-in 1-click updates & automatic old-version cleanup |
@@ -112,13 +112,13 @@ The code contains no `document.cookie` access and no `navigator.sendBeacon`. The
 It is not closed. The full source for the launcher (`src/main.rs`), the injected script (`src-js/`) and the build scripts is in this repository, and the JavaScript is bundled unminified into `solascore.user.js`, so you can read it. You can build the `.exe` yourself (section 6).
 
 **"Windows Defender / SmartScreen warned me."**
-The `.exe` is **not code-signed** (code-signing certificates cost money), so Windows shows an "unknown publisher" warning for any small unsigned program. A false positive was also reported earlier on the 3D Photobooth HTML file, caused by an old bundled format that unpacked embedded libraries at runtime. It has been replaced with a plain standard `<script type="importmap">` page. An antivirus warning on an unsigned app is not proof of malice, but it is a reason to verify rather than trust. Section 6 shows how.
+The `.exe` is **not code-signed** (code-signing certificates cost money), so Windows shows an "unknown publisher" warning for any small unsigned program. An antivirus warning on an unsigned app is not proof of malice, but it is a reason to verify rather than trust. Section 6 shows how.
 
-**"The Valorant sounds / photobooth load from outside websites."**
-Yes. Those are static files (audio, images, 3D models, libraries) fetched from public hosts listed in section 2. The kill-sound files come from a commit **pinned by hash**, so the files cannot be silently swapped later.
+**"The Valorant sounds / Item Organizer load from outside websites."**
+Yes. Those are static files (audio, images) fetched from public hosts listed in section 2. The kill-sound files come from a commit **pinned by hash**, so the files cannot be silently swapped later.
 
 **"Does it have cheats? Could it get my account banned?"**
-It has none. The build includes an automated check that fails if code like inventory-bypass or aimbot strings is added. Any client that modifies the page carries some risk under a game's terms of service, and that risk is yours to weigh. It is separate from account theft.
+It has none. The build includes an automated check that fails if code like inventory-bypass or aimbot strings is added. Solas v1.5.0 also includes a runtime Userscript Anti-Cheat scanner that blocks cheat scripts (aimbot, ESP, wallhack, anti-bloom, packet exploits) from being added or run. Any client that modifies the page carries some risk under a game's terms of service, and that risk is yours to weigh. It is separate from account theft.
 
 ---
 
@@ -156,11 +156,11 @@ cargo build --release
 I would rather state these than have them found later:
 
 - **This document cannot prove a negative to a skeptic.** What it can do is point you at the evidence: a short list of dependencies, a short list of network calls, open source, and a way to build and monitor it yourself.
-- **You are trusting the third-party hosts** in section 2 (GitHub, jsDelivr, the Photobooth asset server) to serve harmless static files. The Valorant files are hash-pinned; the others are not.
+- **You are trusting the third-party hosts** in section 2 (GitHub, jsDelivr, the Item Organizer catalog host, and the Friends Chat relay) to serve harmless static files. The Valorant files are hash-pinned; the others are not.
 - **The Userscripts feature runs whatever scripts you install.** Solas itself does not steal anything, but a malicious `.user.js` you install yourself could. Only install scripts you have read or trust. That is true of Tampermonkey too.
 - **The `.exe` is unsigned.** Windows will warn about it.
 - **The Account Switcher does handle passwords** (section 3). It sends them only to Google, but if you are uncomfortable typing a password into any third-party tool, do not use it.
-- **Third-party code** (Photobooth, Valorant sound engine, ShellClips replay engine, stats logic) is adapted from other authors' public projects, credited in the source.
+- **Third-party code** (Friends Chat (credits to saad), Loadout Saver (credits to IR / quackshot), Valorant sound engine, ShellClips replay engine, stats logic) is adapted from other authors' public projects, credited in the source.
 
 If you find something that contradicts this document, please open an issue on the GitHub repository. A discrepancy would be a bug in the code or in this document, and either one should be fixed.
 

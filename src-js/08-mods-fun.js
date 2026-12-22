@@ -29,30 +29,225 @@
     [2006, "Pablo Stamp"], [2204, "Beak Stamp"]
   ];
 
+  const RARE_NAME_MAP = new Map(RARE_STAMPS_AND_HATS);
+
+  function getItemCdn() {
+    try {
+      const c = window.__shLSRead && window.__shLSRead("sh-asset-cdn", "https://x.yolkbot.xyz");
+      return String(c || "https://x.yolkbot.xyz").replace(/\/+$/, "");
+    } catch (_) {
+      return "https://x.yolkbot.xyz";
+    }
+  }
+
+  function isNativePopupVisible() {
+    const el = document.getElementById("giveStuffPopup");
+    if (!el) return false;
+    try {
+      const cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      if (cs && (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0)) return false;
+    } catch (_) {}
+    if (el.style && (el.style.display === "none" || el.style.visibility === "hidden")) return false;
+    return !!(el.offsetParent !== null || el.getBoundingClientRect().width > 0);
+  }
+
+  function ensureRedeemPopupStyles() {
+    if (document.getElementById("sh-redeem-popup-css")) return;
+    const parent = document.head || document.documentElement;
+    if (!parent) return;
+    const st = document.createElement("style");
+    st.id = "sh-redeem-popup-css";
+    st.textContent = `
+      #sh-redeem-popup {
+        position: fixed; inset: 0; z-index: 2147483644;
+        display: flex; align-items: center; justify-content: center; padding: 18px;
+        background: rgba(5, 8, 16, 0.78); backdrop-filter: blur(8px);
+        font-family: "Nunito", "Inter", system-ui, sans-serif;
+        animation: shRedeemFade .16s cubic-bezier(.16,1,.3,1);
+      }
+      @keyframes shRedeemFade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes shRedeemPop { from { opacity: 0; transform: scale(.9) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+      #sh-redeem-popup .sh-rp-card {
+        width: min(560px, 94vw); max-height: 86vh; display: flex; flex-direction: column;
+        background: linear-gradient(180deg, #1b2842 0%, #101829 100%);
+        border: 2px solid #ffb31a; border-radius: 14px;
+        box-shadow: 0 24px 64px rgba(0,0,0,.7), 0 0 36px rgba(255,179,26,.22);
+        color: #f8fafc; overflow: hidden; animation: shRedeemPop .22s cubic-bezier(.18,.89,.32,1.28);
+      }
+      #sh-redeem-popup .sh-rp-head {
+        padding: 16px 20px 12px; text-align: center;
+        border-bottom: 1px solid rgba(255,255,255,.1);
+      }
+      #sh-redeem-popup .sh-rp-title {
+        font-size: 20px; font-weight: 900; letter-spacing: .06em; color: #ffcf33;
+        text-shadow: 0 2px 10px rgba(255,179,26,.45);
+      }
+      #sh-redeem-popup .sh-rp-sub { font-size: 11.5px; color: #94a3b8; margin-top: 3px; }
+      #sh-redeem-popup .sh-rp-grid {
+        padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        gap: 10px; overflow-y: auto; max-height: 55vh;
+      }
+      #sh-redeem-popup .sh-rp-item {
+        background: rgba(10,16,28,.8); border: 1px solid rgba(255,179,26,.35);
+        border-radius: 10px; padding: 10px 8px; display: flex; flex-direction: column;
+        align-items: center; text-align: center; gap: 5px;
+      }
+      #sh-redeem-popup .sh-rp-img-wrap {
+        width: 72px; height: 72px; display: flex; align-items: center; justify-content: center;
+        border-radius: 8px; background: radial-gradient(circle, rgba(255,179,26,.18), transparent 72%);
+      }
+      #sh-redeem-popup .sh-rp-img { max-width: 68px; max-height: 68px; object-fit: contain; }
+      #sh-redeem-popup .sh-rp-name { font-size: 12px; font-weight: 800; color: #fff; line-height: 1.25; }
+      #sh-redeem-popup .sh-rp-meta { font-size: 10px; color: #93a9c4; }
+      #sh-redeem-popup .sh-rp-foot {
+        padding: 12px 18px 16px; display: flex; justify-content: center;
+        border-top: 1px solid rgba(255,255,255,.08);
+      }
+      #sh-redeem-popup .sh-rp-ok {
+        min-width: 128px; padding: 9px 22px; border: none; border-radius: 8px; cursor: pointer;
+        font-size: 13px; font-weight: 900; letter-spacing: .04em;
+        background: linear-gradient(180deg, #ffcf33, #f59e0b); color: #111827;
+        box-shadow: 0 4px 0 #b45309;
+      }
+      #sh-redeem-popup .sh-rp-ok:hover { filter: brightness(1.06); }
+    `;
+    parent.appendChild(st);
+  }
+
+  function showFallbackRedeemPopup(items) {
+    if (!document.body || !items.length) return;
+    ensureRedeemPopupStyles();
+    const prev = document.getElementById("sh-redeem-popup");
+    if (prev) prev.remove();
+
+    try {
+      if (window.BAWK && typeof window.BAWK.play === "function") window.BAWK.play("ui_popupopen");
+    } catch (_) {}
+
+    const cdn = getItemCdn();
+    const ov = document.createElement("div");
+    ov.id = "sh-redeem-popup";
+
+    const card = document.createElement("div");
+    card.className = "sh-rp-card";
+    const head = document.createElement("div");
+    head.className = "sh-rp-head";
+    head.innerHTML = `<div class="sh-rp-title">ITEMS REDEEMED!</div><div class="sh-rp-sub">${items.length} item${items.length > 1 ? "s" : ""} previewed (visual only)</div>`;
+
+    const grid = document.createElement("div");
+    grid.className = "sh-rp-grid";
+    for (const it of items) {
+      const tile = document.createElement("div");
+      tile.className = "sh-rp-item";
+      const imgWrap = document.createElement("div");
+      imgWrap.className = "sh-rp-img-wrap";
+      const img = document.createElement("img");
+      img.className = "sh-rp-img";
+      img.alt = it.name || ("Item #" + it.id);
+      img.src = `${cdn}/items/${it.id}.png`;
+      img.onerror = () => {
+        imgWrap.innerHTML = `<span style="font-size:12px;font-weight:800;color:#ffcf33;">#${it.id}</span>`;
+      };
+      imgWrap.appendChild(img);
+
+      const nm = document.createElement("div");
+      nm.className = "sh-rp-name";
+      nm.textContent = it.name || ("Item #" + it.id);
+
+      const meta = document.createElement("div");
+      meta.className = "sh-rp-meta";
+      meta.textContent = `${it.item_type_name || "Item"} · #${it.id}`;
+
+      tile.append(imgWrap, nm, meta);
+      grid.appendChild(tile);
+    }
+
+    const foot = document.createElement("div");
+    foot.className = "sh-rp-foot";
+    const okBtn = document.createElement("button");
+    okBtn.type = "button";
+    okBtn.className = "sh-rp-ok";
+    okBtn.textContent = "OK";
+    foot.appendChild(okBtn);
+
+    card.append(head, grid, foot);
+    ov.appendChild(card);
+    document.body.appendChild(ov);
+
+    const close = () => {
+      document.removeEventListener("keydown", onKey, true);
+      if (ov.isConnected) ov.remove();
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape" || e.code === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    };
+    okBtn.onclick = close;
+    ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
+    document.addEventListener("keydown", onKey, true);
+  }
+
   function triggerPopupByIds(ids) {
     const cat = window.extern && window.extern.catalog;
     const vue = window.vueApp;
-    if (!cat || typeof cat.findItemById !== "function" || !vue || typeof vue.showGiveStuffPopup !== "function") {
-      if (window.__shToast) window.__shToast("Catalog not ready yet — wait for the Shell Shockers home menu to load.", { type: "warn" });
-      return 0;
-    }
     const items = [];
     for (const raw of ids) {
       const id = Number(raw);
-      if (!Number.isFinite(id)) continue;
-      const item = cat.findItemById(id);
-      if (item) items.push(item);
+      if (!Number.isFinite(id) || id <= 0) continue;
+      let item = null;
+      if (cat && typeof cat.findItemById === "function") {
+        try { item = cat.findItemById(id); } catch (_) {}
+      }
+      if (!item) {
+        item = {
+          id,
+          name: RARE_NAME_MAP.get(id) || ("Item #" + id),
+          item_type_name: "Item"
+        };
+      }
+      items.push(item);
     }
     if (!items.length) {
-      if (window.__shToast) window.__shToast("No matching catalog items found for those IDs.", { type: "err" });
+      if (window.__shToast) window.__shToast("No valid numeric item IDs provided.", { type: "err" });
       return 0;
     }
-    vue.showGiveStuffPopup("p_give_stuff_title", null, items);
-    if (window.__shToast) window.__shToast(`Showing visual popup for ${items.length} item${items.length > 1 ? "s" : ""}!`, { type: "ok" });
+
+    // Close the Right-Shift Solas GUI first so the reward popup is immediately visible on top
+    if (typeof window.__shCloseGui === "function") {
+      try { window.__shCloseGui(); } catch (_) {}
+    }
+
+    let nativeAttempted = false;
+    try {
+      if (vue && typeof vue.showGiveStuffPopup === "function") {
+        vue.showGiveStuffPopup("p_give_stuff_title", null, items);
+        nativeAttempted = true;
+      } else if (window.extern && typeof window.extern.showGiveStuffPopup === "function") {
+        window.extern.showGiveStuffPopup("p_give_stuff_title", null, items);
+        nativeAttempted = true;
+      }
+    } catch (_) {}
+
+    if (!nativeAttempted || !isNativePopupVisible()) {
+      // Wait briefly for Vue to mount #giveStuffPopup if native was called; otherwise open guaranteed popup right away
+      if (nativeAttempted) {
+        setTimeout(() => {
+          if (!isNativePopupVisible()) showFallbackRedeemPopup(items);
+        }, 120);
+      } else {
+        showFallbackRedeemPopup(items);
+      }
+    }
+
+    if (window.__shToast) window.__shToast(`Showing popup for ${items.length} item${items.length > 1 ? "s" : ""}!`, { type: "ok" });
     return items.length;
   }
 
   window.__shTriggerItemPopup = triggerPopupByIds;
+  window.__shShowFallbackRedeemPopup = showFallbackRedeemPopup;
 
   function pickRandomCatalogId() {
     const cat = window.extern && window.extern.catalog;

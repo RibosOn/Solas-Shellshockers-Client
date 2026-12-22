@@ -1,4 +1,4 @@
-// 05-mods-world.js — World & Visuals (Atmosphere Shaders, Particles, Legacy SFX)
+// 05-mods-world.js — World & Visuals (Skin Visualizer, Atmosphere Shaders, Particles, Legacy SFX)
 
 (function () {
   const R = window.ShellHelperRegistry;
@@ -20,10 +20,26 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 1. World Shader & Atmosphere Themes (GPU CSS Canvas Filter + Optional CRT)
+  // 1. Skin Visualizer (Visual Only)
   // ---------------------------------------------------------------------------
-  let streakLevel = 0;
+  R.registerMod({
+    id: "skin-visualizer",
+    section: "world",
+    name: "Skin Visualizer",
+    description: "Unlock and preview all skins visually in-game (visual only).",
+    defaultEnabled: false,
+    defaultBind: "",
+    onEnable() {
+      window.__shSkinVisualizer = true;
+    },
+    onDisable() {
+      window.__shSkinVisualizer = false;
+    }
+  });
 
+  // ---------------------------------------------------------------------------
+  // 2. World Shader & Atmosphere Themes (GPU CSS Canvas Filter + Optional CRT)
+  // ---------------------------------------------------------------------------
   function applyAtmosphere() {
     const mod = R.getMod("world-atmosphere");
     const crtEl = document.getElementById("sh-crt-overlay");
@@ -48,9 +64,6 @@
       showCrt = true;
     } else if (theme === "cyberpunk") {
       filter = `contrast(1.16) saturate(1.45) hue-rotate(18deg) brightness(0.96)`;
-    } else if (theme === "streak") {
-      const boost = Math.min(1, streakLevel / 8);
-      filter = `contrast(${(1.04 + boost * 0.22).toFixed(2)}) saturate(${(1.08 + boost * 0.55).toFixed(2)})`;
     }
 
     setStyleTag("sh-atmosphere-css", `
@@ -71,22 +84,11 @@
     }
   }
 
-  window.__shOnKillEvent((killer, victim) => {
-    const myName = window.__shState.myName || "";
-    if (victim && (victim.isMe || (myName && victim.name === myName))) {
-      streakLevel = 0;
-      applyAtmosphere();
-    } else if (killer && (killer.isMe || (myName && killer.name === myName))) {
-      streakLevel++;
-      applyAtmosphere();
-    }
-  });
-
   R.registerMod({
     id: "world-atmosphere",
     section: "world",
     name: "World Atmosphere & Shaders",
-    description: "Real-time GPU color grading, Synthwave, Comic Pop, Retro CRT & Streak-Reactive.",
+    description: "Real-time GPU color grading, Synthwave, Comic Pop & Retro CRT.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
@@ -99,8 +101,7 @@
           { v: "synthwave", l: "Synthwave Outrun" },
           { v: "comic", l: "Comic Cel-Pop" },
           { v: "crt", l: "Retro CRT Scanlines" },
-          { v: "cyberpunk", l: "Midnight Cyberpunk" },
-          { v: "streak", l: "Streak-Reactive" }
+          { v: "cyberpunk", l: "Midnight Cyberpunk" }
         ],
         def: "crisp"
       },

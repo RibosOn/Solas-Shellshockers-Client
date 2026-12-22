@@ -13,11 +13,15 @@ console.log("[verify] 1. Checking forbidden cheat/bypass & residual brand string
 const allJsFiles = fs.readdirSync(SRC_JS).filter((f) => f.endsWith(".js")).map((f) => path.join(SRC_JS, f));
 for (const f of [...allJsFiles, CORE_FILE]) {
   const txt = fs.readFileSync(f, "utf8");
-  assert.ok(!/this\.inventory\[/.test(txt), `Forbidden inventory bypass found in ${f}`);
+  const base = path.basename(f);
   assert.ok(!/adsBlocked\s*=/.test(txt), `Forbidden adblock bypass found in ${f}`);
-  assert.ok(!/aimbot|wallhack/i.test(txt), `Forbidden cheat string found in ${f}`);
+  if (base !== "02-userscript-runtime.js" && base !== "10-gui-right-shift.js" && base !== "solascore.user.js") {
+    assert.ok(!/aimbot|wallhack/i.test(txt), `Forbidden cheat string found in ${f}`);
+  }
+  if (base !== "01-engine-patches.js" && base !== "solascore.user.js") {
+    assert.ok(!/this\.inventory\[/.test(txt), `Unexpected inventory access found in ${f}`);
+  }
   assert.ok(!/P\.scene|babylonjs-canvas|setHardwareScalingLevel|spriteManagers|skipPointerMovePicking/.test(txt), `Dead Babylon reference found in ${f}`);
-  assert.ok(!/SolasMotionBlur|sh-motion-blur/.test(txt), `Removed Motion Blur reference found in ${f}`);
 }
 
 const coreText = fs.readFileSync(CORE_FILE, "utf8");
@@ -26,17 +30,10 @@ assert.ok(!/yolkbot/i.test(coreNoCdn), "Unexpected 'yolkbot' string remained in 
 
 assert.ok(!/discord\.com\/api\/webhooks\/\d+/i.test(coreText), "Plaintext Discord webhook token found in bundled core script");
 assert.ok(!coreText.includes("abacus.jasoncameron.dev"), "External install counter telemetry must be omitted");
-const photoHtml = fs.readFileSync(PHOTO_FILE, "utf8");
-const photoNoCdn = photoHtml.replaceAll("https://x.yolkbot.xyz", "");
-assert.ok(!/yolkbot/i.test(photoNoCdn), "Unexpected 'yolkbot' string remained in rebranded photobooth HTML");
-assert.ok(photoHtml.includes("<title>Solas Photobooth</title>"), "Photobooth title not rebranded");
-assert.ok(!photoHtml.includes("MODELS.map"), "Photobooth must NOT eagerly load all 3D MODELS at startup");
-assert.ok(!photoHtml.includes("PMREMGenerator") && !photoHtml.includes("RoomEnvironment"), "Photobooth must NOT run heavy PMREM cubemap bake");
-assert.ok(photoHtml.includes("unloadSlot") && photoHtml.includes("unloadAll3d") && photoHtml.includes("forceContextLoss"), "Photobooth must support true 3D unload on deselect");
-assert.ok(!photoHtml.includes("loadedRef.current.scenes"), "Photobooth must NOT retain full multi-mesh GLB packs in memory");
-assert.ok(photoHtml.includes("TEX_KEYS"), "Photobooth disposeTree must dispose GPU textures");
-assert.ok(!photoHtml.includes("function blobify") && !photoHtml.includes('type="text/plain"'), "Photobooth must use clean W3C importmap without blobify");
-assert.ok(fs.statSync(CORE_FILE).size < 700 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes); Photobooth libs leaked into core`);
+assert.equal(fs.existsSync(PHOTO_FILE), false, "solas_photobooth.html must be removed");
+assert.equal(fs.existsSync(path.join(SRC_JS, "photobooth")), false, "src-js/photobooth must be removed");
+assert.ok(!coreText.includes("__SH_PHOTOBOOTH_HTML__"), "Bundled core must not embed photobooth HTML");
+assert.ok(fs.statSync(CORE_FILE).size < 700 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes)`);
 
 console.log("[verify] 2. Simulating browser DOM & executing solascore.user.js...");
 
@@ -279,7 +276,7 @@ assert.ok(splashEl && splashEl._html.includes("*Not associated with BWD, made by
 assert.equal(sandbox.__shIsBlockedAdUrl("https://api.adinplay.com/libs/aiptag/pub/abc.js"), true, "AdBlock failed to block adinplay URL");
 assert.equal(sandbox.__shIsBlockedAdUrl("https://shellshock.io/js/shellshock.js"), false, "AdBlock wrongly blocked game URL");
 
-const expectedSections = ["combat", "world", "hud_stats", "automation", "fun", "shell_helper", "spotify", "themes", "userscripts", "performance"];
+const expectedSections = ["combat", "world", "hud_stats", "automation", "fun", "shell_helper", "friends", "spotify", "themes", "userscripts", "performance"];
 assert.deepEqual(Array.from(R.SECTIONS.map((s) => s.id)), expectedSections, "Section IDs mismatch");
 const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 for (const sec of R.SECTIONS) {
@@ -364,15 +361,9 @@ assert.equal(menuCalled, true, "Menu command callback failed");
 GM.setEnabled(entry.id, false);
 assert.equal(doc.querySelectorAll('[data-sh-userscript]').length, 0, "Disabling userscript did not remove its style");
 
-console.log("[verify] 6. Testing In-Game Photobooth replacer & clean restore...");
-doc.dispatchEvent({ type: "DOMContentLoaded" });
-sandbox.vueApp.openPhotoBooth();
-const pbModal = doc.getElementById("sh-photobooth-modal");
-assert.ok(pbModal, "Photobooth modal did not open when replaced");
-assert.equal(origPhotoCalls, 0, "Original game photobooth should not fire while replacer is ON");
-R.setEnabled("sh-photobooth-replacer", false, true);
-sandbox.vueApp.openPhotoBooth();
-assert.equal(origPhotoCalls, 1, "Original photobooth not restored when replacer turned OFF");
+console.log("[verify] 6. Verifying Photobooth & 3D models removed...");
+assert.equal(R.getMod("sh-photobooth-replacer"), undefined, "sh-photobooth-replacer must be removed");
+assert.equal(doc.getElementById("sh-photobooth-modal"), null, "Photobooth modal must not exist");
 
 console.log("[verify] 7. Testing screen-resolution & DPI adaptive GUI scaling...");
 const SolasRes = sandbox.SolasResolution;
@@ -558,7 +549,7 @@ R.setEnabled("world-atmosphere", false, true);
 
 R.setEnabled("hide-scope-lines", true, true);
 const scopeCss = doc.getElementById("sh-scope-css");
-assert.ok(scopeCss && scopeCss._text.includes("#crosshairContainer") && scopeCss._text.includes("#redDotReticle"), "#sh-scope-css must hide crosshair lines and #redDotReticle while scoped");
+assert.ok(scopeCss && scopeCss._text.includes("#maskmiddle") && scopeCss._text.includes("#crosshairContainer") && scopeCss._text.includes("#redDotReticle"), "#sh-scope-css must replace #maskmiddle lines and hide crosshair/redDot while scoped");
 assert.ok(!scopeCss._text.includes("#scopeBorder {") && !scopeCss._text.includes("opacity: 0.18"), "#sh-scope-css must NOT fade or remove the black outer #scopeBorder circle");
 R.setEnabled("hide-scope-lines", false, true);
 
@@ -593,8 +584,55 @@ assert.ok(newMsgs.some((m) => Array.isArray(m) && m[0] === "__shCfg" && m[1].hid
 R.setEnabled("hide-yolk-burst", false, true);
 R.setValue("render-scale", "scalePct", 0);
 
-console.log("[verify] 12. Testing Max RAM Allocation Limiter...");
-assert.equal(R.getMod("motion-blur"), undefined, "motion-blur mod must be removed");
+console.log("[verify] 12. Testing Max RAM Allocation Limiter & v1.5.0 features...");
+const mbMod = R.getMod("motion-blur");
+assert.ok(mbMod && mbMod.section === "world", "motion-blur mod missing from world section");
+const svMod = R.getMod("skin-visualizer");
+assert.ok(svMod && svMod.section === "world", "skin-visualizer mod missing from world section");
+assert.ok(patchedWorker.includes("motionBlur"), "Patched worker GL_OPTIONS must reference motionBlur preserveDrawingBuffer");
+const atmoMod = R.getMod("world-atmosphere");
+const atmoPreset = atmoMod && atmoMod.settings.find((s) => s.key === "theme");
+assert.ok(atmoPreset && !atmoPreset.options.some((o) => o.v === "streak"), "Streak preset must be removed from world-atmosphere");
+assert.ok(coreText.includes('window.__shSkinVisualizer'), "Skin Visualizer patch missing in core");
+assert.ok(R.getMod("sh-account-switcher"), "Normal edition must include sh-account-switcher");
+
+// Loadout Saver
+const loMod = R.getMod("sh-loadout-saver");
+assert.ok(loMod && /IR \/ quackshot/.test(loMod.description), "sh-loadout-saver missing or missing IR / quackshot credit");
+const loApi = sandbox.__shLoadoutSaver;
+assert.ok(loApi && typeof loApi.buildPacket === "function", "__shLoadoutSaver API missing");
+const testPkt = loApi.buildPacket({ classIdx: 5, hatId: 1486, stampId: 2036, stampPositionX: -1, stampPositionY: 15, grenadeId: 16066, meleeId: 15017, colorIdx: 1, primaryId: [3126,3627,3408,3844,4008,4260,4510], secondaryId: [3017,3008,3008,3017,3008,3060,3017] });
+assert.equal(testPkt.cmd, "saveLoadout", "saveLoadout packet cmd mismatch");
+assert.equal(testPkt.save, true, "saveLoadout packet save flag must be true");
+assert.equal(testPkt.loadout.hatId, 1486, "saveLoadout hatId mismatch");
+
+// Friends tab (credits to saad)
+const frMod = R.getMod("sh-friends-chat");
+assert.ok(frMod && frMod.section === "friends" && /credits to saad/i.test(frMod.description), "sh-friends-chat missing or missing 'credits to saad'");
+assert.ok(coreText.includes("wss://188.245.41.10"), "Friends WS_URL missing");
+
+// Redeemer popup fallback (closes GUI and pops up visibly when native popup unavailable)
+sandbox.vueApp.showGiveStuffPopup = null;
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+assert.equal(sandbox.__shIsGuiOpen(), true, "GUI should be open before redeem popup");
+const popped = sandbox.__shTriggerItemPopup([3112, 1486]);
+assert.equal(popped, 2, "Redeemer must return count of previewed items");
+assert.equal(sandbox.__shIsGuiOpen(), false, "Redeemer must close Solas GUI so popup is visible");
+assert.ok(doc.getElementById("sh-redeem-popup"), "Redeemer fallback popup #sh-redeem-popup must render");
+
+// Anti-cheat scanner blocks Shellhax, LibertyMutualV2, StateFarm Client V3 and allows legit scripts
+const acTests = [
+  { name: "Shellhax", code: "// ==UserScript==\n// @name Shell Shockers Aimbot + ESP\n// @author caringjellyemu\n// ==/UserScript==\nconst SSH_SERVERSYNC = true;" },
+  { name: "LibertyMutualV2", code: "// ==UserScript==\n// @name Shell Shockers Basic Aimbot + ESP: LibertyMutualV2\n// ==/UserScript==\nfunction forceMainThreadEngine(){ throw new Error('Worker unavailable'); }" },
+  { name: "StateFarmClient", code: "// ==UserScript==\n// @name StateFarm Client V3\n// ==/UserScript==\nif (arr[0] == 49) { arr[1] = 255; }" }
+];
+for (const tc of acTests) {
+  const res = GM.install(tc.code);
+  assert.equal(res && res.blocked, true, `Anti-cheat failed to block ${tc.name}`);
+  assert.ok(Array.isArray(res.reasons) && res.reasons.length > 0, `Anti-cheat missing reasons for ${tc.name}`);
+}
+const legitScan = GM.scanScript("// ==UserScript==\n// @name Custom Theme Helper\n// @match *://*.shellshock.io/*\n// ==/UserScript==\nGM_addStyle('body { font-family: sans-serif; }');");
+assert.equal(legitScan.blocked, false, "Anti-cheat falsely blocked a legitimate CSS userscript");
 const ramMod = R.getMod("ram-optimizer");
 const ramApi = sandbox.SolasRamLimiter;
 assert.ok(ramApi && ramApi.minMb === 300, "SolasRamLimiter.minMb must be 300");

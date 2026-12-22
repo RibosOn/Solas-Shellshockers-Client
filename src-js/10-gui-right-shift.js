@@ -1081,6 +1081,7 @@
     automation: svgIcon('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
     fun: svgIcon('<path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/>'),
     shell_helper: svgIcon('<path d="M12 3c-4 0-7 5.5-7 10a7 7 0 0 0 14 0c0-4.5-3-10-7-10z"/>'),
+    friends: svgIcon('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
     spotify: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M7.5 9.8c3-1 6.5-.8 9.2.6"/><path d="M8.3 13c2.4-.7 5.2-.5 7.4.6"/><path d="M9.1 16c1.8-.5 3.9-.3 5.5.5"/>'),
     themes: svgIcon('<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0-1 19.95 1.8 1.8 0 0 0 1.8-1.8v-.7a1.8 1.8 0 0 1 1.8-1.8h2.2A5.2 5.2 0 0 0 22 12.4 10.4 10.4 0 0 0 12 2z"/>'),
     userscripts: svgIcon('<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'),
@@ -1102,21 +1103,126 @@
   let searchQuery = "";
   const expandedCards = new Set();
   const editingCssIds = new Set();
+  let lastAnticheatWarning = null;
   let rootEl = null;
   let pillEl = null;
   let styleEl = null;
+
+  // Smooth pointer-driven range slider helper (works cleanly inside zoomed/scaled WebView2 containers)
+  function updateRangeFill(rng) {
+    const min = Number(rng.min);
+    const max = Number(rng.max);
+    const val = Number(rng.value);
+    const lo = Number.isFinite(min) ? min : 0;
+    const hi = Number.isFinite(max) && max > lo ? max : 100;
+    const pct = Math.max(0, Math.min(100, ((val - lo) / (hi - lo)) * 100));
+    rng.style.setProperty("--solas-pct", pct.toFixed(2) + "%");
+  }
+
+  function attachSmoothSlider(rng, onLive, onCommit) {
+    rng.classList.add("sh-range");
+    updateRangeFill(rng);
+    let dragging = false;
+    let pendingVal = null;
+    let rafId = null;
+
+    function computeFromClientX(clientX) {
+      const rect = rng.getBoundingClientRect ? rng.getBoundingClientRect() : null;
+      if (!rect || !rect.width) return null;
+      const min = Number.isFinite(Number(rng.min)) ? Number(rng.min) : 0;
+      const max = Number.isFinite(Number(rng.max)) ? Number(rng.max) : 100;
+      const step = Number(rng.step) > 0 ? Number(rng.step) : 1;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      let next = min + ratio * (max - min);
+      next = Math.round((next - min) / step) * step + min;
+      next = Math.max(min, Math.min(max, next));
+      const decimals = (String(step).split(".")[1] || "").length;
+      return Number(next.toFixed(decimals));
+    }
+
+    function flush() {
+      rafId = null;
+      if (pendingVal === null) return;
+      const v = pendingVal;
+      pendingVal = null;
+      if (onLive) onLive(v);
+    }
+
+    function schedule(v) {
+      pendingVal = v;
+      rng.value = String(v);
+      updateRangeFill(rng);
+      if (rafId === null) {
+        if (typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(flush);
+        else flush();
+      }
+    }
+
+    rng.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.stopPropagation();
+      dragging = true;
+      try { if (typeof rng.setPointerCapture === "function") rng.setPointerCapture(e.pointerId); } catch (_) {}
+      const v = computeFromClientX(e.clientX);
+      if (v !== null) schedule(v);
+      e.preventDefault();
+    });
+
+    rng.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      e.stopPropagation();
+      const v = computeFromClientX(e.clientX);
+      if (v !== null) schedule(v);
+    });
+
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      e.stopPropagation();
+      try { if (typeof rng.releasePointerCapture === "function") rng.releasePointerCapture(e.pointerId); } catch (_) {}
+      const v = computeFromClientX(e.clientX);
+      if (v !== null) {
+        rng.value = String(v);
+        updateRangeFill(rng);
+        pendingVal = null;
+        if (onLive) onLive(v);
+        if (onCommit) onCommit(v);
+      } else {
+        flush();
+        if (onCommit) onCommit(Number(rng.value));
+      }
+    };
+    rng.addEventListener("pointerup", endDrag);
+    rng.addEventListener("pointercancel", endDrag);
+
+    rng.oninput = () => {
+      const v = Number(rng.value);
+      updateRangeFill(rng);
+      if (onLive) onLive(v);
+    };
+    rng.onchange = () => {
+      const v = Number(rng.value);
+      updateRangeFill(rng);
+      if (onLive) onLive(v);
+      if (onCommit) onCommit(v);
+    };
+  }
 
   const CSS = `
     #sh-client-root {
       position: fixed; inset: 0; z-index: 2147483640;
       display: none; align-items: center; justify-content: center;
-      background: rgba(4, 4, 7, 0.56);
-      backdrop-filter: blur(6px);
+      background: rgba(5, 6, 10, 0.62);
+      backdrop-filter: blur(7px);
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif !important;
       font-size: 13px !important; line-height: 1.35 !important; letter-spacing: normal !important;
       text-transform: none !important; text-align: left !important;
       color: var(--solas-text, #ededf0);
       -webkit-font-smoothing: antialiased;
+    }
+    @keyframes solasShellIn {
+      from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.985); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
     }
     #sh-client-root *, #sh-client-root :is(div, span, p, h1, h2, h3, button, input, select, textarea, label, aside, section, code) {
       box-sizing: border-box !important;
@@ -1134,12 +1240,14 @@
       height: min(700px, 90vh);
       max-width: 96vw;
       max-height: 94vh;
-      border-radius: var(--solas-radius, 10px);
-      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
-      background: var(--solas-bg, #0b0b0d);
-      backdrop-filter: blur(var(--solas-blur, 18px));
-      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      border-radius: var(--solas-radius, 12px);
+      border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.11));
+      background: var(--solas-bg, #0d0e12);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.05);
       display: flex; flex-direction: column; overflow: hidden;
+      contain: layout style;
+      will-change: transform, opacity;
+      animation: solasShellIn 150ms cubic-bezier(0.16, 1, 0.3, 1);
     }
     @supports not (zoom: 1) {
       #sh-client-shell {
@@ -1249,8 +1357,9 @@
     }
     .sh-tab.active .sh-tab-cnt { color: var(--solas-muted, #9a9aa6); }
     .sh-content {
-      flex: 1; padding: 16px 18px; overflow-y: auto;
+      flex: 1; padding: 16px 20px; overflow-y: auto;
       display: flex; flex-direction: column; gap: 12px;
+      overscroll-behavior: contain;
     }
     .sh-sec-head {
       display: flex; align-items: baseline; justify-content: space-between;
@@ -1261,20 +1370,60 @@
     .sh-sec-head span { font-size: 11.5px !important; line-height: 1.3 !important; color: var(--solas-muted, #9a9aa6); }
     .sh-grid {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px; align-content: start;
+      gap: 9px; align-content: start;
     }
     .sh-card {
       border-radius: calc(var(--solas-radius, 10px) - 2px);
-      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
-      background: var(--solas-surface, #141418);
-      padding: 11px 12px;
-      transition: border-color 0.14s ease, background 0.14s ease;
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.07));
+      background: var(--solas-surface, #14151a);
+      padding: 11px 13px;
+      transition: border-color 110ms ease, background 110ms ease;
+      contain: layout style;
     }
-    .sh-card:hover { background: var(--solas-surface-hover, #1a1a20); }
+    .sh-card:hover { background: var(--solas-surface-hover, #191b22); border-color: rgba(255, 255, 255, 0.13); }
     .sh-card.on {
-      background: var(--solas-surface-on, #18181d);
-      border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.16));
+      background: var(--solas-surface-on, #181a21);
+      border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.18));
     }
+    #sh-client-root input[type="range"] {
+      -webkit-appearance: none !important; appearance: none !important;
+      width: 148px; height: 18px; margin: 0; padding: 0;
+      background: transparent !important; border: none !important; outline: none !important;
+      cursor: pointer !important; touch-action: none !important; user-select: none !important;
+      --solas-pct: 50%;
+    }
+    #sh-client-root input[type="range"]::-webkit-slider-runnable-track {
+      height: 5px; border-radius: 999px;
+      background: linear-gradient(90deg, var(--solas-accent, #f59e0b) var(--solas-pct), rgba(255,255,255,0.16) var(--solas-pct));
+    }
+    #sh-client-root input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none !important; appearance: none !important;
+      width: 14px; height: 14px; margin-top: -4.5px; border-radius: 50%;
+      background: #ffffff; border: 2px solid var(--solas-accent, #f59e0b);
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+      transition: transform 90ms ease;
+    }
+    #sh-client-root input[type="range"]:hover::-webkit-slider-thumb,
+    #sh-client-root input[type="range"]:active::-webkit-slider-thumb {
+      transform: scale(1.16);
+    }
+    #sh-client-root input[type="range"]::-moz-range-track {
+      height: 5px; border-radius: 999px; background: rgba(255,255,255,0.16);
+    }
+    #sh-client-root input[type="range"]::-moz-range-thumb {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #ffffff; border: 2px solid var(--solas-accent, #f59e0b);
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+    }
+    .sh-anticheat-alert {
+      border-radius: 8px;
+      border: 1px solid rgba(248, 113, 113, 0.65);
+      background: rgba(153, 27, 27, 0.24);
+      color: #fecaca;
+      padding: 10px 12px;
+      font-size: 12px; line-height: 1.45;
+    }
+    .sh-anticheat-alert b { color: #fca5a5; }
     .sh-card.span-2 { grid-column: 1 / -1; }
     .sh-card-row { display: flex; align-items: center; gap: 8px; }
     .sh-card-info { flex: 1; min-width: 0; }
@@ -1491,9 +1640,9 @@
   function renderModCard(mod) {
     const card = document.createElement("div");
     const hasDrawer = (Array.isArray(mod.settings) && mod.settings.length > 0) || typeof mod.renderCustomPanel === "function";
-    const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "spotify" && !searchQuery && mod.id === "spotify-player") || (mod.section === "fun" && mod.id === "troll-redeemer");
+    const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "friends" && !searchQuery) || (mod.section === "spotify" && !searchQuery && mod.id === "spotify-player") || (mod.section === "fun" && mod.id === "troll-redeemer");
     const isExpanded = expandedCards.has(mod.id) || autoExpand;
-    const spanFull = isExpanded || mod.section === "shell_helper" || mod.section === "spotify" || mod.id === "troll-redeemer";
+    const spanFull = isExpanded || mod.section === "shell_helper" || mod.section === "friends" || mod.section === "spotify" || mod.id === "troll-redeemer";
 
     card.className = "sh-card" + (mod.enabled ? " on" : "") + (spanFull ? " span-2" : "");
     card.setAttribute("data-mod-id", mod.id);
@@ -1546,7 +1695,11 @@
       const sw = document.createElement("label");
       sw.className = "sh-switch";
       sw.innerHTML = `<input type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
-      sw.querySelector("input").onchange = (e) => R.setEnabled(mod.id, e.target.checked, true);
+      sw.querySelector("input").onchange = (e) => {
+        const next = e.target.checked;
+        card.classList.toggle("on", next);
+        R.setEnabled(mod.id, next, true);
+      };
       row.appendChild(sw);
     }
 
@@ -1571,13 +1724,15 @@
           box.style.cssText = "display:flex;align-items:center;gap:8px;";
           const rng = document.createElement("input");
           rng.type = "range";
-          rng.style.cssText = "cursor:pointer;touch-action:none;";
           rng.min = s.min; rng.max = s.max; rng.step = s.step; rng.value = val;
           const lbl = document.createElement("span");
           lbl.style.cssText = "min-width:38px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--solas-accent);";
           lbl.textContent = String(val);
-          rng.oninput = () => { lbl.textContent = rng.value; R.setValue(mod.id, s.key, Number(rng.value)); };
-          rng.onchange = rng.oninput;
+          attachSmoothSlider(
+            rng,
+            (v) => { lbl.textContent = String(v); R.setValue(mod.id, s.key, v); },
+            (v) => { lbl.textContent = String(v); R.setValue(mod.id, s.key, v); }
+          );
           box.append(rng, lbl);
           sr.appendChild(box);
         } else if (s.type === "color") {
@@ -1775,9 +1930,9 @@
     customCard.querySelectorAll("[data-cvar]").forEach((inp) => {
       inp.oninput = () => T.setCustomVar(inp.dataset.cvar, inp.value);
     });
-    customCard.querySelector("#solas-rad-rng").oninput = function () { T.setCustomVar("radius", this.value + "px"); };
-    customCard.querySelector("#solas-blur-rng").oninput = function () { T.setCustomVar("blur", this.value + "px"); };
-    customCard.querySelector("#solas-wpop-rng").oninput = function () { T.setWallpaperOpts({ opacity: Number(this.value) / 100 }); };
+    attachSmoothSlider(customCard.querySelector("#solas-rad-rng"), (v) => T.setCustomVar("radius", v + "px"));
+    attachSmoothSlider(customCard.querySelector("#solas-blur-rng"), (v) => T.setCustomVar("blur", v + "px"));
+    attachSmoothSlider(customCard.querySelector("#solas-wpop-rng"), (v) => T.setWallpaperOpts({ opacity: Number(v) / 100 }));
     customCard.querySelector("#solas-wp-home").onchange = function () { T.setWallpaperOpts({ homeWallpaper: this.checked }); };
     const clrBtn = customCard.querySelector("#solas-wp-clear");
     if (clrBtn) clrBtn.onclick = () => { T.setWallpaper(""); renderContent(); };
@@ -1866,30 +2021,76 @@
   }
 
   function renderUserscriptsSection(container) {
+    const blockedDisk = typeof GM.getBlockedScripts === "function" ? GM.getBlockedScripts() : [];
+    if (lastAnticheatWarning || blockedDisk.length) {
+      const alertCard = document.createElement("div");
+      alertCard.className = "sh-card span-2 sh-anticheat-alert";
+      const items = [];
+      if (lastAnticheatWarning) items.push(lastAnticheatWarning);
+      for (const b of blockedDisk) {
+        if (!items.some((x) => x.name === b.name)) items.push(b);
+      }
+      alertCard.innerHTML = `
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+          <div>
+            <b>Solas Anti-Cheat Warning</b> — The following script(s) cannot be added because cheat/exploit signatures were detected:
+            <ul style="margin:6px 0 0 18px;padding:0;">
+              ${items.map((it) => `<li><b>${String(it.name).replace(/</g, "&lt;")}</b> — ${String((it.reasons || []).join("; ")).replace(/</g, "&lt;")}</li>`).join("")}
+            </ul>
+          </div>
+          ${lastAnticheatWarning ? `<button type="button" class="sh-btn sh-btn-xs" id="sh-ac-dismiss">Dismiss</button>` : ""}
+        </div>
+      `;
+      const disBtn = alertCard.querySelector("#sh-ac-dismiss");
+      if (disBtn) disBtn.onclick = () => { lastAnticheatWarning = null; renderContent(); };
+      container.appendChild(alertCard);
+    }
+
     const installer = document.createElement("div");
     installer.className = "sh-card span-2 on";
     installer.innerHTML = `
       <div class="sh-card-title" style="margin-bottom:4px;">Tampermonkey Core Runtime (GM_* Engine)</div>
-      <div class="sh-card-desc" style="margin-bottom:8px;">Paste any <code>==UserScript==</code> below or drop <code>.user.js</code> files in <code>userscripts/</code>. Supports <code>GM_getValue</code>, <code>GM_setValue</code>, <code>GM_addStyle</code>, <code>GM_xmlhttpRequest</code>, <code>GM_registerMenuCommand</code>, and keybinds.</div>
+      <div class="sh-card-desc" style="margin-bottom:8px;">Paste any <code>==UserScript==</code> below, upload a <code>.user.js</code> file, or drop files in <code>userscripts/</code>. Protected by <b>Solas Anti-Cheat</b> (blocks aimbots, ESP, wallhacks, anti-bloom, and packet/WASM cheats).</div>
       <textarea id="sh-gm-code" class="sh-input" rows="5" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;margin-bottom:8px;" placeholder="// ==UserScript==&#10;// @name Custom Script&#10;// @match *://*.shellshock.io/*&#10;// ==/UserScript=="></textarea>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-install">Install & Run Script</button>
+        <button type="button" class="sh-btn" id="sh-gm-upload">Upload .user.js</button>
+        <input type="file" id="sh-gm-file" accept=".js,.user.js,text/javascript" style="display:none;">
         <button type="button" class="sh-btn" id="sh-gm-sample">Load Sample Script</button>
       </div>
     `;
     container.appendChild(installer);
+
+    function handleInstall(code, filename) {
+      if (!code || !code.trim()) return;
+      const res = GM.install(code, { saveToDisk: !!window.__SH_NATIVE_CLIENT__, filename });
+      if (res && res.blocked) {
+        lastAnticheatWarning = { name: res.name, reasons: res.reasons };
+        renderContent();
+        return;
+      }
+      lastAnticheatWarning = null;
+      installer.querySelector("#sh-gm-code").value = "";
+      if (window.__shToast) window.__shToast(`Installed userscript: ${res.meta.name}`, { type: "ok" });
+      renderContent();
+    }
 
     installer.querySelector("#sh-gm-sample").onclick = () => {
       installer.querySelector("#sh-gm-code").value =
         `// ==UserScript==\n// @name         Solas Demo Script\n// @version      1.0\n// @description  Verifies GM_addStyle, GM_setValue, and GM_registerMenuCommand.\n// @match        *://*.shellshock.io/*\n// ==/UserScript==\nconst n = (GM_getValue("runs", 0) || 0) + 1;\nGM_setValue("runs", n);\nGM_addStyle("#sh-demo-badge{position:fixed;bottom:14px;left:14px;z-index:99999;background:#0b0b0d;color:#ededf0;padding:5px 10px;border-radius:6px;font:500 11px monospace;border:1px solid rgba(255,255,255,0.16);}");\nGM_registerMenuCommand("Ping Demo Script", () => GM_notification("Demo ran " + n + " time(s)"));`;
     };
     installer.querySelector("#sh-gm-install").onclick = () => {
-      const code = installer.querySelector("#sh-gm-code").value;
-      if (!code.trim()) return;
-      const entry = GM.install(code, { saveToDisk: !!window.__SH_NATIVE_CLIENT__ });
-      installer.querySelector("#sh-gm-code").value = "";
-      if (window.__shToast) window.__shToast(`Installed userscript: ${entry.meta.name}`, { type: "ok" });
-      renderContent();
+      handleInstall(installer.querySelector("#sh-gm-code").value);
+    };
+    const fileInp = installer.querySelector("#sh-gm-file");
+    installer.querySelector("#sh-gm-upload").onclick = () => fileInp.click();
+    fileInp.onchange = () => {
+      const f = fileInp.files && fileInp.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => handleInstall(String(reader.result || ""), f.name);
+      reader.readAsText(f);
+      fileInp.value = "";
     };
 
     const scripts = GM.list();
@@ -1997,6 +2198,7 @@
     if (!rootEl) return;
     const ct = rootEl.querySelector(".sh-content");
     if (!ct) return;
+    const prevScroll = ct.scrollTop || 0;
     ct.innerHTML = "";
 
     const q = searchQuery.trim().toLowerCase();
@@ -2011,6 +2213,7 @@
         .filter((m) => (`${m.name} ${m.description} ${m.section}`).toLowerCase().includes(q))
         .forEach((m) => grid.appendChild(renderModCard(m)));
       ct.appendChild(grid);
+      ct.scrollTop = prevScroll;
       return;
     }
 
@@ -2026,14 +2229,17 @@
 
     if (sec.id === "themes") {
       renderThemesSection(grid);
+      ct.scrollTop = prevScroll;
       return;
     }
     if (sec.id === "userscripts") {
       renderUserscriptsSection(grid);
+      ct.scrollTop = prevScroll;
       return;
     }
 
     R.getBySection(sec.id).forEach((m) => grid.appendChild(renderModCard(m)));
+    ct.scrollTop = prevScroll;
   }
 
   function ensureGuiMounted() {
@@ -2071,6 +2277,12 @@
       rootEl.addEventListener("mousedown", (e) => {
         if (e.target === rootEl) setGuiOpen(false);
       });
+      const shellEl = rootEl.querySelector("#sh-client-shell");
+      if (shellEl) {
+        ["mousedown", "pointerdown", "mousemove", "pointermove", "mouseup", "pointerup", "wheel"].forEach((evt) => {
+          shellEl.addEventListener(evt, (e) => e.stopPropagation());
+        });
+      }
       rootEl.querySelector("#sh-close-btn").onclick = () => setGuiOpen(false);
       rootEl.querySelector("#sh-top-update-btn").onclick = () => {
         if (updState.latest && updState.latest.downloadUrl) {
@@ -2431,6 +2643,8 @@
   window.addEventListener("resize", handleViewportResize);
 
   window.__shToggleGui = () => setGuiOpen(!guiOpen);
+  window.__shCloseGui = () => setGuiOpen(false);
+  window.__shIsGuiOpen = () => guiOpen;
   document.addEventListener("sh:mods-changed", () => { if (guiOpen) { applyGuiResolution(); renderSidebar(); renderContent(); } });
   document.addEventListener("sh:userscripts-updated", () => { if (guiOpen) { renderSidebar(); renderContent(); } });
   document.addEventListener("solas:theme-changed", () => { if (guiOpen) { renderSidebar(); } });
