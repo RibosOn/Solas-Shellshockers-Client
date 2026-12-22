@@ -9,6 +9,19 @@
 
 ---
 
+## `v1.5.1` — Beta Pre-Release (Visual HUD Editor, Valorant/CS2 Crosshairs, Game Fixes, Chat Enhancer, Rejoin, Inventory Favorites & Account Guard)
+- **Visual HUD Layout Editor & Streamer Privacy (`hud-customizer`)**: Drag-and-drop 2:1 layout editor to reposition and resize all 6 core HUD widgets (`FPS/Ping`, `Kill Feed`, `Health`, `Weapon/Ammo`, `Team Score`, `Coop Status`), plus **Hide Other Players' Names** blur toggle and pause/respawn auto-centering.
+- **Hide HUD (Screenshot Mode) (`hud-hide-hotkey`)**: Toggle all in-game HUD overlays on/off with a hotkey for clean screenshots and cinematics.
+- **Pinned Pause Stats & Personal Records (`pinned-pause-stats`)**: Live K/D/KDR card pinned to the pause menu with per-map Personal Records saved locally (10+ kills required for best KDR).
+- **Valorant, CS2 & Solas Crosshair Code Import (`custom-crosshair`)**: Paste Valorant (`0;P;...`), CS2 (`CSGO-...` / `CS...` share codes with checksum validation), or Solas (`SOLAS-CH-...`) codes directly in Custom Crosshair Pro, or copy your current crosshair code.
+- **Frame-Jitter Fix for Scoped Crosshair (`hide-scope-lines`)**: Replaced global `body:has()` rules with a lightweight `#scopeBorder` attribute observer.
+- **Shell Shockers Game Fixes (`game-fixes`)**: Chick'n Winner recovery fix, 1-click egg crack, Early Respawn Guard, Chat While Dead (Enter), and Blank Egg / double-leave fix.
+- **Quick Quit & Quick Team Switch (`quick-match-actions`)**: Optional skip-confirmation actions for leaving matches or switching teams.
+- **Rejoin Last Match Button (`rejoin-last-game`)**: Home-screen Rejoin shortcut shown for 5 minutes after leaving or disconnecting from a match.
+- **Chat Enhancer (`chat-enhancer`)**: Single-observer pipeline adding Long Chat History, pause-menu timestamps, `@player` autocomplete & chime with background tab title unread count, chat cooldown bar, clickable game/friend/crosshair codes, and Copy Chat Log.
+- **Inventory Favorites & Collection Counter (`inventory-favorites`)**: Star favorite items, filter to favorites or sort them first, and inspect a live collection completion breakdown.
+- **Account Guard (`account-guard`)**: Blocks unauthorized Firebase email and password changes from external scripts, with optional timed unlock.
+
 ## `v1.5.0` — Beta Pre-Release (Friends Chat, Loadout Saver, Anti-Cheat, Motion Blur, Skin Visualizer & GUI Rework)
 - **Removed Custom Photobooth & 3D Models**: Removed `solas_photobooth.html`, `src-js/photobooth/`, and the in-game Photobooth replacer across Windows, Linux, and macOS builds for a leaner, faster client.
 - **Redeemed Items Popup Fixed (`troll-redeemer`)**: Automatically closes the Solas GUI before showing redeemed items and includes a guaranteed visual reward popup fallback (`#sh-redeem-popup`) so redeemed items always pop up immediately.

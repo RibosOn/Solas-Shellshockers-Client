@@ -197,11 +197,341 @@
 
   document.addEventListener("pointerlockchange", applyCrosshair);
 
+  // ---------------------------------------------------------------------------
+  // 1b. Crosshair Code Decoder / Encoder (Valorant, CS2 & Solas codes)
+  // ---------------------------------------------------------------------------
+  const CS2_DICT = "ABCDEFGHJKLMNOPQRSTUVWXYZabcdefhijkmnopqrstuvwxyz23456789";
+  const CS2_RX = new RegExp("^(?:CSGO(?:-?[" + CS2_DICT + "]{5}){5}|CS[" + CS2_DICT + "]{44})$");
+  const HEX_RX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+  const SOLAS_CH_PREFIX = "SOLAS-CH-";
+
+  function clampNum(v, lo, hi) {
+    return Math.min(hi, Math.max(lo, v));
+  }
+  function round2(v) {
+    return Math.round(v * 100) / 100;
+  }
+  function rgbToHex(r, g, b) {
+    return "#" + [r, g, b].map((x) => clampNum(x | 0, 0, 255).toString(16).padStart(2, "0")).join("");
+  }
+
+  function isValorantCode(code) {
+    return /^\s*0\s*;/.test(String(code || ""));
+  }
+  function isCs2Code(code) {
+    return CS2_RX.test(String(code || "").trim());
+  }
+  function isSolasCode(code) {
+    return String(code || "").trim().startsWith(SOLAS_CH_PREFIX);
+  }
+  function isAnyCrosshairCode(code) {
+    return isValorantCode(code) || isCs2Code(code) || isSolasCode(code);
+  }
+
+  function parseValorantCode(code) {
+    const bad = () => new Error("Invalid Valorant crosshair code");
+    const tokens = String(code || "").trim().replace(/;+$/, "").split(";").map((x) => x.trim());
+    if (tokens[0] !== "0") throw bad();
+    const sections = { "0": {} };
+    let cur = "0";
+    for (let i = 1; i < tokens.length; ) {
+      if (/^[A-Z]$/.test(tokens[i])) {
+        cur = tokens[i];
+        sections[cur] = sections[cur] || {};
+        i++;
+        continue;
+      }
+      if (i + 1 >= tokens.length) throw bad();
+      sections[cur][tokens[i]] = tokens[i + 1];
+      i += 2;
+    }
+    const P = sections.P;
+    if (!P) throw bad();
+    const num = (k, def) => {
+      if (!(k in P)) return def;
+      const v = parseFloat(P[k]);
+      if (!Number.isFinite(v)) throw bad();
+      return v;
+    };
+    const height = (typeof window !== "undefined" && window.innerHeight > 0) ? window.innerHeight : 1080;
+    const scaleK = height / 1080;
+    const em = (px) => px / 21.06;
+
+    const PRESETS = ["#ffffff", "#00ff00", "#7fff00", "#dfff00", "#ffff00", "#00ffff", "#ff00ff", "#ff0000"];
+    const ci = Math.round(num("c", 0));
+    let color = PRESETS[ci] || "#ffffff";
+    if (ci === 8 && /^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(P.u || "")) {
+      color = "#" + P.u.slice(0, 6).toLowerCase();
+    }
+    const outline = num("h", 1) !== 0 && num("t", 1) > 0 && num("o", 0.5) >= 0.2;
+    const ob = outline ? 1.053 : 0;
+
+    const iT = num("0t", 2);
+    const iA = num("0a", 0.8);
+    const iO = num("0o", 3);
+    let iL = num("0l", 6);
+    if (iL <= 0 && "0v" in P) iL = Math.max(0, num("0v", 0));
+    const inner = num("0b", 1) !== 0 && iT > 0 && iL > 0 && iA > 0.02;
+
+    const oT = num("1t", 2);
+    const oA = num("1a", 0.35);
+    const oO = num("1o", 10);
+    let oL = num("1l", 2);
+    if (oL <= 0 && "1v" in P) oL = Math.max(0, num("1v", 0));
+    const outer = num("1b", 1) !== 0 && oT > 0 && oL > 0 && oA > 0.02;
+
+    const dZ = num("z", 2);
+    const dA = num("a", 1);
+    const dot = num("d", 0) !== 0 && dZ > 0 && dA > 0.02;
+
+    const out = Object.assign({}, CROSSHAIR_PRESETS.Default, {
+      armColor: color,
+      armBorder: "#000000",
+      armOutline: outline,
+      hideCrosshair: !inner,
+      dotColor: color,
+      staticColor: color,
+      armScale: 1
+    });
+
+    if (inner) {
+      out.armOpacity = round2(clampNum(iA, 0.1, 1));
+      out.armLength = round2(clampNum(em(iL + 2 * ob), 0.2, 2.0));
+      out.armWidth = round2(clampNum(em(iT + 2 * ob), 0.1, 1.0));
+      out.armGap = Math.round(clampNum((iO - ob) * scaleK, 0, 24));
+    }
+    if (dot) {
+      out.hideDot = false;
+      out.dotShape = "dot";
+      out.dotRound = true;
+      out.dotOpacity = round2(clampNum(dA, 0.1, 1));
+      out.dotScale = round2(clampNum(dZ / 2, 0.5, 3));
+    } else if (outer) {
+      out.hideDot = false;
+      out.dotShape = "still";
+      out.staticLength = round2(clampNum(em(oL + 2 * ob), 0.2, 2.0));
+      out.staticWidth = round2(clampNum(em(oT + 2 * ob), 0.1, 1.0));
+      out.staticGap = Math.round(clampNum((oO - ob) * scaleK, 0, 20));
+    } else {
+      out.hideDot = true;
+    }
+    return out;
+  }
+
+  function decodeCs2ShareBytes(code) {
+    const trimmed = String(code || "").trim();
+    if (!CS2_RX.test(trimmed)) throw new Error("Invalid CS2 crosshair code");
+    const legacy = trimmed.startsWith("CSGO");
+    const chars = legacy ? trimmed.slice(4).replace(/-/g, "") : trimmed.slice(2);
+    const n = legacy ? 18 : 32;
+    const bytes = new Array(n).fill(0);
+    for (const ch of Array.from(chars).reverse()) {
+      let carry = CS2_DICT.indexOf(ch);
+      for (let i = n - 1; i >= 0; i--) {
+        const v = bytes[i] * 57 + carry;
+        bytes[i] = v & 255;
+        carry = v >> 8;
+      }
+      if (carry) throw new Error("Corrupted CS2 crosshair code");
+    }
+    let sum = 0;
+    for (let i = 1; i < n; i++) sum = (sum + bytes[i]) % 256;
+    if (bytes[0] !== sum) throw new Error("CS2 crosshair checksum mismatch");
+    const i8 = (x) => (x << 24) >> 24;
+    if (!legacy) {
+      if (bytes[1] !== 1) throw new Error("Unsupported CS2 crosshair code version " + bytes[1]);
+      const screenHeight = bytes[2] | (bytes[3] << 8);
+      if (!screenHeight) throw new Error("Missing screen height in CS2 code");
+      return {
+        format: "cs2-v1",
+        centerDot: !!(bytes[4] & 64),
+        outlineMode: Math.min(bytes[13] >>> 6, 2),
+        red: bytes[5],
+        green: bytes[6],
+        blue: bytes[7],
+        alpha: bytes[8],
+        outlineRed: bytes[9],
+        outlineGreen: bytes[10],
+        outlineBlue: bytes[11],
+        outlineAlpha: bytes[12],
+        gap: clampNum(((bytes[14] | (bytes[15] << 8)) << 16) >> 16, -3840, 3840),
+        length: bytes[16],
+        thickness: Math.min(bytes[13] & 63, 32),
+        screenHeight: Math.max(screenHeight, 240)
+      };
+    }
+    if (bytes[1] === 1) {
+      return {
+        format: "legacy-v1",
+        gap: i8(bytes[2]) / 10,
+        red: bytes[4],
+        green: bytes[5],
+        blue: bytes[6],
+        alpha: bytes[7],
+        colorIdx: bytes[10] & 7,
+        outlineEnabled: (bytes[10] & 8) === 8,
+        thickness: bytes[12] / 10,
+        centerDot: ((bytes[13] >> 4) & 1) === 1,
+        alphaEnabled: ((bytes[13] >> 4) & 4) === 4,
+        length: bytes[14] / 10
+      };
+    }
+    if (bytes[1] !== 3 && bytes[1] !== 4) {
+      throw new Error("Unsupported CS2 crosshair code version " + bytes[1]);
+    }
+    const bits = (bytes[10] | (bytes[11] << 8) | (bytes[12] << 16) | (bytes[13] << 24)) >>> 0;
+    return {
+      format: "legacy-v" + bytes[1],
+      centerDot: !!(bytes[2] & 64),
+      outlineEnabled: bytes[1] === 3 ? !!(bytes[2] & 32) : ((bytes[13] >> 4) & 3) > 0,
+      red: bytes[3],
+      green: bytes[4],
+      blue: bytes[5],
+      alpha: bytes[6],
+      gap: bytes[7],
+      length: bytes[8],
+      thickness: (bits >> 23) & 31,
+      screenHeight: bytes[14] | (bytes[15] << 8)
+    };
+  }
+
+  function parseCs2Code(code) {
+    const c = decodeCs2ShareBytes(code);
+    let rgb = [c.red, c.green, c.blue];
+    let alpha = clampNum(c.alpha / 255, 0.1, 1);
+    let outline = false;
+    let outlineHex = "#000000";
+    let thick = 2;
+    let len = 6;
+    let gap = 2;
+
+    if (c.format === "legacy-v1") {
+      const PRE = [[250, 50, 50], [50, 250, 50], [250, 250, 50], [50, 50, 250], [50, 250, 250]];
+      if (c.colorIdx < 5) rgb = PRE[c.colorIdx] || PRE[1];
+      if (!c.alphaEnabled) alpha = 1;
+      outline = !!c.outlineEnabled;
+      thick = Math.max(1, Math.round((c.thickness * 1080) / 480));
+      len = Math.round((c.length * 1080) / 480);
+      gap = Math.ceil((4 * 1080) / 1200 + c.gap);
+    } else {
+      const s = 1080 / (c.screenHeight || 1080);
+      outline = c.format === "cs2-v1" ? c.outlineMode > 0 && c.outlineAlpha >= 51 : !!c.outlineEnabled;
+      if (c.format === "cs2-v1") outlineHex = rgbToHex(c.outlineRed, c.outlineGreen, c.outlineBlue);
+      thick = Math.max(1, round2(c.thickness * s));
+      len = round2(c.length * s);
+      gap = round2(c.gap * s);
+    }
+    const hexBody = rgbToHex(rgb[0], rgb[1], rgb[2]).slice(1).toUpperCase();
+    const val = `0;P;c;8;u;${hexBody}FF;h;${outline ? 1 : 0};t;1;o;1;d;${c.centerDot ? 1 : 0};z;${thick};a;${round2(alpha)};0t;${thick};0l;${len};0o;${gap};0a;${round2(alpha)};0b;${len > 0 ? 1 : 0};1b;0`;
+    const parsed = parseValorantCode(val);
+    if (outline) parsed.armBorder = outlineHex;
+    return parsed;
+  }
+
+  function sanitizeCrosshairObject(obj) {
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("Invalid crosshair object");
+    const allowed = {
+      hideCrosshair: "bool",
+      armColor: "hex",
+      armBorder: "hex",
+      armOutline: "bool",
+      armLength: [0.2, 2.0],
+      armWidth: [0.1, 1.0],
+      armGap: [0, 24],
+      armScale: [0.4, 2.5],
+      armOpacity: [0.1, 1.0],
+      hideDot: "bool",
+      dotShape: "shape",
+      dotColor: "hex",
+      dotRound: "bool",
+      dotScale: [0.5, 3.0],
+      dotPlusLen: [4, 24],
+      dotPlusWidth: [1, 6],
+      staticColor: "hex",
+      staticGap: [0, 20]
+    };
+    const out = {};
+    let count = 0;
+    for (const k of Object.keys(allowed)) {
+      if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;
+      const spec = allowed[k];
+      const v = obj[k];
+      if (spec === "bool") {
+        out[k] = !!v;
+        count++;
+      } else if (spec === "hex") {
+        if (typeof v === "string" && HEX_RX.test(v)) {
+          out[k] = v.toLowerCase();
+          count++;
+        }
+      } else if (spec === "shape") {
+        if (v === "dot" || v === "plus" || v === "still") {
+          out[k] = v;
+          count++;
+        }
+      } else if (Array.isArray(spec)) {
+        const n = Number(v);
+        if (Number.isFinite(n)) {
+          out[k] = round2(clampNum(n, spec[0], spec[1]));
+          count++;
+        }
+      }
+    }
+    if (!count) throw new Error("No valid crosshair fields found");
+    return out;
+  }
+
+  function decodeCrosshairCode(raw) {
+    const code = String(raw || "").trim();
+    if (!code) throw new Error("Paste a crosshair code first");
+    if (isSolasCode(code)) {
+      const json = JSON.parse(atob(code.slice(SOLAS_CH_PREFIX.length)));
+      return Object.assign({}, CROSSHAIR_PRESETS.Default, sanitizeCrosshairObject(json));
+    }
+    if (isValorantCode(code)) return parseValorantCode(code);
+    if (isCs2Code(code)) return parseCs2Code(code);
+    throw new Error("Unsupported code (use Valorant 0;P;..., CS2 CSGO-..., or Solas SOLAS-CH-...)");
+  }
+
+  function encodeSolasCode(cfg) {
+    const clean = sanitizeCrosshairObject(cfg || getChConfig());
+    return SOLAS_CH_PREFIX + btoa(JSON.stringify(clean));
+  }
+
+  function applyCrosshairCode(raw) {
+    const parsed = decodeCrosshairCode(raw);
+    const mod = R.getMod("custom-crosshair");
+    if (!mod) throw new Error("Custom Crosshair Pro unavailable");
+    Object.keys(parsed).forEach((k) => R.setValue(mod.id, k, parsed[k]));
+    if (!mod.enabled) R.setEnabled(mod.id, true, true);
+    applyCrosshair();
+    document.dispatchEvent(new Event("sh:mods-changed"));
+    return parsed;
+  }
+
+  function saveCrosshairProfileFromCode(name, raw) {
+    const parsed = decodeCrosshairCode(raw);
+    const cleanName = String(name || "").trim().slice(0, 36);
+    if (!cleanName) throw new Error("Profile name required");
+    const profiles = getProfiles();
+    profiles[cleanName] = parsed;
+    saveProfiles(profiles);
+    return parsed;
+  }
+
+  window.__shCrosshairCodes = {
+    decode: decodeCrosshairCode,
+    encode: encodeSolasCode,
+    isCode: isAnyCrosshairCode,
+    applyCode: applyCrosshairCode,
+    saveProfile: saveCrosshairProfileFromCode
+  };
+
   R.registerMod({
     id: "custom-crosshair",
     section: "combat",
     name: "Custom Crosshair Pro",
-    description: "Dynamic arms, dot/plus/static overlays, presets & live preview.",
+    description: "Dynamic arms, dot/plus/static overlays, presets, Valorant/CS2 code import & live preview.",
     defaultEnabled: true,
     defaultBind: "",
     settings: [
@@ -243,6 +573,11 @@
             </div>
           </div>
         </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input id="sh-ch-code-inp" class="sh-input" type="text" placeholder="Paste Valorant (0;P;...), CS2 (CSGO-...), or Solas code..." style="flex:1;min-width:0;">
+          <button type="button" class="sh-btn sh-btn-sm" id="sh-ch-import-btn">Import</button>
+          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-ch-copy-btn">Copy Code</button>
+        </div>
       `;
       container.appendChild(wrap);
       const sel = wrap.querySelector("#sh-ch-prof-sel");
@@ -268,6 +603,29 @@
         p[name.trim()] = Object.assign({}, mod.values);
         saveProfiles(p);
         if (window.__shToast) window.__shToast(`Saved crosshair "${name.trim()}"`, { type: "ok" });
+      };
+      wrap.querySelector("#sh-ch-import-btn").onclick = () => {
+        const inp = wrap.querySelector("#sh-ch-code-inp");
+        try {
+          applyCrosshairCode(inp.value);
+          inp.value = "";
+          if (window.__shToast) window.__shToast("Crosshair code imported!", { type: "ok" });
+        } catch (err) {
+          if (window.__shToast) window.__shToast(String(err.message || err), { type: "err" });
+        }
+      };
+      wrap.querySelector("#sh-ch-copy-btn").onclick = () => {
+        try {
+          const code = encodeSolasCode(mod.values);
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).catch(() => {});
+          }
+          const inp = wrap.querySelector("#sh-ch-code-inp");
+          if (inp) inp.value = code;
+          if (window.__shToast) window.__shToast("Copied Solas crosshair code.", { type: "ok" });
+        } catch (err) {
+          if (window.__shToast) window.__shToast("Could not export code.", { type: "err" });
+        }
       };
     }
   });
@@ -397,14 +755,53 @@
     '<circle cx="500" cy="500" r="468" fill="none" stroke="#000" stroke-width="6"/></svg>'
   );
 
+  // Lightweight #scopeBorder style observer avoids global body:has() style-recalc stutter
+  let scopeObserver = null;
+  let observedScopeEl = null;
+
+  function syncScopeBorderClass() {
+    const el = document.getElementById("scopeBorder");
+    if (!el || !document.documentElement) return;
+    const vis = el.style && (el.style.display === "flex" || el.style.display === "block");
+    if (vis) document.documentElement.classList.add("solas-scoped");
+    else if (!(window.__shState && window.__shState.scoped)) {
+      document.documentElement.classList.remove("solas-scoped");
+    }
+  }
+
+  function ensureScopeObserver() {
+    const mod = R.getMod("hide-scope-lines");
+    if (!mod || !mod.enabled) {
+      if (scopeObserver) {
+        scopeObserver.disconnect();
+        scopeObserver = null;
+      }
+      observedScopeEl = null;
+      return;
+    }
+    const el = document.getElementById("scopeBorder");
+    if (!el || el === observedScopeEl) return;
+    if (scopeObserver) scopeObserver.disconnect();
+    observedScopeEl = el;
+    if (typeof MutationObserver === "function") {
+      scopeObserver = new MutationObserver(syncScopeBorderClass);
+      scopeObserver.observe(el, { attributes: true, attributeFilter: ["style"] });
+    }
+    syncScopeBorderClass();
+  }
+
+  window.__shPoll(ensureScopeObserver, 1500, { inMatch: true });
+
   function applyScopeLinesCss() {
     const mod = R.getMod("hide-scope-lines");
     if (!mod || !mod.enabled) {
       window.__shPerfState.hideScopeLines = false;
       setStyleTag("sh-scope-css", "");
+      ensureScopeObserver();
       return;
     }
     window.__shPerfState.hideScopeLines = true;
+    ensureScopeObserver();
     const v = mod.values || {};
     const rules = [];
     if (v.hideScopeGraphicLines !== false) {
@@ -412,13 +809,13 @@
       rules.push(`#maskmiddle { background: url("${CLEAN_SCOPE_MASK_SVG}") center center / contain no-repeat !important; }`);
     }
     if (v.hideCrosshairLines !== false) {
-      rules.push('html.solas-scoped #crosshairContainer, html.solas-scoped .crosshair, body:has(#scopeBorder[style*="flex"]) #crosshairContainer, body:has(#scopeBorder[style*="flex"]) .crosshair { display: none !important; visibility: hidden !important; opacity: 0 !important; }');
+      rules.push("html.solas-scoped #crosshairContainer, html.solas-scoped .crosshair { display: none !important; visibility: hidden !important; opacity: 0 !important; }");
     }
     if (v.hideRedDot !== false) {
       rules.push("#redDotReticle { display: none !important; visibility: hidden !important; }");
     }
     if (v.hideCenterDot === true) {
-      rules.push('html.solas-scoped #reticleDot, body:has(#scopeBorder[style*="flex"]) #reticleDot { display: none !important; visibility: hidden !important; }');
+      rules.push("html.solas-scoped #reticleDot { display: none !important; visibility: hidden !important; }");
     }
     setStyleTag("sh-scope-css", rules.join("\n"));
   }

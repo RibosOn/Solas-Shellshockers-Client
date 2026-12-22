@@ -66,6 +66,7 @@ The optional Account & Email Switcher has been **completely removed** from this 
 
 - **Zero Firebase auth calls:** There are no calls to `identitytoolkit.googleapis.com`, `linkWithPopup`, or any sign-in / password-change API.
 - **Zero password fields:** No panel in Solas Client accepts an email or password. You sign in strictly on Shell Shockers' own page.
+- **Account Guard (v1.5.1):** Enabled by default in **Performance** to block unauthorized external scripts from calling Firebase `updateEmail`, `verifyBeforeUpdateEmail`, or `updatePassword` on your active session (with an explicit confirmation dialog for temporary unlocks).
 
 ---
 

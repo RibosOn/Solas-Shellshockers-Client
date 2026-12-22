@@ -26,6 +26,10 @@ for (const f of [...allJsFiles, CORE_FILE]) {
   assert.ok(!/sh-account-switcher/i.test(txt), `Removed sh-account-switcher found in ${f}`);
   assert.ok(!/DEFAULT_FIREBASE_KEY/.test(txt), `Removed DEFAULT_FIREBASE_KEY found in ${f}`);
   assert.ok(!/P\.scene|babylonjs-canvas|setHardwareScalingLevel|spriteManagers|skipPointerMovePicking/.test(txt), `Dead Babylon reference found in ${f}`);
+  assert.ok(!/better\s*hud|better\s*ui|virogear/i.test(txt), `Disallowed branding string found in ${f}`);
+  assert.ok(!/[\u4e00-\u9fff]/.test(txt), `Chinese/CJK text found in ${f}`);
+  const withoutValoCdn = txt.replaceAll("https://raw.githubusercontent.com/Virojet/Shell-Shockers-Valorant-Kill-Sounds/", "");
+  assert.ok(!/virojet/i.test(withoutValoCdn), `Unexpected author mention found in ${f}`);
 }
 
 const coreText = fs.readFileSync(CORE_FILE, "utf8");
@@ -37,7 +41,7 @@ assert.ok(!coreText.includes("abacus.jasoncameron.dev"), "External install count
 assert.equal(fs.existsSync(PHOTO_FILE), false, "solas_photobooth.html must be removed");
 assert.equal(fs.existsSync(path.join(SRC_JS, "photobooth")), false, "src-js/photobooth must be removed");
 assert.ok(!coreText.includes("__SH_PHOTOBOOTH_HTML__"), "Bundled core must not embed photobooth HTML");
-assert.ok(fs.statSync(CORE_FILE).size < 700 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes)`);
+assert.ok(fs.statSync(CORE_FILE).size < 780 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes)`);
 
 console.log("[verify] 2. Simulating browser DOM & executing solascore.user.js...");
 
@@ -216,6 +220,8 @@ const sandbox = {
   setInterval,
   clearInterval,
   queueMicrotask,
+  btoa: (s) => Buffer.from(String(s), "binary").toString("base64"),
+  atob: (s) => Buffer.from(String(s), "base64").toString("binary"),
   URL: { createObjectURL: () => "blob:mock-photobooth", revokeObjectURL() {} },
   Blob: class MockBlob { constructor(parts, opts) { this.parts = parts; this.opts = opts; } },
   Event: class MockEvent { constructor(type) { this.type = type; } preventDefault() {} stopPropagation() {} stopImmediatePropagation() {} },
@@ -643,6 +649,22 @@ for (const tc of acTests) {
 }
 const legitScan = GM.scanScript("// ==UserScript==\n// @name Custom Theme Helper\n// @match *://*.shellshock.io/*\n// ==/UserScript==\nGM_addStyle('body { font-family: sans-serif; }');");
 assert.equal(legitScan.blocked, false, "Anti-cheat falsely blocked a legitimate CSS userscript");
+
+// v1.5.1 QoL, Visual HUD Editor, Crosshair Codes & Account Guard checks
+for (const id of ["game-fixes", "quick-match-actions", "rejoin-last-game", "chat-enhancer", "inventory-favorites", "account-guard", "hud-hide-hotkey", "pinned-pause-stats"]) {
+  assert.ok(R.getMod(id), `v1.5.1 mod '${id}' missing from registry`);
+}
+assert.ok(sandbox.__shHudLayout && typeof sandbox.__shHudLayout.set === "function" && typeof sandbox.__shHudLayout.openEditor === "function", "__shHudLayout missing");
+assert.ok(sandbox.__shAccountGuard && typeof sandbox.__shAccountGuard.status === "function", "__shAccountGuard missing");
+assert.ok(sandbox.__shCrosshairCodes && typeof sandbox.__shCrosshairCodes.decode === "function" && typeof sandbox.__shCrosshairCodes.encode === "function", "__shCrosshairCodes missing");
+const valCh = sandbox.__shCrosshairCodes.decode("0;P;c;5;h;0;0l;4;0o;2;0a;1;1b;0");
+assert.equal(valCh.armColor, "#00ffff", "Valorant cyan crosshair decode failed");
+assert.equal(valCh.armOutline, false, "Valorant outline decode failed");
+const solasCode = sandbox.__shCrosshairCodes.encode({ armColor: "#ff00ff", armGap: 6, dotShape: "plus" });
+const solasDecoded = sandbox.__shCrosshairCodes.decode(solasCode);
+assert.equal(solasDecoded.armColor, "#ff00ff", "Solas crosshair code roundtrip failed");
+assert.equal(solasDecoded.armGap, 6, "Solas crosshair gap roundtrip failed");
+assert.equal(solasDecoded.dotShape, "plus", "Solas crosshair shape roundtrip failed");
 const ramMod = R.getMod("ram-optimizer");
 const ramApi = sandbox.SolasRamLimiter;
 assert.ok(ramApi && ramApi.minMb === 300, "SolasRamLimiter.minMb must be 300");

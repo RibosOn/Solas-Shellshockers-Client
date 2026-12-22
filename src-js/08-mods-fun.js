@@ -389,7 +389,7 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 3. Valorant Kill Sounds & Banners (Virojet v1.2.9 engine — Fun Tab Option)
+  // 3. Valorant Kill Sounds & Banners (Fun Tab Option)
   // ---------------------------------------------------------------------------
   (function initValorantKillSounds() {
     if (window.ssKillSounds) return;
@@ -1680,7 +1680,7 @@
         const synthOpts = PACKS.filter((p) => !p.valorant).map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
         const valoOpts = PACKS.filter((p) => p.valorant).map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
         wrap.innerHTML = `
-          <div style="font-size:11px;color:var(--solas-muted);margin-bottom:8px;">Plays a climbing sound and beat-synced banner on kills 1-5 (by Virojet). Resets on death or round switch.</div>
+          <div style="font-size:11px;color:var(--solas-muted);margin-bottom:8px;">Plays a climbing sound and beat-synced banner on kills 1-5. Resets on death or round switch.</div>
           <div style="display:flex;gap:6px;align-items:center;margin-bottom:8px;">
             <select id="sh-vks-pack" class="sh-input" style="flex:1;min-width:0;">
               <optgroup label="Built-In Synth Packs">${synthOpts}</optgroup>
