@@ -327,9 +327,6 @@ fn apply_ram_limit(limit_mb: u32, total_ram_mb: u32) {
             let _ = SetProcessWorkingSetSize(h, min_bytes, max_bytes);
         }
     }
-    if clamped <= 1024 {
-        trim_working_set();
-    }
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -419,6 +416,8 @@ struct NativeBootstrap {
     total_ram_mb: u32,
     #[serde(rename = "ramLimitMb")]
     ram_limit_mb: u32,
+    #[serde(rename = "nativeUncapActive")]
+    native_uncap_active: bool,
     #[serde(rename = "userscriptsDir")]
     userscripts_dir: String,
     #[serde(rename = "diskScripts")]
@@ -755,6 +754,7 @@ fn build_init_script(
     monitor_hz: u32,
     total_ram_mb: u32,
     ram_limit_mb: u32,
+    native_uncap_active: bool,
 ) -> String {
     let mut search_dirs = vec![userscripts_dir.to_path_buf()];
     search_dirs.extend_from_slice(extra_dirs);
@@ -767,6 +767,7 @@ fn build_init_script(
         monitor_hz,
         total_ram_mb,
         ram_limit_mb,
+        native_uncap_active,
         userscripts_dir: userscripts_dir.to_string_lossy().into_owned(),
         disk_scripts,
     };
@@ -851,10 +852,6 @@ fn main() {
     }
 
     boost_process_priority();
-    std::thread::spawn(|| {
-        std::thread::sleep(std::time::Duration::from_secs(8));
-        trim_working_set();
-    });
 
     let mut extra_dirs = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
@@ -881,12 +878,13 @@ fn main() {
         init_hz,
         total_ram_mb,
         cfg.ram_limit_mb,
+        cfg.uncap_fps,
     );
     let (init_size, init_pos, min_size) = compute_window_geometry(primary_mon, &cfg);
 
     let win_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title(format!("Solas Client v{APP_VERSION} â€” Shell Shockers"))
+        .with_title(format!("Solas Client v{APP_VERSION} — Shell Shockers"))
         .with_inner_size(init_size)
         .with_min_inner_size(min_size)
         .with_window_icon(win_icon)
@@ -912,7 +910,7 @@ fn main() {
         let v8_max_mb = if cfg.ram_limit_mb >= 300 {
             cfg.ram_limit_mb.min(total_ram_mb.max(300))
         } else {
-            768.min(total_ram_mb.max(300))
+            (total_ram_mb / 2).clamp(1024, 4096).min(total_ram_mb.max(512))
         };
         let mut args_str = format!(
             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
@@ -1262,7 +1260,7 @@ fn main() {
                         } else {
                             let sp_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
                             match WindowBuilder::new()
-                                .with_title("Solas Client â€” Spotify")
+                                .with_title("Solas Client — Spotify")
                                 .with_inner_size(LogicalSize::new(1020.0, 700.0))
                                 .with_min_inner_size(LogicalSize::new(520.0, 520.0))
                                 .with_visible(false)
