@@ -9,6 +9,11 @@
 
 ---
 
+## `v1.5.3` — Beta Pre-Release (Full Inventory Display Fix)
+- **Fixed Full Inventory Visibility Bug (`src-js/01-engine-patches.js`)**: Fixed a braceless `for`-loop bug in the `skin-visualizer` patch where inserting a separate `if` statement pushed Shell Shockers' real `this.inventory[i].id` ownership check outside the loop, causing owned items not to appear when **Skin Visualizer** was OFF. Now keeps the check inside a single `if` statement and returns `!!window.__shSkinVisualizer` as the fallback (also handling empty inventories cleanly when Skin Visualizer is ON).
+- **Live Inventory Refresh (`skin-visualizer`)**: Toggling Skin Visualizer ON or OFF now refreshes the active inventory grid immediately.
+- **Hardened Inventory Favorites Hook (`inventory-favorites`)**: Wrapped the `populateItemGrid` filter/sort logic in `try/catch` and safely checked `vueData.equipMode` so it can never break or hide inventory items.
+
 ## `v1.5.2` — Beta Pre-Release (Theme Builder Sliders Fix)
 - **Fixed Theme Builder Corner Radius, Glass Blur, Menu Opacity & Wallpaper Opacity Sliders**:
   - Wired `--solas-blur` directly into `#sh-client-root`, `#sh-client-shell`, `#sh-hint-pill`, `#sh-feedback-btn`, and `#sh-feedback-modal` `backdrop-filter` rules (previously hardcoded to `blur(7px)` / missing on the shell).

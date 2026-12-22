@@ -647,6 +647,20 @@ const atmoPreset = atmoMod && atmoMod.settings.find((s) => s.key === "theme");
 assert.ok(atmoPreset && !atmoPreset.options.some((o) => o.v === "streak"), "Streak preset must be removed from world-atmosphere");
 const skinPatched = sandbox.__shPatches ? null : "";
 assert.ok(coreText.includes('window.__shSkinVisualizer'), "Skin Visualizer patch missing in core");
+const sampleInvFn = "function isItemOwned(t){for(var e=0;e<this.inventory.length;e++)if(this.inventory[e]&&this.inventory[e].id===t.id)return!0;return!1}";
+const patchedInvFn = sandbox.__shPatches.apply(sampleInvFn);
+const invTester = vm.runInNewContext(`(${patchedInvFn})`, sandbox);
+sandbox.__shSkinVisualizer = false;
+const invCtx = { inventory: [{ id: 100 }, { id: 200 }, { id: 300 }] };
+assert.equal(invTester.call(invCtx, { id: 100 }), true, "Owned item #100 missing when Skin Visualizer OFF");
+assert.equal(invTester.call(invCtx, { id: 200 }), true, "Owned item #200 missing when Skin Visualizer OFF");
+assert.equal(invTester.call(invCtx, { id: 300 }), true, "Owned item #300 missing when Skin Visualizer OFF");
+assert.equal(invTester.call(invCtx, { id: 999 }), false, "Unowned item #999 falsely owned when Skin Visualizer OFF");
+assert.equal(invTester.call({ inventory: [] }, { id: 100 }), false, "Empty inventory falsely owned when Skin Visualizer OFF");
+sandbox.__shSkinVisualizer = true;
+assert.equal(invTester.call(invCtx, { id: 999 }), true, "Skin Visualizer ON failed on non-empty inventory");
+assert.equal(invTester.call({ inventory: [] }, { id: 999 }), true, "Skin Visualizer ON failed on empty inventory");
+sandbox.__shSkinVisualizer = false;
 
 // Loadout Saver
 const loMod = R.getMod("sh-loadout-saver");

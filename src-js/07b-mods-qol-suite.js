@@ -1081,22 +1081,24 @@
       favHookInstalled = true;
       const orig = es.populateItemGrid;
       es.populateItemGrid = function (items, ...rest) {
-        const mod = R.getMod(INV_ID);
-        if (mod && mod.enabled && Array.isArray(items)) {
-          const isInv = !window.vueData || this.currentEquipMode === window.vueData.equipMode.inventory;
-          if (isInv) {
-            const favs = getFavSet();
-            if (mod.values.favoritesOnly) {
-              items = items.filter((it) => it && favs.has(it.id));
-            } else if (mod.values.favoritesFirst) {
-              items = items.slice().sort((a, b) => {
-                const fa = a && favs.has(a.id) ? 1 : 0;
-                const fb = b && favs.has(b.id) ? 1 : 0;
-                return fb - fa;
-              });
+        try {
+          const mod = R.getMod(INV_ID);
+          if (mod && mod.enabled && Array.isArray(items)) {
+            const isInv = !window.vueData || (window.vueData.equipMode && this.currentEquipMode === window.vueData.equipMode.inventory);
+            if (isInv) {
+              const favs = getFavSet();
+              if (mod.values.favoritesOnly) {
+                items = items.filter((it) => it && favs.has(it.id));
+              } else if (mod.values.favoritesFirst) {
+                items = items.slice().sort((a, b) => {
+                  const fa = a && favs.has(a.id) ? 1 : 0;
+                  const fb = b && favs.has(b.id) ? 1 : 0;
+                  return fb - fa;
+                });
+              }
             }
           }
-        }
+        } catch (_) {}
         return orig.call(this, items, ...rest);
       };
     } catch (_) {}
@@ -1130,7 +1132,9 @@
       const item = showing[i];
       const tile = tip.querySelector(".grid-item") || tip;
       if (!item || item.id == null) return;
-      if (tile.style && !tile.style.position) tile.style.position = "relative";
+      if (tile.style && (typeof getComputedStyle === "function" ? getComputedStyle(tile).position === "static" : !tile.style.position)) {
+        tile.style.position = "relative";
+      }
       let btn = tile.querySelector(".sh-inv-star");
       if (!btn) {
         btn = document.createElement("button");

@@ -22,6 +22,15 @@
   // ---------------------------------------------------------------------------
   // 1. Skin Visualizer (Visual Only)
   // ---------------------------------------------------------------------------
+  function refreshInventoryGrid() {
+    try {
+      const es = window.vueApp && window.vueApp.$refs && window.vueApp.$refs.equipScreen;
+      if (es && es.equip && typeof es.populateItemGridWithType === "function") {
+        es.populateItemGridWithType(es.equip.selectedItemType);
+      }
+    } catch (_) {}
+  }
+
   R.registerMod({
     id: "skin-visualizer",
     section: "world",
@@ -31,9 +40,11 @@
     defaultBind: "",
     onEnable() {
       window.__shSkinVisualizer = true;
+      refreshInventoryGrid();
     },
     onDisable() {
       window.__shSkinVisualizer = false;
+      refreshInventoryGrid();
     }
   });
 
