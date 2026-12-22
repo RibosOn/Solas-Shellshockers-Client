@@ -316,6 +316,42 @@ assert.equal(doc.querySelectorAll('style[data-solas-uploaded-theme]').length, 1,
 T.toggleCssTheme(cssEntry.id, false);
 assert.equal(doc.querySelectorAll('style[data-solas-uploaded-theme]').length, 0, "Disabling uploaded CSS theme did not remove style tag");
 
+// Verify Theme Builder sliders actually drive CSS vars, opacity, wallpaper & live labels
+const tbGuiCss = doc.getElementById("sh-client-gui-css");
+assert.ok(tbGuiCss && tbGuiCss._text.includes("var(--solas-blur") && !tbGuiCss._text.includes("backdrop-filter: blur(7px)"), "GUI CSS must wire --solas-blur instead of hardcoded blur(7px)");
+assert.ok(tbGuiCss._text.includes("var(--solas-radius"), "GUI CSS must wire --solas-radius");
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+const themesTab = doc.getElementById("sh-client-shell").querySelector('[data-section-tab="themes"]');
+assert.ok(themesTab && typeof themesTab.onclick === "function", "Themes sidebar tab missing");
+themesTab.onclick();
+const radRng = doc.getElementById("solas-rad-rng");
+const blurRng = doc.getElementById("solas-blur-rng");
+const bgOpRng = doc.getElementById("solas-bgop-rng");
+const wpOpRng = doc.getElementById("solas-wpop-rng");
+assert.ok(radRng && blurRng && bgOpRng && wpOpRng, "Theme Builder sliders missing");
+radRng.value = "0";
+radRng.oninput();
+assert.equal(doc.documentElement.style.getPropertyValue("--solas-radius"), "0px", "Corner Radius slider failed to apply 0px");
+assert.equal(doc.getElementById("solas-rad-lbl").textContent, "Corner Radius (0px)", "Corner Radius label did not update live");
+blurRng.value = "24";
+blurRng.oninput();
+assert.equal(doc.documentElement.style.getPropertyValue("--solas-blur"), "24px", "Glass Blur slider failed to apply 24px");
+assert.equal(doc.getElementById("solas-blur-lbl").textContent, "Glass Blur (24px)", "Glass Blur label did not update live");
+bgOpRng.value = "60";
+bgOpRng.oninput();
+assert.ok(/^rgba\(\s*10,\s*13,\s*18,\s*0\.60\)$/.test(doc.documentElement.style.getPropertyValue("--solas-bg")), "Menu Opacity slider failed to apply rgba alpha to --solas-bg");
+assert.equal(doc.getElementById("solas-bgop-lbl").textContent, "Menu Opacity (60%)", "Menu Opacity label did not update live");
+T.setWallpaper("data:image/png;base64,AAAA");
+wpOpRng.value = "75";
+wpOpRng.oninput();
+assert.equal(doc.getElementById("solas-shell-wallpaper").style.opacity, "0.75", "Wallpaper Opacity slider failed to update wallpaper opacity");
+assert.equal(doc.getElementById("sh-client-shell").classList.contains("solas-has-wallpaper"), true, "solas-has-wallpaper class missing on shell");
+assert.equal(doc.getElementById("solas-wpop-lbl").textContent, "Wallpaper Opacity (75%)", "Wallpaper Opacity label did not update live");
+T.setWallpaper("");
+T.applyPreset("obsidian");
+doc.getElementById("sh-client-shell").querySelector('[data-section-tab="combat"]').onclick();
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+
 console.log("[verify] 4. Testing toggle + custom keybind on every non-action mod...");
 assert.equal(R.getMod("killstreak-combo-hud"), undefined, "killstreak-combo-hud must be removed");
 assert.equal(R.getMod("skin-visibility"), undefined, "skin-visibility must be removed");

@@ -128,10 +128,31 @@ window.SolasThemes = (function () {
     }
   };
 
+  function numOr(v, fallback) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function applyColorAlpha(colorStr, alpha) {
+    const a = Math.max(0.35, Math.min(1, numOr(alpha, 1)));
+    const s = String(colorStr || "").trim();
+    if (a >= 0.999) return s;
+    const hex6 = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(s);
+    if (hex6) {
+      return `rgba(${parseInt(hex6[1], 16)}, ${parseInt(hex6[2], 16)}, ${parseInt(hex6[3], 16)}, ${a.toFixed(2)})`;
+    }
+    const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+)?\s*\)$/i.exec(s);
+    if (rgb) {
+      return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${a.toFixed(2)})`;
+    }
+    return s;
+  }
+
   function defaultState() {
     return {
       preset: "obsidian",
       customVars: {},
+      bgOpacity: 1,
       wallpaperOpacity: 0.35,
       homeWallpaper: false
     };
@@ -211,9 +232,11 @@ window.SolasThemes = (function () {
     const root = document.documentElement;
     if (!root || !root.style) return;
     const v = effectiveVars();
+    const bgOp = Math.max(0.35, Math.min(1, numOr(state.bgOpacity, 1)));
+    const wpOp = Math.max(0.05, Math.min(1, numOr(state.wallpaperOpacity, 0.35)));
     const map = {
-      "--solas-bg": v.bg,
-      "--solas-sidebar": v.sidebar,
+      "--solas-bg": applyColorAlpha(v.bg, bgOp),
+      "--solas-sidebar": applyColorAlpha(v.sidebar, bgOp),
       "--solas-surface": v.surface,
       "--solas-surface-hover": v.surfaceHover,
       "--solas-surface-on": v.surfaceOn,
@@ -226,7 +249,9 @@ window.SolasThemes = (function () {
       "--solas-accent-ink": v.accentInk,
       "--solas-accent-soft": v.accentSoft,
       "--solas-radius": v.radius,
-      "--solas-blur": v.blur
+      "--solas-blur": v.blur,
+      "--solas-bg-opacity": String(bgOp),
+      "--solas-wallpaper-opacity": String(wpOp)
     };
     Object.keys(map).forEach((prop) => {
       if (typeof root.style.setProperty === "function") root.style.setProperty(prop, map[prop]);
@@ -236,11 +261,16 @@ window.SolasThemes = (function () {
   }
 
   function syncWallpaperDom() {
+    const wpOp = Math.max(0.05, Math.min(1, numOr(state.wallpaperOpacity, 0.35)));
+    const shell = document.getElementById("sh-client-shell");
+    if (shell && shell.classList && typeof shell.classList.toggle === "function") {
+      shell.classList.toggle("solas-has-wallpaper", !!wallpaperDataUrl);
+    }
     const wpEl = document.getElementById("solas-shell-wallpaper");
     if (wpEl) {
       if (wallpaperDataUrl) {
         wpEl.style.backgroundImage = `url("${wallpaperDataUrl}")`;
-        wpEl.style.opacity = String(Math.max(0, Math.min(1, Number(state.wallpaperOpacity) ?? 0.35)));
+        wpEl.style.opacity = String(wpOp);
         wpEl.style.display = "block";
       } else {
         wpEl.style.backgroundImage = "none";
@@ -257,9 +287,11 @@ window.SolasThemes = (function () {
         homeStyle.id = "solas-home-wallpaper-css";
         head.appendChild(homeStyle);
       }
+      const scrimTop = (1 - wpOp * 0.72).toFixed(2);
+      const scrimBot = (1 - wpOp * 0.62).toFixed(2);
       homeStyle.textContent = `
         #home_screen, #equip_screen, .main-menu-bg {
-          background-image: linear-gradient(rgba(8,10,16,0.48), rgba(8,10,16,0.58)), url("${wallpaperDataUrl}") !important;
+          background-image: linear-gradient(rgba(8,10,16,${scrimTop}), rgba(8,10,16,${scrimBot})), url("${wallpaperDataUrl}") !important;
           background-size: cover !important;
           background-position: center !important;
         }
@@ -292,9 +324,16 @@ window.SolasThemes = (function () {
     if (!PRESETS[presetId]) return false;
     state.preset = presetId;
     state.customVars = {};
+    state.bgOpacity = presetId === "frosted_glass" ? 0.62 : 1;
     saveState();
     applyThemeVars();
     return true;
+  }
+
+  function setBgOpacity(alpha) {
+    state.bgOpacity = Math.max(0.35, Math.min(1, numOr(alpha, 1)));
+    saveState();
+    applyThemeVars();
   }
 
   function setCustomVar(varKey, value) {
@@ -359,6 +398,7 @@ window.SolasThemes = (function () {
     if (pkg.vars && typeof pkg.vars === "object") {
       state.customVars = Object.assign({}, pkg.vars);
     }
+    if (typeof pkg.bgOpacity === "number") state.bgOpacity = Math.max(0.35, Math.min(1, pkg.bgOpacity));
     if (typeof pkg.wallpaperOpacity === "number") state.wallpaperOpacity = pkg.wallpaperOpacity;
     if (typeof pkg.homeWallpaper === "boolean") state.homeWallpaper = pkg.homeWallpaper;
     if (typeof pkg.wallpaperDataUrl === "string") saveWallpaper(pkg.wallpaperDataUrl);
@@ -378,7 +418,8 @@ window.SolasThemes = (function () {
       version: 1,
       preset: state.preset,
       vars: v,
-      wallpaperOpacity: state.wallpaperOpacity,
+      bgOpacity: numOr(state.bgOpacity, 1),
+      wallpaperOpacity: numOr(state.wallpaperOpacity, 0.35),
       homeWallpaper: state.homeWallpaper,
       wallpaperDataUrl: wallpaperDataUrl || undefined,
       gameCss: activeCss || undefined
@@ -392,10 +433,10 @@ window.SolasThemes = (function () {
   }
 
   function setWallpaperOpts(opts) {
-    if (opts && typeof opts.opacity === "number") state.wallpaperOpacity = opts.opacity;
+    if (opts && typeof opts.opacity === "number") state.wallpaperOpacity = Math.max(0.05, Math.min(1, numOr(opts.opacity, 0.35)));
     if (opts && typeof opts.homeWallpaper === "boolean") state.homeWallpaper = opts.homeWallpaper;
     saveState();
-    syncWallpaperDom();
+    applyThemeVars();
   }
 
   // Apply immediately at boot + hydrate large IDB entries asynchronously
@@ -422,6 +463,7 @@ window.SolasThemes = (function () {
     PRESETS,
     applyPreset,
     setCustomVar,
+    setBgOpacity,
     addCssTheme,
     toggleCssTheme,
     updateCssTheme,
@@ -434,7 +476,8 @@ window.SolasThemes = (function () {
     getState: () => ({
       preset: state.preset,
       vars: effectiveVars(),
-      wallpaperOpacity: state.wallpaperOpacity,
+      bgOpacity: numOr(state.bgOpacity, 1),
+      wallpaperOpacity: numOr(state.wallpaperOpacity, 0.35),
       homeWallpaper: state.homeWallpaper,
       hasWallpaper: !!wallpaperDataUrl,
       uploadedThemes: uploadedThemes.slice()
