@@ -22,6 +22,15 @@ const WINDOW_ICON_RGBA: &[u8] = include_bytes!("../assets/solas-icon-64.rgba");
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const APP_EDITION: &str = "normal";
 
+// Hint Windows hybrid-GPU laptops (NVIDIA Optimus / AMD Switchable Graphics) to prefer the high-performance GPU.
+#[cfg(target_os = "windows")]
+#[no_mangle]
+pub static NvOptimusEnablement: u32 = 0x0000_0001;
+
+#[cfg(target_os = "windows")]
+#[no_mangle]
+pub static AmdPowerXpressRequestHighPerformance: u32 = 0x0000_0001;
+
 const SPOTIFY_BRIDGE_JS: &str = r#"(function(){
   if (window.__solasSpotifyBridgeInstalled) return;
   window.__solasSpotifyBridgeInstalled = true;
@@ -105,6 +114,17 @@ struct MemoryStatusEx {
 }
 
 #[cfg(target_os = "windows")]
+#[repr(C)]
+struct SystemPowerStatus {
+    ac_line_status: u8,
+    battery_flag: u8,
+    battery_life_percent: u8,
+    system_status_flag: u8,
+    battery_life_time: u32,
+    battery_full_life_time: u32,
+}
+
+#[cfg(target_os = "windows")]
 #[link(name = "kernel32")]
 extern "system" {
     fn GetCurrentProcess() -> *mut core::ffi::c_void;
@@ -121,7 +141,66 @@ extern "system" {
         process_information_size: u32,
     ) -> i32;
     fn GlobalMemoryStatusEx(lp_buffer: *mut MemoryStatusEx) -> i32;
+    fn GetSystemPowerStatus(lp_system_power_status: *mut SystemPowerStatus) -> i32;
     fn AttachConsole(dw_process_id: u32) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "winmm")]
+extern "system" {
+    fn timeBeginPeriod(u_period: u32) -> u32;
+    fn timeEndPeriod(u_period: u32) -> u32;
+}
+
+struct TimerResolutionGuard;
+
+impl TimerResolutionGuard {
+    fn acquire() -> Self {
+        #[cfg(target_os = "windows")]
+        unsafe {
+            let _ = timeBeginPeriod(1);
+        }
+        Self
+    }
+}
+
+impl Drop for TimerResolutionGuard {
+    fn drop(&mut self) {
+        #[cfg(target_os = "windows")]
+        unsafe {
+            let _ = timeEndPeriod(1);
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn query_power_status() -> (bool, bool, u8) {
+    let mut sps = SystemPowerStatus {
+        ac_line_status: 255,
+        battery_flag: 255,
+        battery_life_percent: 255,
+        system_status_flag: 0,
+        battery_life_time: u32::MAX,
+        battery_full_life_time: u32::MAX,
+    };
+    unsafe {
+        if GetSystemPowerStatus(&mut sps) != 0 {
+            let has_battery = sps.battery_flag != 128 && sps.battery_flag != 255;
+            let on_battery = has_battery && sps.ac_line_status == 0;
+            let pct = if sps.battery_life_percent <= 100 {
+                sps.battery_life_percent
+            } else {
+                255
+            };
+            return (has_battery, on_battery, pct);
+        }
+    }
+    (false, false, 255)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn query_power_status() -> (bool, bool, u8) {
+    (false, false, 255)
 }
 
 #[cfg(target_os = "windows")]
@@ -226,13 +305,15 @@ fn boost_process_priority() {
     const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x0000_8000;
     const PROCESS_POWER_THROTTLING: u32 = 4;
     const EXECUTION_SPEED: u32 = 0x1;
+    const IGNORE_TIMER_RESOLUTION: u32 = 0x4;
     unsafe {
         let h = GetCurrentProcess();
         if !h.is_null() {
             let _ = SetPriorityClass(h, ABOVE_NORMAL_PRIORITY_CLASS);
+            // Opt out of Windows 11 EcoQoS and timer-resolution throttling on laptops
             let pts = PowerThrottlingState {
                 version: 1,
-                control_mask: EXECUTION_SPEED,
+                control_mask: EXECUTION_SPEED | IGNORE_TIMER_RESOLUTION,
                 state_mask: 0,
             };
             let _ = SetProcessInformation(
@@ -418,6 +499,12 @@ struct NativeBootstrap {
     ram_limit_mb: u32,
     #[serde(rename = "nativeUncapActive")]
     native_uncap_active: bool,
+    #[serde(rename = "isLaptop")]
+    is_laptop: bool,
+    #[serde(rename = "onBattery")]
+    on_battery: bool,
+    #[serde(rename = "batteryPct")]
+    battery_pct: u8,
     #[serde(rename = "userscriptsDir")]
     userscripts_dir: String,
     #[serde(rename = "diskScripts")]
@@ -755,6 +842,7 @@ fn build_init_script(
     total_ram_mb: u32,
     ram_limit_mb: u32,
     native_uncap_active: bool,
+    power_status: (bool, bool, u8),
 ) -> String {
     let mut search_dirs = vec![userscripts_dir.to_path_buf()];
     search_dirs.extend_from_slice(extra_dirs);
@@ -768,6 +856,9 @@ fn build_init_script(
         total_ram_mb,
         ram_limit_mb,
         native_uncap_active,
+        is_laptop: power_status.0,
+        on_battery: power_status.1,
+        battery_pct: power_status.2,
         userscripts_dir: userscripts_dir.to_string_lossy().into_owned(),
         disk_scripts,
     };
@@ -775,6 +866,39 @@ fn build_init_script(
     format!(
         "window.__SH_NATIVE_CLIENT__ = {boot_json};\n{CORE_MOD_JS}"
     )
+}
+
+fn spawn_relaunch_self() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_dir = exe
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let exe_str = exe.to_string_lossy().replace('\'', "''");
+        let dir_str = exe_dir.to_string_lossy().replace('\'', "''");
+        let pid = std::process::id();
+        let script = format!(
+            "for($i=0;$i -lt 30;$i++){{if(-not(Get-Process -Id {pid} -ErrorAction SilentlyContinue)){{break}};Start-Sleep -Milliseconds 120}};Start-Process -FilePath '{exe_str}' -WorkingDirectory '{dir_str}'"
+        );
+        Command::new("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Command::new(&exe)
+            .current_dir(&exe_dir)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
 }
 
 fn run_self_test() -> i32 {
@@ -785,12 +909,14 @@ fn run_self_test() -> i32 {
     }
     let has_core = CORE_MOD_JS.contains("ShellHelperRegistry") && CORE_MOD_JS.contains("ShellHelperGM");
     let icon_ok = WINDOW_ICON_RGBA.len() == 64 * 64 * 4;
+    let (is_laptop, on_battery, battery_pct) = query_power_status();
     println!("Solas Client v{APP_VERSION} ({}) [Edition: {APP_EDITION}]", std::env::consts::OS);
     println!("Core Mod embedded bytes: {}", CORE_MOD_JS.len());
     println!("Core Mod valid markers: {has_core}");
     println!("Window icon RGBA bytes: {}", WINDOW_ICON_RGBA.len());
     println!("Detected display refresh rate: {} Hz", query_monitor_hz(None));
     println!("Detected system RAM: {} MB", query_total_ram_mb());
+    println!("Detected power profile: laptop={is_laptop}, onBattery={on_battery}, batteryPct={battery_pct}");
 
     #[cfg(target_os = "windows")]
     {
@@ -851,6 +977,7 @@ fn main() {
         return;
     }
 
+    let _timer_guard = TimerResolutionGuard::acquire();
     boost_process_priority();
 
     let mut extra_dirs = Vec::new();
@@ -872,6 +999,7 @@ fn main() {
         .or_else(|| event_loop.available_monitors().next());
     let init_hz = query_monitor_hz(primary_mon.as_ref());
     let total_ram_mb = query_total_ram_mb();
+    let power_status = query_power_status();
     let init_script = build_init_script(
         &userscripts_dir,
         &extra_dirs,
@@ -879,12 +1007,13 @@ fn main() {
         total_ram_mb,
         cfg.ram_limit_mb,
         cfg.uncap_fps,
+        power_status,
     );
     let (init_size, init_pos, min_size) = compute_window_geometry(primary_mon, &cfg);
 
     let win_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title(format!("Solas Client v{APP_VERSION} — Shell Shockers"))
+        .with_title(format!("Solas Client v{APP_VERSION} â€” Shell Shockers"))
         .with_inner_size(init_size)
         .with_min_inner_size(min_size)
         .with_window_icon(win_icon)
@@ -913,8 +1042,9 @@ fn main() {
             (total_ram_mb / 2).clamp(1024, 4096).min(total_ram_mb.max(512))
         };
         let mut args_str = format!(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+            "--disable-features=CalculateNativeWinOcclusion,msWebOOUI,msPdfOOUI,msSmartScreenProtection \
              --enable-features=CanvasOopRasterization,ThrottleDisplayNoneAndVisibilityHiddenCrossOriginIframes \
+             --disable-backgrounding-occluded-windows \
              --enable-gpu-rasterization \
              --enable-zero-copy \
              --ignore-gpu-blocklist \
@@ -1184,6 +1314,22 @@ fn main() {
                             }
                         }
                     }
+                    "relaunch_client" => {
+                        let mut next_cfg = load_config(&config_path);
+                        if let Some(on) = msg.enabled {
+                            next_cfg.uncap_fps = on;
+                        }
+                        next_cfg.fullscreen = is_fullscreen;
+                        next_cfg.maximized = window.is_maximized();
+                        next_cfg.width = current_logical.0;
+                        next_cfg.height = current_logical.1;
+                        next_cfg.user_resized = user_resized;
+                        save_config(&config_path, &next_cfg);
+                        if spawn_relaunch_self().is_ok() {
+                            spotify_win = None;
+                            *control_flow = ControlFlow::Exit;
+                        }
+                    }
                     "trim_ram" => {
                         trim_working_set();
                     }
@@ -1260,7 +1406,7 @@ fn main() {
                         } else {
                             let sp_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
                             match WindowBuilder::new()
-                                .with_title("Solas Client — Spotify")
+                                .with_title("Solas Client â€” Spotify")
                                 .with_inner_size(LogicalSize::new(1020.0, 700.0))
                                 .with_min_inner_size(LogicalSize::new(520.0, 520.0))
                                 .with_visible(false)

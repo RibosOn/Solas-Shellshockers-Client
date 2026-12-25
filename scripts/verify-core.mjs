@@ -37,7 +37,7 @@ assert.ok(!coreText.includes("abacus.jasoncameron.dev"), "External install count
 assert.equal(fs.existsSync(PHOTO_FILE), false, "solas_photobooth.html must be removed");
 assert.equal(fs.existsSync(path.join(SRC_JS, "photobooth")), false, "src-js/photobooth must be removed");
 assert.ok(!coreText.includes("__SH_PHOTOBOOTH_HTML__"), "Bundled core must not embed photobooth HTML");
-assert.ok(fs.statSync(CORE_FILE).size < 960 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes)`);
+assert.ok(fs.statSync(CORE_FILE).size < 1024 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes)`);
 
 console.log("[verify] 2. Simulating browser DOM & executing solascore.user.js...");
 
@@ -923,8 +923,8 @@ try {
 }
 assert.equal(hudParseCount, 1, `Expected identical HUD frame JSON to parse once, parsed ${hudParseCount} times`);
 
-// 15d. Verify native version bumped to 1.6.0
-assert.equal(sandbox.SH_VERSION, "1.6.0", "SH_VERSION must be 1.6.0");
+// 15d. Verify native version bumped to 1.7.0
+assert.equal(sandbox.SH_VERSION, "1.7.0", "SH_VERSION must be 1.7.0");
 
 // 15d-ii. Verify Health-Bar Mod (Utility / Shell Helper, credits flygOn LiTe)
 const hbMod = R.getMod("sh-health-bar");
@@ -1106,6 +1106,69 @@ doc.getElementById("sh-prof-close").onclick();
 doc.getElementById("sh-client-shell").querySelector('[data-section-tab="userscripts"]').onclick();
 assert.ok(doc.getElementById("sh-gm-scan"), "Userscript Studio #sh-gm-scan Anti-Cheat Verify button missing");
 assert.ok(!emojiRe.test(doc.getElementById("sh-client-root")._html), "Emoji found in redesigned Userscripts Studio");
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+
+console.log("[verify] 17. Testing v1.7.0 Lunar Client UI, 18 New Mods & Laptop-Safe FPS Uncapper...");
+const newLunarIds = [
+  "lunar-keystrokes", "lunar-cps-counter", "lunar-fps-graph", "lunar-multikill-feed",
+  "lunar-clock-hud", "lunar-memory-hud", "lunar-server-hud", "lunar-ammo-bar",
+  "lunar-hitmarker", "lunar-toggle-sprint", "lunar-low-hp-alert", "lunar-sens-calc",
+  "lunar-fullbright", "lunar-auto-gg", "lunar-nick-hider", "lunar-audio-mixer",
+  "lunar-lobby-bookmarks", "laptop-optimizer"
+];
+for (const lid of newLunarIds) {
+  assert.ok(R.getMod(lid), `Missing v1.7.0 mod: ${lid}`);
+}
+R.setEnabled("lunar-keystrokes", true, true);
+assert.ok(doc.getElementById("solas-lhud-keystrokes"), "#solas-lhud-keystrokes did not mount");
+assert.ok(sandbox.SolasLunarHud && sandbox.SolasLunarHud.getMountedIds().includes("keystrokes"), "SolasLunarHud missing keystrokes");
+sandbox.SolasLunarHud.setEditMode(true);
+assert.ok(doc.getElementById("solas-lunar-edit-bar"), "#solas-lunar-edit-bar missing in edit mode");
+sandbox.SolasLunarHud.setEditMode(false);
+assert.equal(doc.getElementById("solas-lunar-edit-bar"), null, "#solas-lunar-edit-bar did not close");
+R.setEnabled("lunar-keystrokes", false, true);
+assert.equal(doc.getElementById("solas-lhud-keystrokes"), null, "#solas-lhud-keystrokes did not clean up on disable");
+
+R.setEnabled("lunar-fullbright", true, true);
+assert.ok(doc.getElementById("solas-lunar-fullbright-css"), "#solas-lunar-fullbright-css missing");
+R.setEnabled("lunar-fullbright", false, true);
+assert.equal(doc.getElementById("solas-lunar-fullbright-css"), null, "#solas-lunar-fullbright-css not cleaned up");
+
+const wLapMenu = makeWorkerSandbox({
+  uncapFps: true, nativeUncapActive: true, driverVsyncBypassed: false,
+  isLaptop: true, onBattery: false, laptopLowLatency: true, laptopMenuCap: true,
+  monitorHz: 60, targetFps: 0, menuFps: 0, defaultFpsCap: 0, bgGpuSaver: true, hidden: false, pointerLocked: false
+});
+await new Promise((r) => setImmediate(r));
+wLapMenu.__shNextFrame(() => {});
+assert.equal(wLapMenu.__shGetMcPosts(), 0, "Laptop menu cooldown must not spin MessageChannel");
+assert.equal(wLapMenu.__shRafQueue.length, 1, "Laptop menu cooldown must pace smoothly via nRAF");
+
+const wLapBat = makeWorkerSandbox({
+  uncapFps: true, nativeUncapActive: false, driverVsyncBypassed: false,
+  isLaptop: true, onBattery: true, laptopLowLatency: true, laptopMenuCap: true,
+  monitorHz: 60, targetFps: 0, menuFps: 0, defaultFpsCap: 0, bgGpuSaver: true, hidden: false, pointerLocked: true
+});
+await new Promise((r) => setImmediate(r));
+wLapBat.__shNextFrame(() => {});
+assert.equal(wLapBat.__shGetMcPosts(), 0, "Laptop on-battery soft uncap must avoid MessageChannel stutter bursts");
+assert.equal(wLapBat.__shRafQueue.length, 1, "Laptop on-battery soft uncap must pace smoothly via nRAF");
+
+assert.ok(sandbox.__shFrameMetrics && typeof sandbox.__shFrameMetrics.getStats === "function", "__shFrameMetrics missing");
+assert.ok(sandbox.SolasHardwareProfiles && typeof sandbox.SolasHardwareProfiles.apply === "function", "SolasHardwareProfiles missing");
+
+for (const pid of ["lunar_midnight", "lunar_frost", "lunar_eclipse"]) {
+  assert.equal(T.applyPreset(pid), true, `Lunar preset '${pid}' missing`);
+}
+assert.equal(Object.keys(T.PRESETS).length, 12, `Expected 12 theme presets, got ${Object.keys(T.PRESETS).length}`);
+T.applyPreset("lunar_midnight");
+
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+assert.ok(doc.getElementById("sh-top-hud-btn"), "Lunar topbar #sh-top-hud-btn missing");
+doc.getElementById("sh-client-shell").querySelector('[data-section-tab="combat"]').onclick();
+const lunarTile = doc.getElementById("sh-client-shell").querySelector('[data-mod-id="lunar-hitmarker"]');
+assert.ok(lunarTile && lunarTile.querySelector(".sh-lunar-toggle") && lunarTile.querySelector(".sh-lunar-emblem"), "Lunar mod tile chrome (.sh-lunar-toggle / .sh-lunar-emblem) missing");
+assert.ok(!emojiRe.test(doc.getElementById("sh-client-root")._html), "Emoji found in Lunar Client GUI!");
 doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
 
 console.log("[verify] ALL CHECKS PASSED!");

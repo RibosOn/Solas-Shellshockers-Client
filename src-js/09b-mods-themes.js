@@ -6,6 +6,66 @@ window.SolasThemes = (function () {
   const WP_KEY = "solas-theme-wallpaper-v1";
 
   const PRESETS = {
+    lunar_midnight: {
+      name: "Lunar Midnight",
+      vars: {
+        bg: "rgba(10, 14, 22, 0.92)",
+        sidebar: "rgba(8, 11, 18, 0.90)",
+        surface: "rgba(20, 27, 42, 0.78)",
+        surfaceHover: "rgba(28, 38, 58, 0.88)",
+        surfaceOn: "rgba(18, 34, 52, 0.88)",
+        border: "rgba(148, 163, 184, 0.14)",
+        borderHi: "rgba(56, 189, 248, 0.42)",
+        text: "#f1f5f9",
+        muted: "#94a3b8",
+        dim: "#5b6b84",
+        accent: "#38bdf8",
+        accentInk: "#04131c",
+        accentSoft: "rgba(56, 189, 248, 0.14)",
+        radius: "12px",
+        blur: "22px"
+      }
+    },
+    lunar_frost: {
+      name: "Lunar Frost",
+      vars: {
+        bg: "rgba(11, 17, 28, 0.88)",
+        sidebar: "rgba(9, 14, 24, 0.86)",
+        surface: "rgba(24, 34, 52, 0.72)",
+        surfaceHover: "rgba(34, 48, 72, 0.84)",
+        surfaceOn: "rgba(26, 44, 68, 0.86)",
+        border: "rgba(186, 230, 253, 0.16)",
+        borderHi: "rgba(186, 230, 253, 0.45)",
+        text: "#f8fafc",
+        muted: "#a5bdd4",
+        dim: "#627b96",
+        accent: "#bae6fd",
+        accentInk: "#071724",
+        accentSoft: "rgba(186, 230, 253, 0.15)",
+        radius: "12px",
+        blur: "24px"
+      }
+    },
+    lunar_eclipse: {
+      name: "Lunar Eclipse",
+      vars: {
+        bg: "rgba(12, 10, 22, 0.92)",
+        sidebar: "rgba(9, 8, 18, 0.90)",
+        surface: "rgba(24, 20, 42, 0.78)",
+        surfaceHover: "rgba(33, 28, 56, 0.88)",
+        surfaceOn: "rgba(31, 23, 56, 0.88)",
+        border: "rgba(167, 139, 250, 0.16)",
+        borderHi: "rgba(167, 139, 250, 0.44)",
+        text: "#f5f3ff",
+        muted: "#a79ec4",
+        dim: "#685f85",
+        accent: "#a78bfa",
+        accentInk: "#110826",
+        accentSoft: "rgba(167, 139, 250, 0.15)",
+        radius: "12px",
+        blur: "22px"
+      }
+    },
     obsidian: {
       name: "Obsidian",
       vars: {
@@ -210,7 +270,7 @@ window.SolasThemes = (function () {
 
   function defaultState() {
     return {
-      preset: "obsidian",
+      preset: "lunar_midnight",
       customVars: {},
       bgOpacity: 1,
       wallpaperOpacity: 0.35,
@@ -284,7 +344,7 @@ window.SolasThemes = (function () {
   }
 
   function effectiveVars() {
-    const base = (PRESETS[state.preset] || PRESETS.obsidian).vars;
+    const base = (PRESETS[state.preset] || PRESETS.lunar_midnight || PRESETS.obsidian).vars;
     return Object.assign({}, base, state.customVars || {});
   }
 
