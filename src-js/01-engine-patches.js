@@ -1,6 +1,6 @@
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.7.0";
+const SH_CORE_VER = "1.7.1";
 window.SH_VERSION = SH_CORE_VER;
 
 window.__shCopyText = function (text) {
@@ -225,7 +225,7 @@ window.__shSkinVisualizer = false;
   } catch (_) {}
 })();
 
-// Lunar-style Loading Splash + Required Attribution
+// Solas Loading Splash + Required Attribution
 (function initBootSplash() {
   if (typeof document === "undefined" || !document.documentElement) return;
   if (document.getElementById("solas-boot-splash")) return;
@@ -241,15 +241,15 @@ window.__shSkinVisualizer = false;
     "transition:opacity 0.28s cubic-bezier(0.16,1,0.3,1)", "opacity:1", "pointer-events:auto"
   ].join(";");
 
-  const lunarCrescent = `<svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="rgba(56,189,248,0.28)" stroke-width="1.5"/><path d="M29.8 11.4A13.6 13.6 0 1 0 36.6 31.2A10.8 10.8 0 1 1 29.8 11.4Z" fill="#38bdf8"/><path d="M31.5 14.5L32.8 18.2L36.5 19.5L32.8 20.8L31.5 24.5L30.2 20.8L26.5 19.5L30.2 18.2L31.5 14.5Z" fill="#e0f2fe"/></svg>`;
+  const solasEmblem = `<svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="rgba(56,189,248,0.28)" stroke-width="1.5"/><path d="M29.8 11.4A13.6 13.6 0 1 0 36.6 31.2A10.8 10.8 0 1 1 29.8 11.4Z" fill="#38bdf8"/><path d="M31.5 14.5L32.8 18.2L36.5 19.5L32.8 20.8L31.5 24.5L30.2 20.8L26.5 19.5L30.2 18.2L31.5 14.5Z" fill="#e0f2fe"/></svg>`;
   splash.innerHTML = `
     <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 40px;border-radius:18px;background:rgba(12,16,26,0.78);border:1px solid rgba(148,163,184,0.16);box-shadow:0 32px 90px rgba(0,0,0,0.75),0 0 40px rgba(56,189,248,0.10),inset 0 1px 0 rgba(255,255,255,0.08);backdrop-filter:blur(20px);">
-      <div style="width:68px;height:68px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%, rgba(56,189,248,0.22), rgba(15,23,42,0.85));border:1px solid rgba(56,189,248,0.38);box-shadow:0 12px 32px rgba(56,189,248,0.18);">${lunarCrescent}</div>
+      <div style="width:68px;height:68px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%, rgba(56,189,248,0.22), rgba(15,23,42,0.85));border:1px solid rgba(56,189,248,0.38);box-shadow:0 12px 32px rgba(56,189,248,0.18);">${solasEmblem}</div>
       <div style="display:flex;align-items:center;gap:9px;">
         <span style="font-size:20px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;color:#f8fafc;">SOLAS CLIENT</span>
         <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.40);color:#7dd3fc;font-family:'JetBrains Mono',Consolas,monospace;">v${SH_CORE_VER}</span>
       </div>
-      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing Rust/WASM Engine, Laptop Frame Pacer &amp; Lunar UI...</div>
+      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing Rust/WASM Engine, Laptop Frame Pacer &amp; Solas UI...</div>
       <div style="width:min(310px,74vw);height:5px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden;">
         <div id="solas-splash-bar" style="width:36%;height:100%;border-radius:999px;background:linear-gradient(90deg,#0284c7,#38bdf8,#bae6fd);transition:width 0.35s cubic-bezier(0.16,1,0.3,1);"></div>
       </div>

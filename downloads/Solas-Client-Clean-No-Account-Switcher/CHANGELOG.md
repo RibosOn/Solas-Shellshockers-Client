@@ -9,17 +9,23 @@
 
 ---
 
-## `v1.7.0` — Beta Pre-Release (Lunar Client Redesign, Laptop-Safe FPS Uncapper & 18 New Mods)
-- **Lunar Client UI Redesign (`src-js/10-gui-right-shift.js`, `src-js/09b-mods-themes.js`, `src-js/01-engine-patches.js`)**:
-  - Redesigned the Right-Shift menu with an authentic **Lunar Client** look: glowing Crescent + Solas emblem, 3-column responsive mod tiles (`repeat(auto-fill, minmax(236px, 1fr))` with `content-visibility: auto` isolation), category emblems, full-width tactile **`ENABLED` / `DISABLED`** toggle bars, side-by-side **`OPTIONS`** panels, topbar **`HUD`** quick-editor button, **1-Click Hardware Quick Profiles** inside the Profile Manager, and a Lunar-styled boot splash.
-  - Added 3 new Lunar theme presets (*Lunar Midnight* as the new default, *Lunar Frost*, and *Lunar Eclipse* — **12 curated presets total**).
+## `v1.7.1` — Beta Pre-Release (Minor Bug Fix: GUI Layout & Branding Polish)
+- **Fixed Right-Shift Mod Tile Button Overlap & Game CSS Bleed (`src-js/10-gui-right-shift.js`, `src-js/08c-mods-hud-pack.js`)**:
+  - Fixed the `OPTIONS` button overlapping the `ENABLED` / `DISABLED` toggle bar inside 3-column mod tiles (`.sh-gear:not(.sh-tile-opt-btn)` rule scoping).
+  - Scoped `#sh-client-root` and `.solas-lhud` inline typography resets so Shell Shockers' global `span`/`b`/`strong` stylesheet can no longer inflate menu titles, telemetry readouts, or theme labels.
+  - Cleaned up sidebar group labels (`UTILITY` for Shell Helper) and unified all Solas HUD, preset, and module naming (`Solas Midnight`, `Solas Frost`, `Solas Eclipse`, `Keystrokes HUD`, `Toggle Auto-Run`).
+
+## `v1.7.0` — Beta Pre-Release (3-Column UI Redesign, Laptop-Safe FPS Uncapper & 18 New Mods)
+- **3-Column Mod Tile UI Redesign (`src-js/10-gui-right-shift.js`, `src-js/09b-mods-themes.js`, `src-js/01-engine-patches.js`)**:
+  - Redesigned the Right-Shift menu with 3-column responsive mod tiles (`repeat(auto-fill, minmax(236px, 1fr))` with `content-visibility: auto` isolation), category emblems, full-width tactile **`ENABLED` / `DISABLED`** toggle bars, side-by-side **`OPTIONS`** panels, topbar **`HUD`** quick-editor button, **1-Click Hardware Quick Profiles** inside the Profile Manager, and a redesigned boot splash.
+  - Added 3 new dark-glass theme presets (*Solas Midnight* as the new default, *Solas Frost*, and *Solas Eclipse* — **12 curated presets total**).
 - **Zero-Lag Laptop-Safe FPS Uncapper (`src/main.rs`, `src-js/01-engine-patches.js`)**:
   - Exported Windows hybrid-GPU preference symbols (`NvOptimusEnablement` & `AmdPowerXpressRequestHighPerformance`) so Optimus/Switchable laptops automatically launch on the discrete GPU.
   - Added 1ms Windows high-precision timer resolution (`winmm::timeBeginPeriod(1)` with RAII cleanup) and disabled Windows 11 `IGNORE_TIMER_RESOLUTION` + `EXECUTION_SPEED` throttling and `CalculateNativeWinOcclusion` throttling so laptops never hit 15.6ms timer cliffs or false occlusion FPS drops.
   - Added native laptop & battery power detection (`GetSystemPowerStatus` + live `navigator.getBattery()` updates) with **Adaptive Anti-Saturation Pacing** (measures rolling worker frame work time `ewmaWorkMs` so laptop iGPUs never queue up input lag), **Auto Laptop Menu FPS Cooldown** (keeps fans quiet in lobbies), and a 1-click **Apply Native Uncap & Relaunch** button (`relaunch_client` IPC).
-- **18 New Fair-Play Lunar & QoL Mods (`src-js/08c-mods-lunar-pack.js`)**:
-  - **Lunar HUD & PvP Suite (All Draggable with Shared Lunar HUD Editor)**: *Lunar Keystrokes HUD* (WASD, LMB/RMB + live CPS, Spacebar, Chroma), *CPS Counter HUD*, *FPS & Frametime Sparkline Graph* (FPS, 1% Low, ms), *Multi-Kill & Life Counter* (Double-to-Godlike banner + Life Kills & KPM), *Clock & Session Timer*, *Memory & Battery HUD*, *Server, Map & Lobby Pill* (1-click Copy Lobby Code), *Crosshair Ammo Bar*, and *Nick Hider (Streamer Privacy)*.
-  - **Combat & World Clarity**: *Custom Kill & Hit Marker*, *Toggle Auto-Run (Lunar)*, *Low-HP Screen Vignette & Heartbeat Cue*, *Sensitivity & DPI Converter* (Valorant/CS2/Apex/Overwatch/Fortnite -> Shell Shockers `cm/360` + 1-click apply), and *Fullbright & Map Clarity* (4 presets).
+- **18 New Fair-Play HUD & QoL Mods (`src-js/08c-mods-hud-pack.js`)**:
+  - **PvP HUD Suite (All Draggable with Shared HUD Editor)**: *Keystrokes HUD* (WASD, LMB/RMB + live CPS, Spacebar, Chroma), *CPS Counter HUD*, *FPS & Frametime Sparkline Graph* (FPS, 1% Low, ms), *Multi-Kill & Life Counter* (Double-to-Godlike banner + Life Kills & KPM), *Clock & Session Timer*, *Memory & Battery HUD*, *Server, Map & Lobby Pill* (1-click Copy Lobby Code), *Crosshair Ammo Bar*, and *Nick Hider (Streamer Privacy)*.
+  - **Combat & World Clarity**: *Custom Kill & Hit Marker*, *Toggle Auto-Run*, *Low-HP Screen Vignette & Heartbeat Cue*, *Sensitivity & DPI Converter* (Valorant/CS2/Apex/Overwatch/Fortnite -> Shell Shockers `cm/360` + 1-click apply), and *Fullbright & Map Clarity* (4 presets).
   - **QoL, Utility & Laptop Performance**: *Auto-GG & Quick Chat Macros*, *Audio Focus & Quick Mute* (auto-mute when minimized + live slider), *Lobby & Mirror Bookmarks*, and *Laptop Power & Thermal Optimizer* (1-click *Laptop Smooth Uncap*, *Laptop Battery Quiet*, *Ultra-Low Potato FPS*, and *Desktop Max Uncap* profiles + iGPU Low-Blur mode).
 
 ## `v1.6.0` — Beta Pre-Release (UI Redesign, Function & Call-Site Anti-Cheat, Full Userscript Runtime & Mod Fixes)

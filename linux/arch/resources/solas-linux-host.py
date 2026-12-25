@@ -252,6 +252,11 @@ def main():
         elif cmd == "set_uncap_fps":
             cfg["uncap_fps"] = bool(msg.get("enabled"))
             save_cfg()
+        elif cmd == "request_photobooth":
+            pb_path = resources_dir / "solas_photobooth.html"
+            pb_html = pb_path.read_text("utf-8") if pb_path.is_file() else ""
+            js = f"window.__shReceivePhotoboothHtml && window.__shReceivePhotoboothHtml({json.dumps(pb_html)});"
+            webview.run_javascript(js, None, None, None)
         elif cmd in ("launch_browser_app", "launch_edge_app"):
             browser = find_browser_bin()
             if browser:

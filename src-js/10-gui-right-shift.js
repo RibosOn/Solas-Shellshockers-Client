@@ -1614,7 +1614,7 @@
       color: var(--solas-text, #ededf0); font-weight: 600;
     }
 
-    /* Lunar Client 3-Column Mod Grid & Elevated Tiles */
+    /* Solas 3-Column Mod Grid & Elevated Tiles */
     .sh-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
@@ -1657,10 +1657,10 @@
     .sh-card.pinned {
       border-color: var(--solas-border-hi, rgba(56, 189, 248, 0.48));
     }
-    .sh-lunar-top {
+    .sh-tile-top {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
     }
-    .sh-lunar-emblem {
+    .sh-tile-emblem {
       width: 34px; height: 34px; border-radius: 9px; flex: none;
       display: inline-flex; align-items: center; justify-content: center;
       background: rgba(0, 0, 0, 0.32);
@@ -1668,28 +1668,28 @@
       color: var(--solas-muted, #94a3b8);
       transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
     }
-    .sh-card.on .sh-lunar-emblem {
+    .sh-card.on .sh-tile-emblem {
       background: var(--solas-accent-soft, rgba(56, 189, 248, 0.18));
       border-color: var(--solas-accent, #38bdf8);
       color: var(--solas-accent, #38bdf8);
       box-shadow: 0 0 16px var(--solas-accent-soft, rgba(56, 189, 248, 0.25));
     }
-    .sh-lunar-tools {
+    .sh-tile-tools {
       display: inline-flex; align-items: center; gap: 4px;
     }
-    .sh-lunar-body {
+    .sh-tile-body {
       flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;
     }
     .sh-card:not(.span-2) .sh-card-desc {
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
       line-clamp: 2; overflow: clip;
     }
-    .sh-lunar-actions {
+    .sh-tile-actions {
       display: flex !important; align-items: center !important; gap: 7px !important;
       width: 100% !important; min-width: 0 !important;
       margin-top: auto; padding-top: 2px;
     }
-    #sh-client-root .sh-lunar-toggle {
+    #sh-client-root .sh-tile-toggle {
       position: relative; flex: 1 1 0 !important; min-width: 0 !important;
       width: auto !important; height: 30px !important; padding: 0 10px !important; margin: 0 !important;
       border-radius: 7px !important;
@@ -1704,27 +1704,27 @@
       cursor: pointer; user-select: none;
       transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
     }
-    #sh-client-root .sh-lunar-toggle:hover {
+    #sh-client-root .sh-tile-toggle:hover {
       background: rgba(153, 27, 27, 0.36) !important;
       border-color: rgba(248, 113, 113, 0.50) !important;
     }
-    #sh-client-root .sh-lunar-toggle input {
+    #sh-client-root .sh-tile-toggle input {
       position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none;
     }
-    #sh-client-root .sh-lunar-toggle:has(input:focus-visible) {
+    #sh-client-root .sh-tile-toggle:has(input:focus-visible) {
       outline: 2px solid var(--solas-accent, #38bdf8); outline-offset: 2px;
     }
-    #sh-client-root .sh-lunar-toggle.is-on {
+    #sh-client-root .sh-tile-toggle.is-on {
       background: rgba(16, 185, 129, 0.20) !important;
       border-color: rgba(52, 211, 153, 0.52) !important;
       color: #6ee7b7 !important;
       box-shadow: 0 0 14px rgba(16, 185, 129, 0.16);
     }
-    #sh-client-root .sh-lunar-toggle.is-on:hover {
+    #sh-client-root .sh-tile-toggle.is-on:hover {
       background: rgba(16, 185, 129, 0.30) !important;
       border-color: rgba(52, 211, 153, 0.72) !important;
     }
-    #sh-client-root .sh-lunar-opt-btn {
+    #sh-client-root .sh-tile-opt-btn {
       width: auto !important; min-width: 0 !important; height: 30px !important;
       padding: 0 10px !important; margin: 0 !important; border-radius: 7px !important;
       border: 1px solid var(--solas-border, rgba(148, 163, 184, 0.20)) !important;
@@ -1738,7 +1738,7 @@
       cursor: pointer; flex: none !important;
       transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
     }
-    #sh-client-root .sh-lunar-opt-btn:hover, #sh-client-root .sh-lunar-opt-btn.open {
+    #sh-client-root .sh-tile-opt-btn:hover, #sh-client-root .sh-tile-opt-btn.open {
       background: var(--solas-accent-soft, rgba(56, 189, 248, 0.16)) !important;
       border-color: var(--solas-border-hi, rgba(56, 189, 248, 0.44)) !important;
       color: var(--solas-accent, #38bdf8) !important;
@@ -1857,16 +1857,16 @@
     .sh-bind:hover { border-color: var(--solas-border-hi); color: var(--solas-text); background: rgba(255, 255, 255, 0.05); }
     .sh-bind.bound { color: var(--solas-accent, #ededf0); border-color: var(--solas-border-hi); }
     .sh-bind.recording { border-color: var(--solas-accent); color: var(--solas-accent); animation: solasPulseBind 1s infinite; }
-    .sh-gear:not(.sh-lunar-opt-btn), .sh-pin {
+    .sh-gear:not(.sh-tile-opt-btn), .sh-pin {
       width: 25px !important; height: 25px !important; padding: 0 !important; border-radius: 6px;
       border: 1px solid transparent; background: transparent;
       color: var(--solas-dim, #5e5e69); cursor: pointer; flex: none;
       display: inline-flex; align-items: center; justify-content: center;
       transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .sh-gear:not(.sh-lunar-opt-btn) { color: var(--solas-muted, #9a9aa6); }
-    .sh-gear:not(.sh-lunar-opt-btn):hover, .sh-pin:hover { background: rgba(255, 255, 255, 0.065); color: var(--solas-text, #ededf0); border-color: var(--solas-border); }
-    .sh-gear:not(.sh-lunar-opt-btn).open, .sh-pin.active {
+    .sh-gear:not(.sh-tile-opt-btn) { color: var(--solas-muted, #9a9aa6); }
+    .sh-gear:not(.sh-tile-opt-btn):hover, .sh-pin:hover { background: rgba(255, 255, 255, 0.065); color: var(--solas-text, #ededf0); border-color: var(--solas-border); }
+    .sh-gear:not(.sh-tile-opt-btn).open, .sh-pin.active {
       background: var(--solas-accent-soft, rgba(255, 255, 255, 0.12));
       color: var(--solas-accent, #ededf0);
       border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.2));
@@ -2158,7 +2158,7 @@
     card.setAttribute("data-mod-id", mod.id);
 
     const emblem = document.createElement("div");
-    emblem.className = "sh-lunar-emblem";
+    emblem.className = "sh-tile-emblem";
     emblem.innerHTML = SOLAS_ICONS[mod.section] || SOLAS_ICONS.logo;
 
     const pinBtn = typeof R.togglePin === "function" ? document.createElement("button") : null;
@@ -2191,7 +2191,7 @@
     if (hasDrawer) {
       gearBtn = document.createElement("button");
       gearBtn.type = "button";
-      gearBtn.className = "sh-gear sh-lunar-opt-btn" + (isExpanded ? " open" : "");
+      gearBtn.className = "sh-gear sh-tile-opt-btn" + (isExpanded ? " open" : "");
       gearBtn.innerHTML = `${SOLAS_ICONS.sliders}<span>${isExpanded ? "DONE" : "OPTIONS"}</span>`;
       gearBtn.title = isExpanded ? "Collapse settings" : "Configure mod options";
       gearBtn.onclick = () => {
@@ -2204,7 +2204,7 @@
     const pinBadge = pinned ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">PINNED</span>` : "";
 
     if (spanFull) {
-      // Lunar Expanded Options Header Layout
+      // Expanded Options Header Layout
       const row = document.createElement("div");
       row.className = "sh-card-row";
       row.appendChild(emblem);
@@ -2239,21 +2239,21 @@
       }
       card.appendChild(row);
     } else {
-      // Iconic Lunar Client Square Mod Tile Layout
+      // Solas Mod Tile Layout
       const top = document.createElement("div");
-      top.className = "sh-lunar-top";
+      top.className = "sh-tile-top";
       const tools = document.createElement("div");
-      tools.className = "sh-lunar-tools";
+      tools.className = "sh-tile-tools";
       if (pinBtn) tools.appendChild(pinBtn);
       tools.appendChild(bindBtn);
       top.append(emblem, tools);
 
       const body = document.createElement("div");
-      body.className = "sh-lunar-body";
+      body.className = "sh-tile-body";
       body.innerHTML = `<div class="sh-card-title"><span>${mod.name}</span>${pinBadge}</div><div class="sh-card-desc">${mod.description}</div>`;
 
       const actions = document.createElement("div");
-      actions.className = "sh-lunar-actions";
+      actions.className = "sh-tile-actions";
       if (mod.kind === "action") {
         const actBtn = document.createElement("button");
         actBtn.type = "button";
@@ -2264,10 +2264,10 @@
         actions.appendChild(actBtn);
       } else {
         const tog = document.createElement("label");
-        tog.className = "sh-lunar-toggle" + (mod.enabled ? " is-on" : "");
-        tog.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-lunar-tog-lbl">${mod.enabled ? "ENABLED" : "DISABLED"}</span>`;
+        tog.className = "sh-tile-toggle" + (mod.enabled ? " is-on" : "");
+        tog.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-tile-tog-lbl">${mod.enabled ? "ENABLED" : "DISABLED"}</span>`;
         const inp = tog.querySelector("input");
-        const lbl = tog.querySelector(".sh-lunar-tog-lbl");
+        const lbl = tog.querySelector(".sh-tile-tog-lbl");
         inp.onchange = (e) => {
           const next = e.target.checked;
           card.classList.toggle("on", next);
@@ -2950,18 +2950,18 @@
 
     const foot = document.createElement("div");
     foot.className = "sh-sidebar-foot";
-    const presetName = T && T.PRESETS && T.getState() ? ((T.PRESETS[T.getState().preset] && T.PRESETS[T.getState().preset].name) || "Custom") : "Lunar Midnight";
+    const presetName = T && T.PRESETS && T.getState() ? ((T.PRESETS[T.getState().preset] && T.PRESETS[T.getState().preset].name) || "Custom") : "Solas Midnight";
     foot.innerHTML = `
       <div class="sh-sidebar-meta"><span>Theme</span><strong style="color:var(--solas-accent);font-weight:600;">${presetName}</strong></div>
       <div style="display:flex;gap:5px;">
-        <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-sb-hud" style="flex:1;" title="Drag Lunar HUD overlays live">HUD Edit</button>
+        <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-sb-hud" style="flex:1;" title="Drag Solas HUD overlays live">HUD Edit</button>
         <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-themes" style="flex:1;" title="Open Theme Studio">Themes</button>
       </div>
       <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-collapse" style="width:100%;" title="Collapse expanded setting drawers">Collapse Open Options</button>
     `;
     foot.querySelector("#sh-sb-hud").onclick = () => {
-      if (window.SolasLunarHud && window.SolasLunarHud.getMountedIds().length > 0) {
-        window.SolasLunarHud.setEditMode(true);
+      if (window.SolasHudPack && window.SolasHudPack.getMountedIds().length > 0) {
+        window.SolasHudPack.setEditMode(true);
       } else {
         activeSection = "hud_stats";
         expandedCards.add("hud-customizer");
@@ -3096,7 +3096,7 @@
             <h3>Solas Profile Manager</h3>
             <button type="button" class="sh-btn sh-btn-xs" id="sh-prof-close">${SOLAS_ICONS.close}</button>
           </div>
-          <div style="font-size:11px;color:var(--solas-muted);">1-Click Hardware &amp; Lunar Quick Profiles:</div>
+          <div style="font-size:11px;color:var(--solas-muted);">1-Click Hardware &amp; Performance Quick Profiles:</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;" id="sh-prof-quick-row">
             <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" data-qp="laptop_smooth">Laptop Smooth Uncap</button>
             <button type="button" class="sh-btn sh-btn-xs" data-qp="laptop_battery">Laptop Quiet / Battery</button>
@@ -3155,7 +3155,7 @@
         const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
         const a = document.createElement("a");
         a.href = url;
-        a.download = `solas-profile-v${window.SH_VERSION || "1.6.0"}.json`;
+        a.download = `solas-profile-v${window.SH_VERSION || "1.7.1"}.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         if (window.__shToast) window.__shToast("Downloaded Solas profile backup.", { type: "ok" });
@@ -3198,7 +3198,7 @@
         <div id="sh-client-shell">
           <div id="solas-shell-wallpaper"></div>
           <div class="sh-topbar">
-            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "1.7.0"}</span></div>
+            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "1.7.1"}</span></div>
             <span class="sh-status-dot">${nativeLabel}</span>
             <div class="sh-tele-strip" id="sh-top-tele"></div>
             <div class="sh-search-wrap">
@@ -3207,7 +3207,7 @@
               <span class="sh-kbd-hint">/</span>
             </div>
             <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-top-update-btn" style="display:none;">Update</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-hud-btn" title="Edit Lunar & Game HUD Layout">${SOLAS_ICONS.hudEdit} HUD</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-hud-btn" title="Edit Solas & Game HUD Layout">${SOLAS_ICONS.hudEdit} HUD</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-top-fb-btn">${SOLAS_ICONS.feedback} Feedback</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-export-btn">Export</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-import-btn">Profiles</button>
@@ -3243,8 +3243,8 @@
         }
       };
       rootEl.querySelector("#sh-top-hud-btn").onclick = () => {
-        if (window.SolasLunarHud && window.SolasLunarHud.getMountedIds().length > 0) {
-          window.SolasLunarHud.setEditMode(true);
+        if (window.SolasHudPack && window.SolasHudPack.getMountedIds().length > 0) {
+          window.SolasHudPack.setEditMode(true);
         } else {
           activeSection = "hud_stats";
           expandedCards.add("hud-customizer");
