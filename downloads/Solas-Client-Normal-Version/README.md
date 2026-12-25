@@ -1,4 +1,4 @@
-# Solas Shellshockers Client (`v1.7.1`)
+# Solas Shellshockers Client (`v1.7.2`)
 
 **Author:** Lanrad
 
@@ -6,14 +6,14 @@ A native **Rust (WebView2)** desktop launcher and modular client for **Shell Sho
 
 > **Is this an account stealer? No.** Read the full audit: [SECURITY-AND-TRANSPARENCY.md](SECURITY-AND-TRANSPARENCY.md) (every network call listed, how to verify it yourself).
 
-## Instant Downloads (`v1.7.1` — Beta Pre-Release)
+## Instant Downloads (`v1.7.2` — Beta Pre-Release)
 
 | Edition | Browse Folder (Instant Files) | Direct 1-Click ZIP |
 | :--- | :--- | :--- |
-| **Clean Edition (Recommended — No Account Switcher)** | [downloads/Solas-Client-Clean-No-Account-Switcher/](https://github.com/RibosOn/Solas-Shellshockers-Client/tree/main/downloads/Solas-Client-Clean-No-Account-Switcher) | [Solas-Client-v1.7.1-Clean-No-Account-Switcher.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.7.1-Clean-No-Account-Switcher.zip) |
-| **Normal Edition (Full — Includes Account Switcher)** | [downloads/Solas-Client-Normal-Version/](https://github.com/RibosOn/Solas-Shellshockers-Client/tree/main/downloads/Solas-Client-Normal-Version) | [Solas-Client-v1.7.1-Normal-Version.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.7.1-Normal-Version.zip) |
+| **Clean Edition (Recommended — No Account Switcher)** | [downloads/Solas-Client-Clean-No-Account-Switcher/](https://github.com/RibosOn/Solas-Shellshockers-Client/tree/main/downloads/Solas-Client-Clean-No-Account-Switcher) | [Solas-Client-v1.7.2-Clean-No-Account-Switcher.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.7.2-Clean-No-Account-Switcher.zip) |
+| **Normal Edition (Full — Includes Account Switcher)** | [downloads/Solas-Client-Normal-Version/](https://github.com/RibosOn/Solas-Shellshockers-Client/tree/main/downloads/Solas-Client-Normal-Version) | [Solas-Client-v1.7.2-Normal-Version.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v1.7.2-Normal-Version.zip) |
 
-- **GitHub Releases & Changelog**: [Release `v1.7.1`](https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v1.7.1) · [CHANGELOG.md](CHANGELOG.md)
+- **GitHub Releases & Changelog**: [Release `v1.7.2`](https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v1.7.2) · [CHANGELOG.md](CHANGELOG.md)
 - **Versioning**: `v1.x.x` = Beta Pre-Release (`1.2.x` minor updates, `1.x.0` slightly major updates) · `v2.x.x+` = Full Release.
 
 ## Highlights
@@ -26,7 +26,7 @@ A native **Rust (WebView2)** desktop launcher and modular client for **Shell Sho
   - **Combat**: Custom Crosshair Pro (smooth pointer-capture sliders, arms, dot/plus/static, presets, **Valorant / CS2 / Solas code import & copy**), Per-Weapon Crosshair, Hide Dot on Shotgun, Hide Sniper Scope Lines (removes `#maskmiddle` scope lines while keeping the black outer circle, using a lightweight `#scopeBorder` observer with zero global `:has()` stutter), and Quick Zoom & FOV Lock (`60°–90°`).
   - **World**: Skin Visualizer (visual-only), Motion Blur (`F8` toggle, `M` menu, trails, directional smear, presets, auto perf scaling), World Atmosphere & Shaders (Crisp, Synthwave, Comic, CRT, Cyberpunk), Particle & Splat Toggles, and Legacy Weapon Sounds.
   - **HUD & Stats (Lanrad's Stats Mod v3.0 Basis)**: Live K/D/KDR & Team Tracker (with Rust Worker backup), Draggable Live Leaderboard, 2-Team Match Report PNG Export, Discord Live Rich Embed + `gameFeed.txt` Sync, Streaming Layouts, **ShellShockers Replay Mod** (by Lanrad, credits: DANDE's ShellClips — max 1080p 60 FPS instant replays & full-session MP4/MKV export to Downloads), **Visual HUD Layout Editor** (drag & resize all 6 widgets), **Hide HUD (Screenshot Mode)**, **Pinned Pause Stats & Personal Records**, **Hide Other Players' Names**, pause/respawn auto-centering, Frametime `ms`, Session Timer, Pause Volume/FOV Sliders, and HUD Element Hider & Scaler.
-  - **Automation**: **Shell Shockers Game Fixes** (Chick'n Winner recovery, 1-click crack, Early Respawn Guard, Chat While Dead, Blank Egg & Double-Leave Fix), **Quick Quit & Quick Team Switch**, **Rejoin Last Match Button** (5-minute home screen shortcut), **Chat Enhancer** (Long Chat History, timestamps, `@player` autocomplete & chime, cooldown countdown, clickable game/friend/crosshair codes, Copy Chat Log), Auto-Pick Best Server, Auto-Record Stats, `?STATS` & `?SAVE` Chat Commands, Quick Private Map Creator, 1-Click Castle Teams Lobby, Auto-Fullscreen.
+  - **Automation**: **Browser Auto-Launcher** (OFF by default — detects Shell Shockers opened in Chrome/Edge/Brave/Firefox/Opera and prompts or auto-launches the Solas app with `solasclient://` protocol support), **Shell Shockers Game Fixes** (Chick'n Winner recovery, 1-click crack, Early Respawn Guard, Chat While Dead, Blank Egg & Double-Leave Fix), **Quick Quit & Quick Team Switch**, **Rejoin Last Match Button** (5-minute home screen shortcut), **Chat Enhancer** (Long Chat History, timestamps, `@player` autocomplete & chime, cooldown countdown, clickable game/friend/crosshair codes, Copy Chat Log), Auto-Pick Best Server, Auto-Record Stats, `?STATS` & `?SAVE` Chat Commands, Quick Private Map Creator, 1-Click Castle Teams Lobby, Auto-Fullscreen.
   - **Fun**: Item Popup Redeemer (auto-closes GUI & shows immediate visual reward popup with Single/Multi ID, Smart Randomizer, Rare Sets), **Valorant Kill Sounds & Banners** (5 Web Audio synth packs, 15 Valorant skin packs, custom audio file upload, & beat-synced glowing kill banners), and Comic Kill Popups.
   - **Shell Helper**: Item Organizer & Loadout Folders, **Inventory Favorites & Collection Counter** (star buttons, filter/sort favorites first, collection progress card), **Loadout Saver** (`saveLoadout` preset manager — **Credits: IR / quackshot**), **Non-Google & Google Account Switcher** (with duplicate-email safety guard), Population Records & Mirror Switcher.
   - **Friends**: Custom **Friends Chat** tab with direct messaging over `wss://188.245.41.10`, unread badges, notification chime, and draggable chat panel (**credits to saad**).

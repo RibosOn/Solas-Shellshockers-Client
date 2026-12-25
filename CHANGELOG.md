@@ -9,6 +9,16 @@
 
 ---
 
+## `v1.7.2` — Beta Pre-Release (Browser Auto-Launcher Mod & Security Hardening)
+- **New Mod — Browser Auto-Launcher (`browser-app-launcher`, Automation — OFF by default)**:
+  - Opt-in native Win32 browser watcher (`--browser-watcher`) and `solasclient://` URI protocol handler (`--protocol`) that detect when you open Shell Shockers in Chrome, Edge, Brave, Firefox, Opera, Vivaldi, or Arc while Solas is closed and prompt (or auto-launch immediately if enabled) to open the Solas Client app instead.
+  - Also includes a browser-mode floating launch banner (`#solas-browser-handoff`) when running `solascore.user.js` in Tampermonkey, with 1-click **Launch Solas App**, **Dismiss**, and **Turn Off** controls.
+  - Turning the mod OFF immediately stops the watcher and cleanly removes `HKCU\Software\Classes\solasclient` and any optional `HKCU\...\Run\SolasBrowserWatcher` startup entry.
+- **Security & Transparency Hardening (`src/main.rs`, `src-js/10-gui-right-shift.js`)**:
+  - **SmartScreen Kept Enabled**: Removed `msSmartScreenProtection` from WebView2's `--disable-features` flag so Microsoft Edge SmartScreen stays active inside the embedded browser.
+  - **SHA-256 Verified Visible Updater**: Removed `-WindowStyle Hidden` / `CREATE_NO_WINDOW` from the updater and added mandatory SHA-256 checksum verification (`Get-FileHash -Algorithm SHA256`) cross-checked against each release's `SHA256SUMS.txt` and GitHub Releases API `asset.digest` before extracting any update.
+  - **Pure-Rust Relaunch**: Replaced PowerShell relaunch waiting with native Win32 `--wait-pid` handling (`OpenProcess` + `WaitForSingleObject`).
+
 ## `v1.7.1` — Beta Pre-Release (Minor Bug Fix: GUI Layout & Branding Polish)
 - **Fixed Right-Shift Mod Tile Button Overlap & Game CSS Bleed (`src-js/10-gui-right-shift.js`, `src-js/08c-mods-hud-pack.js`)**:
   - Fixed the `OPTIONS` button overlapping the `ENABLED` / `DISABLED` toggle bar inside 3-column mod tiles (`.sh-gear:not(.sh-tile-opt-btn)` rule scoping).

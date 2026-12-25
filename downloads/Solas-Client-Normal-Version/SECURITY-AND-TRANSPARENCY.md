@@ -50,7 +50,7 @@ These are all the external addresses the client code contacts.
 | `wss://188.245.41.10` | When Friends Chat (credits to saad) is active | Your player ID, display name, and chat messages you send to friends | Third-party Friends Chat relay server (credits to saad) |
 | `raw.githubusercontent.com` (MegaMod) | Only if you turn on "Legacy Sounds" | Normal file request | Old weapon sound files |
 | `open.spotify.com` / `accounts.spotify.com` | **Only** if you turn on the **Spotify** mod or click **Link Spotify Account** | Track/playlist URL you pasted or your own direct Spotify login inside WebView2 | Official Spotify embed player & persistent Spotify session (Solas never reads your Spotify password or cookies) |
-| `api.github.com` / `github.com/RibosOn/Solas-Shellshockers-Client` | When **In-App Auto-Updater** checks releases or you click **Update & Relaunch Now** | Public read-only release metadata lookup (and downloads the official ZIP strictly from `RibosOn/Solas-Shellshockers-Client/releases/download/` on update) | Built-in 1-click updates & automatic old-version cleanup |
+| `api.github.com` / `github.com/RibosOn/Solas-Shellshockers-Client` | When **In-App Auto-Updater** checks releases or you click **Update & Relaunch Now** | Public read-only release metadata lookup (and downloads the official ZIP + `SHA256SUMS.txt` strictly from `RibosOn/Solas-Shellshockers-Client/releases/download/`, verifying SHA-256 in a visible updater window before extracting) | Built-in SHA-256-verified 1-click updates & automatic old-version cleanup |
 
 **Not in the list:**
 - No server operated by the author receives data automatically.
@@ -89,7 +89,8 @@ In addition, **Account Guard (v1.5.1)** is enabled by default in **Performance**
 
 | Location | Contents |
 |---|---|
-| `%LOCALAPPDATA%\SolasClient\config.json` | Window size, start URL, FPS-uncap flag. No credentials |
+| `%LOCALAPPDATA%\SolasClient\config.json` | Window size, start URL, FPS-uncap flag, and opt-in Browser Auto-Launcher toggles (all OFF by default). No credentials |
+| `HKCU\Software\Classes\solasclient` & `HKCU\...\Run\SolasBrowserWatcher` *(Windows, OFF by default)* | Only written if you explicitly enable **Browser Auto-Launcher** (and optionally *Run Watcher on Windows Startup*) in **Automation**; deleted immediately when turned OFF |
 | `%LOCALAPPDATA%\SolasClient\profile\` | The WebView2 browser profile. **This holds the game's own login session, as any browser would.** Solas does not read it |
 | `%LOCALAPPDATA%\SolasClient\userscripts\` | Userscripts you install |
 | Browser storage (`localStorage` in that profile) | Mod toggles, keybinds, crosshair profiles, theme, telemetry averages, replay settings, cached feedback username. **No passwords or tokens** |
