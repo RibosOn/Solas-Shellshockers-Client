@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.6.0
+// @version      1.7.0
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine with Anti-Cheat, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Loadout Saver, Friends Chat, Motion Blur, Skin Visualizer, Item Organizer, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -94,7 +94,7 @@ const __SOLAS_SUN_ICON__ = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAA
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.6.0";
+const SH_CORE_VER = "1.7.0";
 window.SH_VERSION = SH_CORE_VER;
 
 window.__shCopyText = function (text) {
@@ -255,6 +255,13 @@ const __shNativeRamLimitMb = (function () {
 window.__shPerfState = window.__shPerfState || {
   uncapFps: false,
   nativeUncapActive: !!(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.nativeUncapActive),
+  isLaptop: !!(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.isLaptop),
+  onBattery: !!(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.onBattery),
+  batteryPct: Number(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.batteryPct) <= 100
+    ? Number(window.__SH_NATIVE_CLIENT__.batteryPct)
+    : 255,
+  laptopLowLatency: true,
+  laptopMenuCap: true,
   defaultFpsCap: 0,
   monitorHz: Math.round(Number(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.monitorHz) || 0),
   detectedHz: 0,
@@ -288,6 +295,30 @@ window.__shPerfState = window.__shPerfState || {
 };
 window.__shSkinVisualizer = false;
 
+// Live browser/WebView2 battery observer for laptops (keeps AC/battery state synced mid-session)
+(function observeLaptopBattery() {
+  if (typeof navigator === "undefined" || typeof navigator.getBattery !== "function") return;
+  try {
+    navigator.getBattery().then((bat) => {
+      if (!bat) return;
+      const sync = () => {
+        const S = window.__shPerfState;
+        const pct = Math.round((Number(bat.level) || 0) * 100);
+        const likelyLaptop = !bat.charging || pct < 100 || (Number.isFinite(bat.dischargingTime) && bat.dischargingTime > 0 && bat.dischargingTime < Infinity);
+        if (likelyLaptop) S.isLaptop = true;
+        S.onBattery = !bat.charging;
+        if (pct >= 0 && pct <= 100) S.batteryPct = pct;
+        window.__shSyncRustWorker && window.__shSyncRustWorker();
+      };
+      sync();
+      if (typeof bat.addEventListener === "function") {
+        bat.addEventListener("chargingchange", sync);
+        bat.addEventListener("levelchange", sync);
+      }
+    }).catch(() => {});
+  } catch (_) {}
+})();
+
 // Lunar-style Loading Splash + Required Attribution
 (function initBootSplash() {
   if (typeof document === "undefined" || !document.documentElement) return;
@@ -297,24 +328,24 @@ window.__shSkinVisualizer = false;
   splash.id = "solas-boot-splash";
   splash.style.cssText = [
     "position:fixed", "inset:0", "z-index:2147483647",
-    "background:radial-gradient(circle at 50% 36%, rgba(245,158,11,0.11) 0%, #090a0f 58%, #050608 100%)", "color:#ededf0",
+    "background:radial-gradient(circle at 50% 34%, rgba(56,189,248,0.16) 0%, #090d16 55%, #05070c 100%)", "color:#f1f5f9",
     "display:flex", "flex-direction:column", "align-items:center", "justify-content:center",
     "gap:14px", "padding:24px", "box-sizing:border-box",
     "font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif",
     "transition:opacity 0.28s cubic-bezier(0.16,1,0.3,1)", "opacity:1", "pointer-events:auto"
   ].join(";");
 
-  const iconSrc = typeof __SOLAS_SUN_ICON__ === "string" && __SOLAS_SUN_ICON__ ? __SOLAS_SUN_ICON__ : "";
+  const lunarCrescent = `<svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="rgba(56,189,248,0.28)" stroke-width="1.5"/><path d="M29.8 11.4A13.6 13.6 0 1 0 36.6 31.2A10.8 10.8 0 1 1 29.8 11.4Z" fill="#38bdf8"/><path d="M31.5 14.5L32.8 18.2L36.5 19.5L32.8 20.8L31.5 24.5L30.2 20.8L26.5 19.5L30.2 18.2L31.5 14.5Z" fill="#e0f2fe"/></svg>`;
   splash.innerHTML = `
-    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:28px 36px;border-radius:18px;background:rgba(15,17,24,0.72);border:1px solid rgba(255,255,255,0.09);box-shadow:0 28px 80px rgba(0,0,0,0.72),inset 0 1px 0 rgba(255,255,255,0.06);backdrop-filter:blur(18px);">
-      ${iconSrc ? `<img src="${iconSrc}" width="62" height="62" alt="Solas" style="width:62px;height:62px;border-radius:14px;image-rendering:pixelated;border:1px solid rgba(245,158,11,0.45);box-shadow:0 14px 36px rgba(245,158,11,0.2);">` : ""}
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="font-size:19px;font-weight:700;letter-spacing:0.28em;text-transform:uppercase;color:#f8fafc;">SOLAS CLIENT</span>
-        <span style="font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);color:#fbbf24;font-family:'JetBrains Mono',Consolas,monospace;">v${SH_CORE_VER}</span>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 40px;border-radius:18px;background:rgba(12,16,26,0.78);border:1px solid rgba(148,163,184,0.16);box-shadow:0 32px 90px rgba(0,0,0,0.75),0 0 40px rgba(56,189,248,0.10),inset 0 1px 0 rgba(255,255,255,0.08);backdrop-filter:blur(20px);">
+      <div style="width:68px;height:68px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%, rgba(56,189,248,0.22), rgba(15,23,42,0.85));border:1px solid rgba(56,189,248,0.38);box-shadow:0 12px 32px rgba(56,189,248,0.18);">${lunarCrescent}</div>
+      <div style="display:flex;align-items:center;gap:9px;">
+        <span style="font-size:20px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;color:#f8fafc;">SOLAS CLIENT</span>
+        <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.40);color:#7dd3fc;font-family:'JetBrains Mono',Consolas,monospace;">v${SH_CORE_VER}</span>
       </div>
-      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing Rust/WASM Bridge, Anti-Cheat & Studio UI...</div>
-      <div style="width:min(300px,72vw);height:4px;border-radius:999px;background:rgba(255,255,255,0.07);overflow:hidden;">
-        <div id="solas-splash-bar" style="width:34%;height:100%;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#fbbf24,#fde68a);transition:width 0.35s cubic-bezier(0.16,1,0.3,1);"></div>
+      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing Rust/WASM Engine, Laptop Frame Pacer &amp; Lunar UI...</div>
+      <div style="width:min(310px,74vw);height:5px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden;">
+        <div id="solas-splash-bar" style="width:36%;height:100%;border-radius:999px;background:linear-gradient(90deg,#0284c7,#38bdf8,#bae6fd);transition:width 0.35s cubic-bezier(0.16,1,0.3,1);"></div>
       </div>
     </div>
     <div style="position:fixed;bottom:20px;left:16px;right:16px;text-align:center;font-size:11.5px;color:#8e95a5;letter-spacing:0.01em;">
@@ -379,6 +410,8 @@ window.__shSkinVisualizer = false;
         S.defaultFpsCap = Math.max(0, Math.min(360, Number(m["uncap-fps"].values.defaultFpsCap) || 0));
         S.targetFps = Number(m["uncap-fps"].values.targetFps) || 0;
         S.menuFps = Number(m["uncap-fps"].values.menuFps) || 0;
+        S.laptopLowLatency = m["uncap-fps"].values.laptopLowLatency !== false;
+        S.laptopMenuCap = m["uncap-fps"].values.laptopMenuCap !== false;
       }
     }
     if (m["builtin-adblock"]) S.adblock = m["builtin-adblock"].enabled !== false;
@@ -622,6 +655,38 @@ window.__shEffectiveMonitorHz = function () {
   const vsyncDts = [];
   let driverVsyncBypassed = false;
 
+  // Lightweight zero-GC circular frametime ring for FPS Graph & Laptop Thermal diagnostics
+  const FRAME_RING_LEN = 120;
+  const frameRing = typeof Float32Array === "function" ? new Float32Array(FRAME_RING_LEN) : new Array(FRAME_RING_LEN).fill(0);
+  let frameRingIdx = 0;
+  let frameRingCount = 0;
+  window.__shFrameMetrics = {
+    ring: frameRing,
+    len: FRAME_RING_LEN,
+    getIndex: () => frameRingIdx,
+    getCount: () => frameRingCount,
+    getStats() {
+      const n = frameRingCount;
+      if (n < 2) return { fps: 0, onePctLow: 0, avgMs: 0, p99Ms: 0 };
+      let sum = 0;
+      const arr = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const v = frameRing[i];
+        arr[i] = v;
+        sum += v;
+      }
+      arr.sort((a, b) => a - b);
+      const avgMs = sum / n;
+      const p99Ms = arr[Math.min(n - 1, Math.floor(n * 0.99))] || avgMs;
+      return {
+        fps: avgMs > 0 ? 1000 / avgMs : 0,
+        onePctLow: p99Ms > 0 ? 1000 / p99Ms : 0,
+        avgMs,
+        p99Ms
+      };
+    }
+  };
+
   function recordVSyncTick(ts) {
     if (document.hidden || typeof ts !== "number" || ts <= 0) {
       lastVsyncTick = 0;
@@ -630,6 +695,11 @@ window.__shEffectiveMonitorHz = function () {
     if (lastVsyncTick > 0) {
       const dt = ts - lastVsyncTick;
       if (dt < 1.5) return; // same frame batch
+      if (dt <= 200) {
+        frameRing[frameRingIdx] = dt;
+        frameRingIdx = (frameRingIdx + 1) % FRAME_RING_LEN;
+        if (frameRingCount < FRAME_RING_LEN) frameRingCount++;
+      }
       if (dt <= 60) {
         vsyncDts.push(dt);
         if (vsyncDts.length > 24) vsyncDts.shift();
@@ -1138,6 +1208,10 @@ window.__shKill = function (killer, victim, weaponName) {
     return {
       uncapFps: !!S.uncapFps,
       nativeUncapActive: !!S.nativeUncapActive,
+      isLaptop: !!S.isLaptop,
+      onBattery: !!S.onBattery,
+      laptopLowLatency: S.laptopLowLatency !== false,
+      laptopMenuCap: S.laptopMenuCap !== false,
       defaultFpsCap: Number(S.defaultFpsCap) || 0,
       monitorHz: Number(S.monitorHz) || 0,
       driverVsyncBypassed: !!S.driverVsyncBypassed,
@@ -1679,7 +1753,7 @@ window.__shKill = function (killer, victim, weaponName) {
     return `(async function(){
 self.__shCfg=${JSON.stringify(initCfg)};
 const nRAF="function"==typeof requestAnimationFrame?requestAnimationFrame.bind(self):cb=>setTimeout(()=>cb(performance.now()),16);
-let mc=null,mcQ=[],lastAt=0,nextCapAt=0,lastAckAt=performance.now(),framesSinceAck=0,softBurst=0;
+let mc=null,mcQ=[],lastAt=0,nextCapAt=0,lastAckAt=performance.now(),framesSinceAck=0,ewmaWorkMs=2.5;
 self.__shResScale=function(w,h){
   const c=self.__shCfg;
   if(!c.renderScaleEnabled)return 1;
@@ -1696,6 +1770,14 @@ function scheduleFast(cb){
     mc.port2.postMessage(null);
   }else setTimeout(()=>cb(performance.now()),0);
 }
+function runMeasured(cb,t){
+  const ts=t>0?t:performance.now();
+  const t0=performance.now();
+  try{cb(ts);}finally{
+    const work=Math.max(0,Math.min(40,performance.now()-t0));
+    ewmaWorkMs=ewmaWorkMs*0.86+work*0.14;
+  }
+}
 function paceOnRaf(cb,cap){
   const interval=1000/cap,jitter=Math.min(1.6,interval*0.22);
   const tick=now=>{
@@ -1703,42 +1785,53 @@ function paceOnRaf(cb,cap){
     if(nextCapAt<=0||t-nextCapAt>interval*2)nextCapAt=t+interval;
     else if(t+jitter<nextCapAt)return nRAF(tick);
     else nextCapAt+=interval;
-    cb(t);
+    runMeasured(cb,t);
   };
   return nRAF(tick);
 }
 self.__shNextFrame=function(cb){
   const c=self.__shCfg;
-  if(c.hidden&&c.bgGpuSaver){nextCapAt=0;softBurst=0;return setTimeout(()=>cb(performance.now()),500);}
+  if(c.hidden&&c.bgGpuSaver){nextCapAt=0;return setTimeout(()=>cb(performance.now()),500);}
+  const laptopMode=!!(c.laptopLowLatency!==false&&(c.isLaptop||c.onBattery));
   if(!c.uncapFps){
-    softBurst=0;
     const cap=c.defaultFpsCap>=30?c.defaultFpsCap:(c.driverVsyncBypassed&&c.monitorHz>=30?c.monitorHz:0);
-    if(cap<=0){nextCapAt=0;return nRAF(cb);}
+    if(cap<=0){nextCapAt=0;return nRAF(t=>runMeasured(cb,t));}
     return paceOnRaf(cb,cap);
   }
-  const cap=(!c.pointerLocked&&c.menuFps>0)?c.menuFps:(c.targetFps>0?c.targetFps:0);
+  const autoMenuCap=(!c.pointerLocked&&c.menuFps<=0&&laptopMode&&c.laptopMenuCap!==false)?Math.min(Math.max(c.monitorHz||60,60),90):0;
+  const cap=(!c.pointerLocked&&c.menuFps>0)?c.menuFps:(autoMenuCap>0?autoMenuCap:(c.targetFps>0?c.targetFps:0));
   if(c.nativeUncapActive||c.driverVsyncBypassed){
-    softBurst=0;
-    if(cap<=0){nextCapAt=0;return nRAF(cb);}
-    return paceOnRaf(cb,cap);
+    if(cap>0)return paceOnRaf(cb,cap);
+    if(laptopMode){
+      if(c.onBattery){
+        const batCap=Math.max(c.monitorHz||60,120);
+        return paceOnRaf(cb,batCap);
+      }
+      if(ewmaWorkMs>4.2){
+        const safeCap=Math.max(c.monitorHz||60,Math.min(240,Math.floor(850/ewmaWorkMs)));
+        return paceOnRaf(cb,safeCap);
+      }
+    }
+    nextCapAt=0;
+    return nRAF(t=>runMeasured(cb,t));
   }
   nextCapAt=0;
   const now=performance.now();
   if(framesSinceAck>=8&&now-lastAckAt>250){
-    softBurst=0;
-    return nRAF(t=>{lastAt=t>0?t:performance.now();cb(lastAt);});
+    return nRAF(t=>{lastAt=t>0?t:performance.now();runMeasured(cb,lastAt);});
   }
-  const softCap=cap>0?Math.min(cap,360):360;
+  if(laptopMode&&(c.onBattery||ewmaWorkMs>5.0)){
+    const lapCap=c.onBattery?Math.min(cap||120,Math.max(c.monitorHz||60,120)):Math.min(cap||240,Math.max(c.monitorHz||60,Math.floor(850/Math.max(ewmaWorkMs,3.5))));
+    if(lapCap<=Math.max(c.monitorHz||60,60))return nRAF(t=>{lastAt=t>0?t:performance.now();runMeasured(cb,lastAt);});
+    return paceOnRaf(t=>{lastAt=t;cb(t);},lapCap);
+  }
+  const maxSoft=laptopMode?240:360;
+  const softCap=cap>0?Math.min(cap,maxSoft):maxSoft;
   const interval=1000/softCap;
   const rem=interval-(now-lastAt);
-  const run=t=>{lastAt=t>0?t:performance.now();framesSinceAck++;cb(lastAt);};
-  if(rem>=1.0){
-    softBurst=0;
-    return setTimeout(()=>run(performance.now()),Math.max(1,Math.floor(rem)));
-  }
-  if(++softBurst>=4){
-    softBurst=0;
-    return setTimeout(()=>run(performance.now()),1);
+  const run=t=>{lastAt=t>0?t:performance.now();framesSinceAck++;runMeasured(cb,lastAt);};
+  if(rem>=2.5){
+    return setTimeout(()=>run(performance.now()),Math.max(1,Math.floor(rem-0.5)));
   }
   return scheduleFast(run);
 };
@@ -12829,6 +12922,1652 @@ copies or substantial portions of the Software.
   }
 })();
 
+// ===== 08c-mods-lunar-pack.js =====
+// 08c-mods-lunar-pack.js — Lunar Client Inspired PvP HUD, Combat Clarity, Utility & Laptop QoL Mod Pack
+
+(function () {
+  "use strict";
+  const R = window.ShellHelperRegistry;
+  if (!R) return;
+
+  const POS_KEY = "solas-lunar-hud-pos-v1";
+  let savedPositions = window.__shLSJson ? (window.__shLSJson(POS_KEY, {}) || {}) : {};
+  const widgets = new Map(); // id -> { el, defPos }
+  let hudEditMode = false;
+  let sharedCssEl = null;
+
+  function savePositions() {
+    if (window.__shLSWrite) window.__shLSWrite(POS_KEY, JSON.stringify(savedPositions), "lunar.hud.pos");
+  }
+
+  function isEditable(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.isContentEditable) return true;
+    return /^(INPUT|TEXTAREA|SELECT)$/i.test(el.tagName || "");
+  }
+
+  function setScopedStyle(id, css) {
+    const p = document.head || document.documentElement;
+    if (!p) return;
+    let s = document.getElementById(id);
+    if (!css) {
+      if (s) s.remove();
+      return;
+    }
+    if (!s) {
+      s = document.createElement("style");
+      s.id = id;
+      p.appendChild(s);
+    }
+    if (s.textContent !== css) s.textContent = css;
+  }
+
+  function ensureSharedHudCss() {
+    if (sharedCssEl && sharedCssEl.isConnected) return;
+    const p = document.head || document.documentElement;
+    if (!p) return;
+    sharedCssEl = document.createElement("style");
+    sharedCssEl.id = "solas-lunar-hud-css";
+    sharedCssEl.textContent = `
+      @keyframes solasLunarChroma {
+        0% { color: #38bdf8; border-color: rgba(56, 189, 248, 0.55); }
+        33% { color: #a78bfa; border-color: rgba(167, 139, 250, 0.55); }
+        66% { color: #34d399; border-color: rgba(52, 211, 153, 0.55); }
+        100% { color: #38bdf8; border-color: rgba(56, 189, 248, 0.55); }
+      }
+      .solas-lhud {
+        position: fixed;
+        z-index: 2147482900;
+        pointer-events: auto;
+        user-select: none;
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #f1f5f9;
+        background: rgba(10, 14, 22, var(--lhud-bg-op, 0.78));
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-top: 2px solid var(--solas-accent, #38bdf8);
+        border-radius: 9px;
+        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        backdrop-filter: blur(10px);
+        cursor: grab;
+        transition: border-color 0.14s ease, box-shadow 0.14s ease;
+        contain: layout style;
+      }
+      .solas-lhud:active { cursor: grabbing; }
+      .solas-lhud.chroma {
+        animation: solasLunarChroma 5s linear infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .solas-lhud.chroma { animation: none; }
+      }
+      .solas-lhud.edit-highlight {
+        outline: 1.5px dashed var(--solas-accent, #38bdf8);
+        outline-offset: 3px;
+        box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.14), 0 10px 28px rgba(0, 0, 0, 0.55);
+      }
+      body.solas-hud-hidden .solas-lhud,
+      body.solas-hud-hidden #solas-ammo-bar-wrap,
+      body.solas-hud-hidden #solas-multikill-banner {
+        display: none !important;
+      }
+      .solas-lhud-mono {
+        font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      }
+      .solas-ks-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 38px);
+        gap: 4px;
+        padding: 6px;
+      }
+      .solas-ks-key {
+        height: 36px;
+        border-radius: 6px;
+        background: rgba(15, 23, 42, 0.75);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 12px;
+        line-height: 1.1;
+        color: #e2e8f0;
+        transition: background 65ms ease, color 65ms ease, transform 65ms ease, border-color 65ms ease;
+      }
+      .solas-ks-key small {
+        font-size: 8.5px;
+        font-weight: 600;
+        opacity: 0.78;
+      }
+      .solas-ks-key.down {
+        background: var(--solas-accent, #38bdf8);
+        color: var(--solas-accent-ink, #04131c);
+        border-color: rgba(255, 255, 255, 0.5);
+        transform: scale(0.95);
+        box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+      }
+      .solas-ks-mouse {
+        grid-column: span 3;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+      }
+      .solas-ks-space {
+        grid-column: span 3;
+        height: 24px;
+      }
+      .solas-ks-space-bar {
+        width: 44px;
+        height: 3px;
+        border-radius: 99px;
+        background: currentColor;
+        opacity: 0.85;
+      }
+      #solas-lunar-edit-bar {
+        position: fixed;
+        top: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 2147483644;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: rgba(10, 14, 22, 0.94);
+        border: 1px solid var(--solas-accent, #38bdf8);
+        color: #f8fafc;
+        font-family: "Inter", system-ui, sans-serif;
+        font-size: 12px;
+        font-weight: 600;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+        backdrop-filter: blur(16px);
+      }
+      #solas-lunar-edit-bar button {
+        height: 24px;
+        padding: 0 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.08);
+        color: #f8fafc;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #solas-lunar-edit-bar button.primary {
+        background: var(--solas-accent, #38bdf8);
+        border-color: var(--solas-accent, #38bdf8);
+        color: var(--solas-accent-ink, #04131c);
+      }
+    `;
+    p.appendChild(sharedCssEl);
+  }
+
+  function applyWidgetPosition(id, el, defPos) {
+    const pos = savedPositions[id] || defPos || { x: 18, y: 120 };
+    const vw = Number(window.innerWidth) || 1920;
+    const vh = Number(window.innerHeight) || 1080;
+    const x = Math.max(6, Math.min(vw - 80, Number(pos.x) || 0));
+    const y = Math.max(6, Math.min(vh - 40, Number(pos.y) || 0));
+    el.style.left = x + "px";
+    el.style.top = y + "px";
+    el.style.right = "auto";
+    el.style.bottom = "auto";
+  }
+
+  function mountDraggableWidget(id, defPos, extraClass) {
+    if (!document.body) return null;
+    ensureSharedHudCss();
+    let el = document.getElementById("solas-lhud-" + id);
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "solas-lhud-" + id;
+      el.className = "solas-lhud" + (extraClass ? " " + extraClass : "") + (hudEditMode ? " edit-highlight" : "");
+      el.setAttribute("data-lhud-id", id);
+      applyWidgetPosition(id, el, defPos);
+
+      let dragging = false;
+      let ox = 0;
+      let oy = 0;
+      el.addEventListener("pointerdown", (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        if (e.target && e.target.tagName === "BUTTON") return;
+        dragging = true;
+        const r = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0 };
+        ox = (e.clientX || 0) - r.left;
+        oy = (e.clientY || 0) - r.top;
+        try { if (typeof el.setPointerCapture === "function") el.setPointerCapture(e.pointerId); } catch (_) {}
+        e.stopPropagation();
+      });
+      el.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const vw = Number(window.innerWidth) || 1920;
+        const vh = Number(window.innerHeight) || 1080;
+        const nx = Math.max(6, Math.min(vw - 60, Math.round((e.clientX || 0) - ox)));
+        const ny = Math.max(6, Math.min(vh - 30, Math.round((e.clientY || 0) - oy)));
+        el.style.left = nx + "px";
+        el.style.top = ny + "px";
+        savedPositions[id] = { x: nx, y: ny };
+      });
+      const finish = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        try { if (typeof el.releasePointerCapture === "function") el.releasePointerCapture(e.pointerId); } catch (_) {}
+        savePositions();
+      };
+      el.addEventListener("pointerup", finish);
+      el.addEventListener("pointercancel", finish);
+      document.body.appendChild(el);
+    }
+    widgets.set(id, { el, defPos });
+    return el;
+  }
+
+  function unmountWidget(id) {
+    const rec = widgets.get(id);
+    if (rec && rec.el) rec.el.remove();
+    const existing = document.getElementById("solas-lhud-" + id);
+    if (existing) existing.remove();
+    widgets.delete(id);
+  }
+
+  function setHudEditMode(on) {
+    hudEditMode = !!on;
+    widgets.forEach(({ el }) => {
+      if (el && el.classList) el.classList.toggle("edit-highlight", hudEditMode);
+    });
+    let bar = document.getElementById("solas-lunar-edit-bar");
+    if (hudEditMode && document.body) {
+      ensureSharedHudCss();
+      if (typeof window.__shCloseGui === "function") window.__shCloseGui();
+      if (!bar) {
+        bar = document.createElement("div");
+        bar.id = "solas-lunar-edit-bar";
+        bar.innerHTML = `<span>LUNAR HUD EDITOR — Drag any Solas HUD widget to reposition</span><button type="button" id="solas-lhud-reset-all">Reset Positions</button><button type="button" class="primary" id="solas-lhud-done">Done</button>`;
+        document.body.appendChild(bar);
+        bar.querySelector("#solas-lhud-reset-all").onclick = () => {
+          savedPositions = {};
+          savePositions();
+          widgets.forEach(({ el, defPos }, wid) => applyWidgetPosition(wid, el, defPos));
+          if (window.__shToast) window.__shToast("Reset all Lunar HUD widget positions.", { type: "ok" });
+        };
+        bar.querySelector("#solas-lhud-done").onclick = () => {
+          setHudEditMode(false);
+          if (typeof window.__shToggleGui === "function") window.__shToggleGui();
+        };
+      }
+    } else if (bar) {
+      bar.remove();
+    }
+  }
+
+  window.SolasLunarHud = {
+    isEditMode: () => hudEditMode,
+    setEditMode: setHudEditMode,
+    resetPositions() {
+      savedPositions = {};
+      savePositions();
+      widgets.forEach(({ el, defPos }, wid) => applyWidgetPosition(wid, el, defPos));
+    },
+    getMountedIds: () => Array.from(widgets.keys())
+  };
+
+  window.addEventListener("resize", () => {
+    widgets.forEach(({ el, defPos }, wid) => applyWidgetPosition(wid, el, defPos));
+  });
+
+  // Shared 1-second click timestamps for Keystrokes & CPS Counter
+  const lmbClicks = [];
+  const rmbClicks = [];
+  let peakLmbCps = 0;
+  let peakRmbCps = 0;
+  let cpsConsumers = 0;
+
+  function pruneClicks(now) {
+    const cutoff = now - 1000;
+    while (lmbClicks.length && lmbClicks[0] < cutoff) lmbClicks.shift();
+    while (rmbClicks.length && rmbClicks[0] < cutoff) rmbClicks.shift();
+  }
+
+  function currentCps() {
+    const now = performance.now();
+    pruneClicks(now);
+    const l = lmbClicks.length;
+    const r = rmbClicks.length;
+    if (l > peakLmbCps) peakLmbCps = l;
+    if (r > peakRmbCps) peakRmbCps = r;
+    return { l, r, peakL: peakLmbCps, peakR: peakRmbCps };
+  }
+
+  document.addEventListener("mousedown", (e) => {
+    if (!cpsConsumers) return;
+    const now = performance.now();
+    if (e.button === 0) lmbClicks.push(now);
+    else if (e.button === 2) rmbClicks.push(now);
+  }, true);
+
+  // ===========================================================================
+  // 1. Lunar Keystrokes HUD (hud_stats)
+  // ===========================================================================
+  let ksEl = null;
+  let ksTimer = null;
+  const ksDown = new Set();
+
+  function syncKeystrokesVisual() {
+    if (!ksEl) return;
+    const mod = R.getMod("lunar-keystrokes");
+    if (!mod) return;
+    const v = mod.values || {};
+    ksEl.style.setProperty("--lhud-bg-op", String(Number(v.bgOpacity ?? 0.78)));
+    ksEl.style.transform = `scale(${Number(v.scale) || 1})`;
+    ksEl.style.transformOrigin = "top left";
+    if (ksEl.classList) ksEl.classList.toggle("chroma", !!v.chroma);
+    const c = currentCps();
+    const setK = (id, down) => {
+      const k = ksEl.querySelector("#sk-" + id);
+      if (k && k.classList) k.classList.toggle("down", !!down);
+    };
+    setK("w", ksDown.has("KeyW"));
+    setK("a", ksDown.has("KeyA"));
+    setK("s", ksDown.has("KeyS"));
+    setK("d", ksDown.has("KeyD"));
+    setK("sp", ksDown.has("Space"));
+    setK("lmb", ksDown.has("Mouse0"));
+    setK("rmb", ksDown.has("Mouse2"));
+    const lLbl = ksEl.querySelector("#sk-lmb-cps");
+    const rLbl = ksEl.querySelector("#sk-rmb-cps");
+    if (lLbl) lLbl.textContent = v.showCps !== false ? `${c.l} CPS` : "";
+    if (rLbl) rLbl.textContent = v.showCps !== false ? `${c.r} CPS` : "";
+  }
+
+  function onKsKeyDown(e) {
+    if (!ksEl || isEditable(e.target)) return;
+    if (e.code === "KeyW" || e.code === "KeyA" || e.code === "KeyS" || e.code === "KeyD" || e.code === "Space") {
+      ksDown.add(e.code);
+      syncKeystrokesVisual();
+    }
+  }
+  function onKsKeyUp(e) {
+    if (!ksEl) return;
+    if (ksDown.delete(e.code)) syncKeystrokesVisual();
+  }
+  function onKsMouseDown(e) {
+    if (!ksEl) return;
+    if (e.button === 0) ksDown.add("Mouse0");
+    if (e.button === 2) ksDown.add("Mouse2");
+    syncKeystrokesVisual();
+  }
+  function onKsMouseUp(e) {
+    if (!ksEl) return;
+    if (e.button === 0) ksDown.delete("Mouse0");
+    if (e.button === 2) ksDown.delete("Mouse2");
+    syncKeystrokesVisual();
+  }
+
+  R.registerMod({
+    id: "lunar-keystrokes",
+    section: "hud_stats",
+    name: "Lunar Keystrokes HUD",
+    description: "Classic Lunar Client draggable WASD, LMB/RMB (with live CPS), and Spacebar press display.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "showCps", label: "Show Live CPS on LMB / RMB", type: "bool", def: true },
+      { key: "chroma", label: "Lunar Chroma Accent Cycle", type: "bool", def: false },
+      { key: "scale", label: "Widget Scale", type: "range", min: 0.7, max: 1.5, step: 0.05, def: 1 },
+      { key: "bgOpacity", label: "Background Opacity", type: "range", min: 0.2, max: 1, step: 0.05, def: 0.78 }
+    ],
+    onEnable() {
+      cpsConsumers++;
+      ksEl = mountDraggableWidget("keystrokes", { x: 18, y: 140 });
+      if (!ksEl) return;
+      ksEl.innerHTML = `
+        <div class="solas-ks-grid">
+          <div></div><div class="solas-ks-key" id="sk-w">W</div><div></div>
+          <div class="solas-ks-key" id="sk-a">A</div><div class="solas-ks-key" id="sk-s">S</div><div class="solas-ks-key" id="sk-d">D</div>
+          <div class="solas-ks-mouse">
+            <div class="solas-ks-key" id="sk-lmb"><span>LMB</span><small id="sk-lmb-cps" class="solas-lhud-mono">0 CPS</small></div>
+            <div class="solas-ks-key" id="sk-rmb"><span>RMB</span><small id="sk-rmb-cps" class="solas-lhud-mono">0 CPS</small></div>
+          </div>
+          <div class="solas-ks-key solas-ks-space" id="sk-sp"><span class="solas-ks-space-bar"></span></div>
+        </div>
+      `;
+      document.addEventListener("keydown", onKsKeyDown, true);
+      document.addEventListener("keyup", onKsKeyUp, true);
+      document.addEventListener("mousedown", onKsMouseDown, true);
+      document.addEventListener("mouseup", onKsMouseUp, true);
+      syncKeystrokesVisual();
+      if (!window.__SH_VERIFY_MODE__ && !ksTimer) ksTimer = setInterval(syncKeystrokesVisual, 120);
+    },
+    onDisable() {
+      cpsConsumers = Math.max(0, cpsConsumers - 1);
+      document.removeEventListener("keydown", onKsKeyDown, true);
+      document.removeEventListener("keyup", onKsKeyUp, true);
+      document.removeEventListener("mousedown", onKsMouseDown, true);
+      document.removeEventListener("mouseup", onKsMouseUp, true);
+      if (ksTimer) { clearInterval(ksTimer); ksTimer = null; }
+      ksDown.clear();
+      unmountWidget("keystrokes");
+      ksEl = null;
+    },
+    onSettingChange: syncKeystrokesVisual
+  });
+
+  // ===========================================================================
+  // 2. CPS Counter HUD (hud_stats)
+  // ===========================================================================
+  let cpsEl = null;
+  let cpsTimer = null;
+
+  function renderCpsHud() {
+    if (!cpsEl) return;
+    const mod = R.getMod("lunar-cps-counter");
+    const v = (mod && mod.values) || {};
+    const c = currentCps();
+    cpsEl.style.setProperty("--lhud-bg-op", String(Number(v.bgOpacity ?? 0.78)));
+    if (cpsEl.classList) cpsEl.classList.toggle("chroma", !!v.chroma);
+    const peakTxt = v.showPeak !== false ? ` <span style="opacity:0.6;font-size:10px;">(Peak ${c.peakL})</span>` : "";
+    cpsEl.innerHTML = `<div class="solas-lhud-mono" style="padding:6px 11px;font-size:12px;font-weight:700;white-space:nowrap;">${c.l} | ${c.r} <span style="color:var(--solas-accent,#38bdf8);">CPS</span>${peakTxt}</div>`;
+  }
+
+  R.registerMod({
+    id: "lunar-cps-counter",
+    section: "hud_stats",
+    name: "CPS Counter HUD",
+    description: "Draggable Lunar-style Left & Right click-per-second counter with session peak tracker.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "showPeak", label: "Show Session Peak CPS", type: "bool", def: true },
+      { key: "chroma", label: "Chroma Border & Accent", type: "bool", def: false },
+      { key: "bgOpacity", label: "Background Opacity", type: "range", min: 0.2, max: 1, step: 0.05, def: 0.78 }
+    ],
+    onEnable() {
+      cpsConsumers++;
+      cpsEl = mountDraggableWidget("cps", { x: 18, y: 292 });
+      renderCpsHud();
+      if (!window.__SH_VERIFY_MODE__ && !cpsTimer) cpsTimer = setInterval(renderCpsHud, 120);
+    },
+    onDisable() {
+      cpsConsumers = Math.max(0, cpsConsumers - 1);
+      if (cpsTimer) { clearInterval(cpsTimer); cpsTimer = null; }
+      unmountWidget("cps");
+      cpsEl = null;
+    },
+    onSettingChange: renderCpsHud
+  });
+
+  // ===========================================================================
+  // 3. Live FPS & Frametime Sparkline Graph (hud_stats)
+  // ===========================================================================
+  let fgEl = null;
+  let fgTimer = null;
+
+  function renderFpsGraph() {
+    if (!fgEl) return;
+    const mod = R.getMod("lunar-fps-graph");
+    const v = (mod && mod.values) || {};
+    fgEl.style.setProperty("--lhud-bg-op", String(Number(v.bgOpacity ?? 0.8)));
+    const fm = window.__shFrameMetrics;
+    const st = fm ? fm.getStats() : { fps: 0, onePctLow: 0, avgMs: 0 };
+    const liveFps = (window.__shState && window.__shState.liveFps > 0) ? window.__shState.liveFps : st.fps;
+    const low1 = st.onePctLow > 0 ? Math.round(st.onePctLow) : "--";
+    const msTxt = st.avgMs > 0 ? st.avgMs.toFixed(1) + "ms" : "--";
+    const head = fgEl.querySelector("#solas-fg-head");
+    if (head) {
+      head.innerHTML = `<span style="color:var(--solas-accent,#38bdf8);font-weight:800;">${liveFps > 0 ? Math.round(liveFps) : "--"} FPS</span><span style="opacity:0.75;">1% ${low1}</span><span style="opacity:0.75;">${msTxt}</span>`;
+    }
+    const cvs = fgEl.querySelector("#solas-fg-canvas");
+    if (!cvs || typeof cvs.getContext !== "function" || !fm) return;
+    const ctx = cvs.getContext("2d");
+    if (!ctx) return;
+    const W = cvs.width;
+    const H = cvs.height;
+    ctx.clearRect(0, 0, W, H);
+    const n = fm.getCount();
+    if (n < 2) return;
+    const ring = fm.ring;
+    const len = fm.len;
+    const start = (fm.getIndex() - n + len) % len;
+    const maxMs = 34;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const dt = ring[(start + i) % len];
+      const x = (i / Math.max(1, len - 1)) * W;
+      const y = H - Math.max(2, Math.min(H - 2, (dt / maxMs) * (H - 4)));
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = st.avgMs <= 8 ? "#34d399" : st.avgMs <= 16.8 ? "#38bdf8" : "#f59e0b";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+
+  R.registerMod({
+    id: "lunar-fps-graph",
+    section: "hud_stats",
+    name: "FPS & Frametime Graph",
+    description: "Real-time Lunar sparkline showing live FPS, 1% Low FPS, and frametime stability (ms) for tuning laptop uncapping.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "bgOpacity", label: "Background Opacity", type: "range", min: 0.25, max: 1, step: 0.05, def: 0.8 }
+    ],
+    onEnable() {
+      fgEl = mountDraggableWidget("fps-graph", { x: 18, y: 340 });
+      if (!fgEl) return;
+      fgEl.innerHTML = `
+        <div style="padding:7px 9px;width:196px;">
+          <div id="solas-fg-head" class="solas-lhud-mono" style="display:flex;justify-content:space-between;gap:6px;font-size:10.5px;margin-bottom:5px;"></div>
+          <canvas id="solas-fg-canvas" width="178" height="36" style="display:block;width:178px;height:36px;border-radius:4px;background:rgba(0,0,0,0.35);"></canvas>
+        </div>
+      `;
+      renderFpsGraph();
+      if (!window.__SH_VERIFY_MODE__ && !fgTimer) fgTimer = setInterval(renderFpsGraph, 250);
+    },
+    onDisable() {
+      if (fgTimer) { clearInterval(fgTimer); fgTimer = null; }
+      unmountWidget("fps-graph");
+      fgEl = null;
+    },
+    onSettingChange: renderFpsGraph
+  });
+
+  // ===========================================================================
+  // 4. Multi-Kill Banner & Life Counter (hud_stats)
+  // ===========================================================================
+  let mkEl = null;
+  let mkBanner = null;
+  let mkOffKill = null;
+  let mkLifeKills = 0;
+  let mkRapidCount = 0;
+  let mkLastKillAt = 0;
+  let mkMatchKills = 0;
+  let mkStartedAt = Date.now();
+  let mkHideTimer = null;
+
+  const MK_TIERS = ["", "", "DOUBLE KILL", "TRIPLE KILL", "QUADRA KILL", "UNSTOPPABLE", "GODLIKE"];
+
+  function updateMkPill() {
+    if (!mkEl) return;
+    const mins = Math.max(0.25, (Date.now() - mkStartedAt) / 60000);
+    const kpm = (mkMatchKills / mins).toFixed(1);
+    mkEl.innerHTML = `<div class="solas-lhud-mono" style="padding:6px 11px;font-size:11.5px;font-weight:700;display:flex;gap:10px;white-space:nowrap;"><span>LIFE <b style="color:var(--solas-accent,#38bdf8);">${mkLifeKills}</b></span><span style="opacity:0.75;">KPM <b>${kpm}</b></span></div>`;
+  }
+
+  function flashMkBanner(label) {
+    if (!document.body) return;
+    if (!mkBanner || !mkBanner.isConnected) {
+      mkBanner = document.createElement("div");
+      mkBanner.id = "solas-multikill-banner";
+      mkBanner.style.cssText = "position:fixed;top:14%;left:50%;transform:translateX(-50%);z-index:2147483100;pointer-events:none;padding:7px 20px;border-radius:999px;background:rgba(10,14,22,0.88);border:1px solid var(--solas-accent,#38bdf8);color:#f8fafc;font-family:'Inter',system-ui,sans-serif;font-size:15px;font-weight:900;letter-spacing:0.16em;box-shadow:0 12px 34px rgba(0,0,0,0.55),0 0 22px rgba(56,189,248,0.28);opacity:0;transition:opacity 0.16s ease,transform 0.16s ease;";
+      document.body.appendChild(mkBanner);
+    }
+    mkBanner.textContent = label;
+    mkBanner.style.opacity = "1";
+    mkBanner.style.transform = "translateX(-50%) scale(1)";
+    if (mkHideTimer) clearTimeout(mkHideTimer);
+    mkHideTimer = setTimeout(() => {
+      if (mkBanner) {
+        mkBanner.style.opacity = "0";
+        mkBanner.style.transform = "translateX(-50%) scale(0.95)";
+      }
+    }, 1800);
+  }
+
+  R.registerMod({
+    id: "lunar-multikill-feed",
+    section: "hud_stats",
+    name: "Multi-Kill & Life Counter",
+    description: "Displays rapid multi-kill callout banners (Double to Godlike) plus a draggable Current Life Kills & KPM pill.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "windowSec", label: "Multi-Kill Chain Window (sec)", type: "range", min: 3, max: 10, step: 1, def: 5 },
+      { key: "showBanner", label: "Show Top Multi-Kill Banner", type: "bool", def: true }
+    ],
+    onEnable() {
+      mkStartedAt = Date.now();
+      mkEl = mountDraggableWidget("multikill", { x: 18, y: 416 });
+      updateMkPill();
+      if (!mkOffKill && typeof window.__shOnKillEvent === "function") {
+        mkOffKill = window.__shOnKillEvent((killer, victim) => {
+          const mod = R.getMod("lunar-multikill-feed");
+          if (!mod || !mod.enabled) return;
+          if (victim && victim.isMe) {
+            mkLifeKills = 0;
+            mkRapidCount = 0;
+            updateMkPill();
+            return;
+          }
+          if (killer && killer.isMe && (!victim || !victim.isMe)) {
+            const now = Date.now();
+            const winMs = (Number(mod.values.windowSec) || 5) * 1000;
+            mkLifeKills++;
+            mkMatchKills++;
+            mkRapidCount = (now - mkLastKillAt <= winMs) ? (mkRapidCount + 1) : 1;
+            mkLastKillAt = now;
+            updateMkPill();
+            if (mod.values.showBanner !== false && mkRapidCount >= 2) {
+              flashMkBanner(MK_TIERS[Math.min(MK_TIERS.length - 1, mkRapidCount)] || `${mkRapidCount}x MULTI-KILL`);
+            }
+          }
+        });
+      }
+    },
+    onDisable() {
+      if (mkOffKill) { mkOffKill(); mkOffKill = null; }
+      if (mkHideTimer) { clearTimeout(mkHideTimer); mkHideTimer = null; }
+      if (mkBanner) { mkBanner.remove(); mkBanner = null; }
+      unmountWidget("multikill");
+      mkEl = null;
+    }
+  });
+
+  // ===========================================================================
+  // 5. Real-Time Clock & Session Timer HUD (hud_stats)
+  // ===========================================================================
+  let clkEl = null;
+  let clkTimer = null;
+  const clkBootAt = Date.now();
+
+  function renderClockHud() {
+    if (!clkEl) return;
+    const mod = R.getMod("lunar-clock-hud");
+    const v = (mod && mod.values) || {};
+    const d = new Date();
+    let h = d.getHours();
+    let suffix = "";
+    if (!v.use24h) {
+      suffix = h >= 12 ? " PM" : " AM";
+      h = h % 12 || 12;
+    }
+    const pad = (n) => String(n).padStart(2, "0");
+    const timeStr = `${v.use24h ? pad(h) : h}:${pad(d.getMinutes())}${v.showSeconds ? ":" + pad(d.getSeconds()) : ""}${suffix}`;
+    let sessHtml = "";
+    if (v.showSession !== false) {
+      const s = Math.floor((Date.now() - clkBootAt) / 1000);
+      const sm = Math.floor(s / 60);
+      sessHtml = `<span style="opacity:0.65;margin-left:8px;">${Math.floor(sm / 60) > 0 ? Math.floor(sm / 60) + "h " : ""}${sm % 60}m</span>`;
+    }
+    clkEl.style.setProperty("--lhud-bg-op", String(Number(v.bgOpacity ?? 0.78)));
+    clkEl.innerHTML = `<div class="solas-lhud-mono" style="padding:6px 11px;font-size:11.5px;font-weight:700;white-space:nowrap;">${timeStr}${sessHtml}</div>`;
+  }
+
+  R.registerMod({
+    id: "lunar-clock-hud",
+    section: "hud_stats",
+    name: "Clock & Session Timer",
+    description: "Classic Lunar Client draggable real-time clock with optional seconds and play-session elapsed timer.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "use24h", label: "24-Hour Format", type: "bool", def: false },
+      { key: "showSeconds", label: "Show Seconds", type: "bool", def: false },
+      { key: "showSession", label: "Show Session Elapsed Time", type: "bool", def: true },
+      { key: "bgOpacity", label: "Background Opacity", type: "range", min: 0.2, max: 1, step: 0.05, def: 0.78 }
+    ],
+    onEnable() {
+      clkEl = mountDraggableWidget("clock", { x: 18, y: 460 });
+      renderClockHud();
+      if (!window.__SH_VERIFY_MODE__ && !clkTimer) clkTimer = setInterval(renderClockHud, 1000);
+    },
+    onDisable() {
+      if (clkTimer) { clearInterval(clkTimer); clkTimer = null; }
+      unmountWidget("clock");
+      clkEl = null;
+    },
+    onSettingChange: renderClockHud
+  });
+
+  // ===========================================================================
+  // 6. Memory, Refresh & Battery Status HUD (hud_stats)
+  // ===========================================================================
+  let memEl = null;
+  let memTimer = null;
+
+  function renderMemHud() {
+    if (!memEl) return;
+    const S = window.__shPerfState || {};
+    const pm = typeof performance !== "undefined" && performance.memory;
+    const usedMb = pm ? Math.round(pm.usedJSHeapSize / (1024 * 1024)) : 0;
+    const limMb = Number(S.maxRamMb) || 2048;
+    const pct = usedMb > 0 ? Math.min(100, Math.round((usedMb / limMb) * 100)) : 0;
+    const hz = window.__shEffectiveMonitorHz ? window.__shEffectiveMonitorHz() : 0;
+    const pwr = S.isLaptop
+      ? (S.onBattery ? `BAT ${S.batteryPct <= 100 ? S.batteryPct + "%" : ""}` : `AC ${S.batteryPct <= 100 ? S.batteryPct + "%" : ""}`)
+      : "AC";
+    memEl.innerHTML = `<div class="solas-lhud-mono" style="padding:6px 11px;font-size:11px;font-weight:700;display:flex;gap:9px;white-space:nowrap;"><span>MEM <b style="color:var(--solas-accent,#38bdf8);">${usedMb > 0 ? usedMb + "MB (" + pct + "%)" : "OK"}</b></span><span style="opacity:0.75;">${hz >= 30 ? hz + "Hz" : "VSync"}</span><span style="opacity:0.75;">${pwr.trim()}</span></div>`;
+  }
+
+  R.registerMod({
+    id: "lunar-memory-hud",
+    section: "hud_stats",
+    name: "Memory & Battery HUD",
+    description: "Classic Lunar Client memory usage pill paired with display Hz and laptop AC/Battery power state.",
+    defaultEnabled: false,
+    defaultBind: "",
+    onEnable() {
+      memEl = mountDraggableWidget("memory", { x: 18, y: 504 });
+      renderMemHud();
+      if (!window.__SH_VERIFY_MODE__ && !memTimer) memTimer = setInterval(renderMemHud, 2000);
+    },
+    onDisable() {
+      if (memTimer) { clearInterval(memTimer); memTimer = null; }
+      unmountWidget("memory");
+      memEl = null;
+    }
+  });
+
+  // ===========================================================================
+  // 7. Server, Map & Lobby Pill HUD (hud_stats)
+  // ===========================================================================
+  let srvEl = null;
+  let srvTimer = null;
+
+  function currentLobbyCode() {
+    try {
+      return String((window.vueData && window.vueData.game && window.vueData.game.shareLinkPopup && window.vueData.game.shareLinkPopup.code) || "").trim();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function renderServerHud() {
+    if (!srvEl) return;
+    const st = window.__shState || {};
+    const map = st.mapName || "Lobby";
+    const players = Array.isArray(st.players) ? st.players.filter(Boolean).length : 0;
+    const host = (typeof location !== "undefined" && location.hostname) ? location.hostname.replace(/^www\./, "") : "shellshock.io";
+    const code = currentLobbyCode();
+    srvEl.innerHTML = `
+      <div class="solas-lhud-mono" style="padding:6px 11px;font-size:11px;font-weight:700;display:flex;align-items:center;gap:8px;white-space:nowrap;">
+        <span style="color:var(--solas-accent,#38bdf8);">${map}</span>
+        <span style="opacity:0.7;">${host}</span>
+        ${players > 0 ? `<span style="opacity:0.85;">${players}P</span>` : ""}
+        ${code ? `<button type="button" id="solas-srv-copy" style="padding:1px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#fff;font-size:10px;cursor:pointer;">Copy Code</button>` : ""}
+      </div>
+    `;
+    const btn = srvEl.querySelector("#solas-srv-copy");
+    if (btn) {
+      btn.onclick = () => {
+        if (window.__shCopyText) window.__shCopyText(code);
+        if (window.__shToast) window.__shToast("Copied lobby code: " + code, { type: "ok" });
+      };
+    }
+  }
+
+  R.registerMod({
+    id: "lunar-server-hud",
+    section: "hud_stats",
+    name: "Server, Map & Lobby Pill",
+    description: "Classic Lunar Client Server Address widget showing active Map, Mirror, Player Count, and 1-click Copy Lobby Code.",
+    defaultEnabled: false,
+    defaultBind: "",
+    onEnable() {
+      srvEl = mountDraggableWidget("server", { x: 18, y: 548 });
+      renderServerHud();
+      if (!window.__SH_VERIFY_MODE__ && !srvTimer) srvTimer = setInterval(renderServerHud, 1500);
+    },
+    onDisable() {
+      if (srvTimer) { clearInterval(srvTimer); srvTimer = null; }
+      unmountWidget("server");
+      srvEl = null;
+    }
+  });
+
+  // ===========================================================================
+  // 8. Crosshair Ammo & Reload Progress Bar (hud_stats)
+  // ===========================================================================
+  let ammoWrap = null;
+  let ammoTimer = null;
+  let ammoOffWep = null;
+  let ammoMaxSeen = 30;
+
+  function renderAmmoBar() {
+    if (!ammoWrap) return;
+    const mod = R.getMod("lunar-ammo-bar");
+    const v = (mod && mod.values) || {};
+    const ammoEl = document.getElementById("ammo");
+    const inMatch = !!(document.pointerLockElement || (window.__shState && window.__shState.inPlay));
+    if (!ammoEl || !inMatch) {
+      ammoWrap.style.display = "none";
+      return;
+    }
+    const raw = String(ammoEl.textContent || "").trim();
+    const m = /(\d+)\s*\/\s*(\d+)/.exec(raw) || /(\d+)/.exec(raw);
+    if (!m) {
+      ammoWrap.style.display = "none";
+      return;
+    }
+    const cur = parseInt(m[1], 10);
+    if (cur > ammoMaxSeen) ammoMaxSeen = cur;
+    const cap = Math.max(1, cur > 0 ? ammoMaxSeen : ammoMaxSeen);
+    const pct = Math.max(0, Math.min(100, (cur / cap) * 100));
+    ammoWrap.style.display = "block";
+    ammoWrap.style.top = `calc(50% + ${Number(v.offsetY) || 34}px)`;
+    ammoWrap.style.width = `${Number(v.widthPx) || 74}px`;
+    const fill = ammoWrap.querySelector("#solas-ammo-fill");
+    if (fill) {
+      fill.style.width = pct.toFixed(1) + "%";
+      fill.style.background = cur === 0 ? "#ef4444" : pct <= 30 ? "#f59e0b" : "var(--solas-accent, #38bdf8)";
+    }
+  }
+
+  R.registerMod({
+    id: "lunar-ammo-bar",
+    section: "hud_stats",
+    name: "Crosshair Ammo Bar",
+    description: "Sleek centered ammo progress bar beneath your crosshair that turns amber on low magazine and crimson when empty.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "widthPx", label: "Bar Width (px)", type: "range", min: 44, max: 140, step: 4, def: 74 },
+      { key: "offsetY", label: "Vertical Offset Below Center (px)", type: "range", min: 18, max: 90, step: 2, def: 34 }
+    ],
+    onEnable() {
+      if (!document.body) return;
+      ammoMaxSeen = 30;
+      ammoWrap = document.getElementById("solas-ammo-bar-wrap");
+      if (!ammoWrap) {
+        ammoWrap = document.createElement("div");
+        ammoWrap.id = "solas-ammo-bar-wrap";
+        ammoWrap.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);z-index:2147482850;height:4px;border-radius:99px;background:rgba(10,14,22,0.72);border:1px solid rgba(255,255,255,0.18);overflow:hidden;pointer-events:none;display:none;";
+        ammoWrap.innerHTML = `<div id="solas-ammo-fill" style="height:100%;width:100%;border-radius:99px;transition:width 80ms linear,background 120ms ease;"></div>`;
+        document.body.appendChild(ammoWrap);
+      }
+      if (!ammoOffWep && typeof window.__shOnWeaponChange === "function") {
+        ammoOffWep = window.__shOnWeaponChange(() => { ammoMaxSeen = 1; });
+      }
+      renderAmmoBar();
+      if (!window.__SH_VERIFY_MODE__ && !ammoTimer) ammoTimer = setInterval(renderAmmoBar, 80);
+    },
+    onDisable() {
+      if (ammoOffWep) { ammoOffWep(); ammoOffWep = null; }
+      if (ammoTimer) { clearInterval(ammoTimer); ammoTimer = null; }
+      if (ammoWrap) { ammoWrap.remove(); ammoWrap = null; }
+    },
+    onSettingChange: renderAmmoBar
+  });
+
+  // ===========================================================================
+  // 9. Custom Hit & Kill Marker (combat)
+  // ===========================================================================
+  let hmEl = null;
+  let hmOffKill = null;
+  let hmHideTimer = null;
+
+  function flashHitMarker(isKill) {
+    const mod = R.getMod("lunar-hitmarker");
+    if (!mod || !mod.enabled || !document.body) return;
+    const v = mod.values || {};
+    const sz = Number(v.size) || 22;
+    const th = Number(v.thickness) || 2.4;
+    const col = isKill ? (v.killColor || "#f43f5e") : (v.hitColor || "#38bdf8");
+    if (!hmEl || !hmEl.isConnected) {
+      hmEl = document.createElement("div");
+      hmEl.id = "solas-lunar-hitmarker";
+      hmEl.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483050;pointer-events:none;opacity:0;transition:opacity 90ms ease,transform 90ms ease;";
+      document.body.appendChild(hmEl);
+    }
+    const g = 4;
+    const c = sz / 2;
+    hmEl.innerHTML = `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" fill="none" aria-hidden="true"><line x1="2" y1="2" x2="${c - g}" y2="${c - g}" stroke="${col}" stroke-width="${th}" stroke-linecap="round"/><line x1="${sz - 2}" y1="2" x2="${c + g}" y2="${c - g}" stroke="${col}" stroke-width="${th}" stroke-linecap="round"/><line x1="2" y1="${sz - 2}" x2="${c - g}" y2="${c + g}" stroke="${col}" stroke-width="${th}" stroke-linecap="round"/><line x1="${sz - 2}" y1="${sz - 2}" x2="${c + g}" y2="${c + g}" stroke="${col}" stroke-width="${th}" stroke-linecap="round"/></svg>`;
+    hmEl.style.opacity = "1";
+    hmEl.style.transform = `translate(-50%,-50%) scale(${isKill ? 1.18 : 1})`;
+    if (hmHideTimer) clearTimeout(hmHideTimer);
+    hmHideTimer = setTimeout(() => {
+      if (hmEl) {
+        hmEl.style.opacity = "0";
+        hmEl.style.transform = "translate(-50%,-50%) scale(0.88)";
+      }
+    }, Number(v.durationMs) || 180);
+  }
+
+  R.registerMod({
+    id: "lunar-hitmarker",
+    section: "combat",
+    name: "Custom Kill & Hit Marker",
+    description: "Crisp center-screen SVG X marker flashing on eliminations with customizable color, size, thickness, and duration.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "killColor", label: "Kill Marker Color", type: "color", def: "#f43f5e" },
+      { key: "hitColor", label: "Accent Color", type: "color", def: "#38bdf8" },
+      { key: "size", label: "Marker Size (px)", type: "range", min: 14, max: 42, step: 2, def: 24 },
+      { key: "thickness", label: "Line Thickness", type: "range", min: 1.5, max: 4.5, step: 0.5, def: 2.5 },
+      { key: "durationMs", label: "Flash Duration (ms)", type: "range", min: 80, max: 450, step: 20, def: 180 }
+    ],
+    onEnable() {
+      if (!hmOffKill && typeof window.__shOnKillEvent === "function") {
+        hmOffKill = window.__shOnKillEvent((killer, victim) => {
+          if (killer && killer.isMe && (!victim || !victim.isMe)) flashHitMarker(true);
+        });
+      }
+    },
+    onDisable() {
+      if (hmOffKill) { hmOffKill(); hmOffKill = null; }
+      if (hmHideTimer) { clearTimeout(hmHideTimer); hmHideTimer = null; }
+      if (hmEl) { hmEl.remove(); hmEl = null; }
+    },
+    renderCustomPanel(container) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sh-btn sh-btn-sm";
+      btn.textContent = "Preview Kill Marker";
+      btn.onclick = () => flashHitMarker(true);
+      container.appendChild(btn);
+    }
+  });
+
+  // ===========================================================================
+  // 10. Toggle ADS / Auto-Run (combat — classic Lunar ToggleSprint comfort mod)
+  // ===========================================================================
+  let tsEl = null;
+  let tsAutoRun = false;
+
+  function releaseAutoRun() {
+    if (!tsAutoRun) return;
+    tsAutoRun = false;
+    try {
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "w", code: "KeyW", bubbles: true }));
+    } catch (_) {}
+    renderToggleSprintHud();
+  }
+
+  function renderToggleSprintHud() {
+    if (!tsEl) return;
+    const mod = R.getMod("lunar-toggle-sprint");
+    const v = (mod && mod.values) || {};
+    const status = tsAutoRun ? "Auto-Run: ON" : "Auto-Run: Standby";
+    const keyLbl = R.formatKeyCode(v.runKey || "KeyR");
+    tsEl.innerHTML = `<div class="solas-lhud-mono" style="padding:5px 10px;font-size:11px;font-weight:700;white-space:nowrap;">[<span style="color:${tsAutoRun ? "#34d399" : "var(--solas-accent,#38bdf8)"};">${status}</span> · ${keyLbl}]</div>`;
+  }
+
+  function onTsKeyDown(e) {
+    const mod = R.getMod("lunar-toggle-sprint");
+    if (!mod || !mod.enabled) return;
+    if (e.repeat || isEditable(e.target) || (window.__shIsGuiOpen && window.__shIsGuiOpen())) return;
+    if (e.code === "Escape" || e.code === "KeyS") {
+      releaseAutoRun();
+      return;
+    }
+    const trigger = (mod.values && mod.values.runKey) || "KeyR";
+    if (e.code === trigger && document.pointerLockElement) {
+      tsAutoRun = !tsAutoRun;
+      try {
+        window.dispatchEvent(new KeyboardEvent(tsAutoRun ? "keydown" : "keyup", { key: "w", code: "KeyW", bubbles: true }));
+      } catch (_) {}
+      renderToggleSprintHud();
+    }
+  }
+
+  R.registerMod({
+    id: "lunar-toggle-sprint",
+    section: "combat",
+    name: "Toggle Auto-Run (Lunar)",
+    description: "Classic Lunar Client ToggleSprint comfort mod: press a hotkey once to hold forward movement (W); auto-releases on S, Esc, or menu.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "runKey", label: "Auto-Run Toggle Key", type: "select", def: "KeyC", options: [
+        { v: "KeyC", l: "C" }, { v: "KeyV", l: "V" }, { v: "KeyX", l: "X" }, { v: "CapsLock", l: "CapsLock" }, { v: "KeyN", l: "N" }
+      ] }
+    ],
+    onEnable() {
+      tsEl = mountDraggableWidget("togglesprint", { x: 18, y: 592 });
+      document.addEventListener("keydown", onTsKeyDown, false);
+      document.addEventListener("pointerlockchange", releaseAutoRun);
+      renderToggleSprintHud();
+    },
+    onDisable() {
+      releaseAutoRun();
+      document.removeEventListener("keydown", onTsKeyDown, false);
+      document.removeEventListener("pointerlockchange", releaseAutoRun);
+      unmountWidget("togglesprint");
+      tsEl = null;
+    },
+    onSettingChange: renderToggleSprintHud
+  });
+
+  // ===========================================================================
+  // 11. Low-HP Edge Vignette & Audio Cue (combat)
+  // ===========================================================================
+  let lowHpEl = null;
+  let lowHpTimer = null;
+  let lastBeepAt = 0;
+
+  function playLowHpPulse() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = window.__shLowHpCtx || (window.__shLowHpCtx = new AC());
+      if (ctx.state === "suspended") return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.exponentialRampToValueAtTime(62, now + 0.14);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    } catch (_) {}
+  }
+
+  function tickLowHp() {
+    if (!lowHpEl) return;
+    const mod = R.getMod("lunar-low-hp-alert");
+    if (!mod || !mod.enabled) return;
+    const v = mod.values || {};
+    const hpNode = document.getElementById("healthHp");
+    const inPlay = !!(document.pointerLockElement || (window.__shState && window.__shState.inPlay));
+    const hp = hpNode ? Number(hpNode.textContent) : 100;
+    const thresh = Number(v.threshold) || 35;
+    if (!inPlay || !Number.isFinite(hp) || hp <= 0 || hp > thresh) {
+      lowHpEl.style.opacity = "0";
+      return;
+    }
+    const severity = Math.max(0.2, Math.min(1, (thresh - hp + 8) / thresh));
+    lowHpEl.style.opacity = String((severity * (Number(v.intensity) || 0.7)).toFixed(2));
+    if (v.audioCue && Date.now() - lastBeepAt > 1200) {
+      lastBeepAt = Date.now();
+      playLowHpPulse();
+    }
+  }
+
+  R.registerMod({
+    id: "lunar-low-hp-alert",
+    section: "combat",
+    name: "Low-HP Screen Vignette",
+    description: "Subtle crimson peripheral edge glow and optional gentle pulse cue when your egg drops below your HP threshold.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "threshold", label: "Trigger Below HP", type: "range", min: 15, max: 60, step: 5, def: 35 },
+      { key: "intensity", label: "Vignette Intensity", type: "range", min: 0.2, max: 1, step: 0.05, def: 0.65 },
+      { key: "audioCue", label: "Low-HP Heartbeat Cue", type: "bool", def: false }
+    ],
+    onEnable() {
+      if (!document.body) return;
+      lowHpEl = document.getElementById("solas-low-hp-vignette");
+      if (!lowHpEl) {
+        lowHpEl = document.createElement("div");
+        lowHpEl.id = "solas-low-hp-vignette";
+        lowHpEl.style.cssText = "position:fixed;inset:0;z-index:2147482800;pointer-events:none;opacity:0;transition:opacity 180ms ease;box-shadow:inset 0 0 110px 24px rgba(239,68,68,0.72);";
+        document.body.appendChild(lowHpEl);
+      }
+      tickLowHp();
+      if (!window.__SH_VERIFY_MODE__ && !lowHpTimer) lowHpTimer = setInterval(tickLowHp, 180);
+    },
+    onDisable() {
+      if (lowHpTimer) { clearInterval(lowHpTimer); lowHpTimer = null; }
+      if (lowHpEl) { lowHpEl.remove(); lowHpEl = null; }
+    },
+    onSettingChange: tickLowHp
+  });
+
+  // ===========================================================================
+  // 12. Sensitivity & DPI Converter (combat)
+  // ===========================================================================
+  const SENS_YAW = {
+    valorant: 0.07,
+    cs2: 0.022,
+    apex: 0.022,
+    overwatch: 0.0066,
+    fortnite: 0.005555
+  };
+
+  function calcSensConversion(game, sens, dpi) {
+    const yaw = SENS_YAW[game] || 0.07;
+    const s = Math.max(0.001, Number(sens) || 0.4);
+    const d = Math.max(100, Number(dpi) || 800);
+    const degPerCount = s * yaw;
+    const counts360 = 360 / degPerCount;
+    const in360 = counts360 / d;
+    const cm360 = in360 * 2.54;
+    // Shell Shockers calibrated mapping (~0.022 baseline multiplier scaled to 0.05..1.0 game slider)
+    const ssSens = Math.max(0.05, Math.min(1.0, +(14.5 / cm360).toFixed(3)));
+    return { cm360: +cm360.toFixed(1), in360: +in360.toFixed(1), edpi: Math.round(s * d), ssSens };
+  }
+
+  function refreshSensPanel(mod) {
+    const v = (mod && mod.values) || {};
+    const res = calcSensConversion(v.sourceGame || "valorant", v.sourceSens, v.dpi);
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+    set("solas-sens-cm", res.cm360);
+    set("solas-sens-in", res.in360);
+    set("solas-sens-edpi", res.edpi);
+    set("solas-sens-ss", res.ssSens);
+    const btn = document.getElementById("solas-apply-sens");
+    if (btn) btn.textContent = `Apply ${res.ssSens} to Game Settings`;
+    return res;
+  }
+
+  R.registerMod({
+    id: "lunar-sens-calc",
+    section: "combat",
+    name: "Sensitivity & DPI Converter",
+    description: "Convert your Valorant, CS2, Apex, Overwatch, or Fortnite mouse sensitivity into cm/360 and apply it to Shell Shockers.",
+    defaultEnabled: false,
+    defaultBind: "",
+    showInArray: false,
+    settings: [
+      { key: "sourceGame", label: "Source Game", type: "select", def: "valorant", options: [
+        { v: "valorant", l: "Valorant" },
+        { v: "cs2", l: "CS2 / Source" },
+        { v: "apex", l: "Apex Legends" },
+        { v: "overwatch", l: "Overwatch 2" },
+        { v: "fortnite", l: "Fortnite (%)" }
+      ] },
+      { key: "sourceSens", label: "Source Sensitivity", type: "text", def: "0.35" },
+      { key: "dpi", label: "Mouse DPI", type: "range", min: 200, max: 3200, step: 50, def: 800 }
+    ],
+    onSettingChange(_k, _v, _vals, mod) {
+      refreshSensPanel(mod);
+    },
+    renderCustomPanel(container, mod) {
+      const box = document.createElement("div");
+      box.className = "sh-subpanel";
+      const v = mod.values || {};
+      const res = calcSensConversion(v.sourceGame || "valorant", v.sourceSens, v.dpi);
+      box.innerHTML = `
+        <div class="solas-lhud-mono" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;text-align:center;">
+          <div style="padding:6px;border-radius:6px;background:rgba(255,255,255,0.04);"><div style="font-size:9.5px;color:var(--solas-muted);">cm / 360</div><strong id="solas-sens-cm" style="color:var(--solas-accent);">${res.cm360}</strong></div>
+          <div style="padding:6px;border-radius:6px;background:rgba(255,255,255,0.04);"><div style="font-size:9.5px;color:var(--solas-muted);">in / 360</div><strong id="solas-sens-in">${res.in360}</strong></div>
+          <div style="padding:6px;border-radius:6px;background:rgba(255,255,255,0.04);"><div style="font-size:9.5px;color:var(--solas-muted);">eDPI</div><strong id="solas-sens-edpi">${res.edpi}</strong></div>
+          <div style="padding:6px;border-radius:6px;background:rgba(255,255,255,0.04);"><div style="font-size:9.5px;color:var(--solas-muted);">Shell Sens</div><strong id="solas-sens-ss" style="color:#34d399;">${res.ssSens}</strong></div>
+        </div>
+        <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="solas-apply-sens">Apply ${res.ssSens} to Game Settings</button>
+      `;
+      container.appendChild(box);
+      box.querySelector("#solas-apply-sens").onclick = () => {
+        const live = refreshSensPanel(mod);
+        try {
+          if (window.vueData && window.vueData.settings) {
+            window.vueData.settings.mouseSpeed = live.ssSens;
+          }
+          if (window.extern && typeof window.extern.setMouseSpeed === "function") {
+            window.extern.setMouseSpeed(live.ssSens);
+          }
+          if (window.__shToast) window.__shToast(`Applied Shell Shockers sensitivity: ${live.ssSens} (${live.cm360} cm/360)`, { type: "ok" });
+        } catch (_) {}
+      };
+    }
+  });
+
+  // ===========================================================================
+  // 13. Fullbright & Map Clarity (world — classic Lunar Fullbright)
+  // ===========================================================================
+  function applyFullbright() {
+    const mod = R.getMod("lunar-fullbright");
+    if (!mod || !mod.enabled) {
+      setScopedStyle("solas-lunar-fullbright-css", "");
+      return;
+    }
+    const v = mod.values || {};
+    const b = Number(v.brightness) || 1.18;
+    const c = Number(v.contrast) || 1.06;
+    const s = Number(v.saturate) || 1.12;
+    const warm = Number(v.warmth) || 0;
+    const filter = `brightness(${b}) contrast(${c}) saturate(${s})` + (warm > 0 ? ` sepia(${(warm / 100).toFixed(2)})` : "");
+    setScopedStyle("solas-lunar-fullbright-css", `#rustCanvas, #canvas { filter: ${filter} !important; }`);
+  }
+
+  R.registerMod({
+    id: "lunar-fullbright",
+    section: "world",
+    name: "Fullbright & Map Clarity",
+    description: "Classic Lunar Client Fullbright: lifts dark corners and boosts map color clarity with zero FPS penalty.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "brightness", label: "Brightness", type: "range", min: 0.85, max: 1.55, step: 0.02, def: 1.18 },
+      { key: "contrast", label: "Contrast", type: "range", min: 0.85, max: 1.4, step: 0.02, def: 1.06 },
+      { key: "saturate", label: "Color Vibrance", type: "range", min: 0.6, max: 1.8, step: 0.04, def: 1.12 },
+      { key: "warmth", label: "Eye-Care Warm Tint (%)", type: "range", min: 0, max: 35, step: 1, def: 0 }
+    ],
+    onEnable: applyFullbright,
+    onDisable: () => setScopedStyle("solas-lunar-fullbright-css", ""),
+    onSettingChange: applyFullbright,
+    renderCustomPanel(container, mod) {
+      const presets = [
+        ["Lunar Clear", { brightness: 1.22, contrast: 1.06, saturate: 1.12, warmth: 0 }],
+        ["Competitive Vibrance", { brightness: 1.12, contrast: 1.12, saturate: 1.42, warmth: 0 }],
+        ["High Contrast", { brightness: 1.16, contrast: 1.24, saturate: 1.16, warmth: 0 }],
+        ["Eye-Care Warm", { brightness: 1.04, contrast: 1.02, saturate: 1.0, warmth: 18 }]
+      ];
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+      presets.forEach(([lbl, cfg]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "sh-btn sh-btn-xs";
+        b.textContent = lbl;
+        b.onclick = () => {
+          Object.keys(cfg).forEach((k) => R.setValue(mod.id, k, cfg[k]));
+          applyFullbright();
+        };
+        row.appendChild(b);
+      });
+      container.appendChild(row);
+    }
+  });
+
+  // ===========================================================================
+  // 14. Auto-GG & Quick Chat Macros (automation — classic Lunar AutoGG)
+  // ===========================================================================
+  let lastMacroSentAt = 0;
+
+  function sendQuickChatMessage(text) {
+    const clean = String(text || "").trim().slice(0, 80);
+    if (!clean) return false;
+    const now = Date.now();
+    if (now - lastMacroSentAt < 2000) return false;
+    try {
+      if (window.extern && typeof window.extern.startChat === "function") window.extern.startChat();
+      const inp = document.getElementById("chatIn") || document.getElementById("chatInput");
+      if (!inp) return false;
+      inp.value = clean;
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
+      inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+      lastMacroSentAt = now;
+      if (window.__shToast) window.__shToast(`Sent chat: "${clean}"`, { ms: 1500 });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function onMacroKeyDown(e) {
+    const mod = R.getMod("lunar-auto-gg");
+    if (!mod || !mod.enabled || e.repeat || isEditable(e.target) || (window.__shIsGuiOpen && window.__shIsGuiOpen())) return;
+    const v = mod.values || {};
+    if (e.code === "Numpad1" || (e.altKey && e.code === "Digit1")) { e.preventDefault(); sendQuickChatMessage(v.macro1 || "GG!"); }
+    else if (e.code === "Numpad2" || (e.altKey && e.code === "Digit2")) { e.preventDefault(); sendQuickChatMessage(v.macro2 || "glhf!"); }
+    else if (e.code === "Numpad3" || (e.altKey && e.code === "Digit3")) { e.preventDefault(); sendQuickChatMessage(v.macro3 || "Nice shot!"); }
+    else if (e.code === "Numpad4" || (e.altKey && e.code === "Digit4")) { e.preventDefault(); sendQuickChatMessage(v.macro4 || "Wait for me!"); }
+  }
+
+  R.registerMod({
+    id: "lunar-auto-gg",
+    section: "automation",
+    name: "Auto-GG & Quick Chat Macros",
+    description: "Classic Lunar Client AutoGG & fair-play Quick Chat macros (Alt+1..4 or Numpad 1..4) with built-in anti-spam cooldown.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "macro1", label: "Slot 1 (Alt+1 / Num1)", type: "text", def: "GG!" },
+      { key: "macro2", label: "Slot 2 (Alt+2 / Num2)", type: "text", def: "glhf!" },
+      { key: "macro3", label: "Slot 3 (Alt+3 / Num3)", type: "text", def: "Nice shot!" },
+      { key: "macro4", label: "Slot 4 (Alt+4 / Num4)", type: "text", def: "Good game everyone!" }
+    ],
+    onEnable() {
+      document.addEventListener("keydown", onMacroKeyDown, false);
+    },
+    onDisable() {
+      document.removeEventListener("keydown", onMacroKeyDown, false);
+    },
+    renderCustomPanel(container, mod) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;";
+      ["macro1", "macro2", "macro3", "macro4"].forEach((k, idx) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "sh-btn sh-btn-xs";
+        b.textContent = `Send #${idx + 1}`;
+        b.onclick = () => sendQuickChatMessage((mod.values && mod.values[k]) || "GG!");
+        row.appendChild(b);
+      });
+      container.appendChild(row);
+    }
+  });
+
+  // ===========================================================================
+  // 15. Nick Hider / Streamer Privacy (hud_stats — classic Lunar Nick Hider)
+  // ===========================================================================
+  let nickTimer = null;
+
+  function applyNickHider() {
+    const mod = R.getMod("lunar-nick-hider");
+    if (!mod || !mod.enabled) return;
+    const realName = (window.__shState && window.__shState.myName) || "";
+    const alias = String((mod.values && mod.values.alias) || "SolasPlayer").trim() || "SolasPlayer";
+    if (!realName || realName === alias) return;
+    try {
+      const targets = document.querySelectorAll("#playerNameInput, .player-name, #leaderboard .name, #kill-death-box, #chatOut .chat-player-name");
+      targets.forEach((el) => {
+        if (!el || el.tagName === "INPUT") return;
+        if (el.textContent && el.textContent.includes(realName)) {
+          if (!el.dataset.solasRealNick) el.dataset.solasRealNick = el.textContent;
+          el.textContent = el.textContent.split(realName).join(alias);
+        }
+      });
+    } catch (_) {}
+  }
+
+  function restoreNickHider() {
+    try {
+      document.querySelectorAll("[data-solas-real-nick]").forEach((el) => {
+        if (el.dataset && el.dataset.solasRealNick) {
+          el.textContent = el.dataset.solasRealNick;
+          delete el.dataset.solasRealNick;
+        }
+      });
+    } catch (_) {}
+  }
+
+  R.registerMod({
+    id: "lunar-nick-hider",
+    section: "hud_stats",
+    name: "Nick Hider (Streamer Privacy)",
+    description: "Classic Lunar Client Nick Hider: masks your own username across menus, leaderboard, and chat with a custom alias.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "alias", label: "Display Alias", type: "text", def: "SolasPlayer" }
+    ],
+    onEnable() {
+      applyNickHider();
+      if (!window.__SH_VERIFY_MODE__ && !nickTimer) nickTimer = setInterval(applyNickHider, 900);
+    },
+    onDisable() {
+      if (nickTimer) { clearInterval(nickTimer); nickTimer = null; }
+      restoreNickHider();
+    },
+    onSettingChange() {
+      restoreNickHider();
+      applyNickHider();
+    }
+  });
+
+  // ===========================================================================
+  // 16. Audio Focus & Quick Mute Mixer (shell_helper)
+  // ===========================================================================
+  let mixerMuted = false;
+  let mixerSavedVol = null;
+
+  function applyAudioMixerVolume() {
+    const mod = R.getMod("lunar-audio-mixer");
+    if (!mod || !mod.enabled) return;
+    const B = window.BAWK;
+    if (!B) return;
+    const v = mod.values || {};
+    const autoBgMute = !!(v.autoMuteBlur && document.hidden);
+    const effMuted = mixerMuted || autoBgMute;
+    try {
+      const targetVol = effMuted ? 0 : Math.max(0, Math.min(1, (Number(v.masterPct) || 100) / 100));
+      if (B.masterGain && B.masterGain.gain) B.masterGain.gain.value = targetVol;
+      else if (typeof B.setVolume === "function") B.setVolume(targetVol);
+    } catch (_) {}
+  }
+
+  function onMixerVisibility() {
+    applyAudioMixerVolume();
+  }
+
+  R.registerMod({
+    id: "lunar-audio-mixer",
+    section: "shell_helper",
+    name: "Audio Focus & Quick Mute",
+    description: "Quick master mute toggle, automatic mute when alt-tabbed/minimized, and smooth live master audio slider.",
+    defaultEnabled: false,
+    defaultBind: "",
+    settings: [
+      { key: "autoMuteBlur", label: "Auto-Mute When Minimized / Background", type: "bool", def: true },
+      { key: "masterPct", label: "Master Audio Level (%)", type: "range", min: 0, max: 100, step: 5, def: 100 }
+    ],
+    onEnable() {
+      const B = window.BAWK;
+      if (B && B.masterGain && B.masterGain.gain && mixerSavedVol === null) {
+        mixerSavedVol = B.masterGain.gain.value;
+      }
+      document.addEventListener("visibilitychange", onMixerVisibility);
+      applyAudioMixerVolume();
+    },
+    onDisable() {
+      mixerMuted = false;
+      document.removeEventListener("visibilitychange", onMixerVisibility);
+      const B = window.BAWK;
+      try {
+        if (B && B.masterGain && B.masterGain.gain && mixerSavedVol !== null) {
+          B.masterGain.gain.value = mixerSavedVol;
+        }
+      } catch (_) {}
+    },
+    onSettingChange: applyAudioMixerVolume,
+    renderCustomPanel(container) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sh-btn sh-btn-sm" + (mixerMuted ? " sh-btn-gold" : "");
+      btn.textContent = mixerMuted ? "Unmute Game Audio" : "Mute Game Audio Now";
+      btn.onclick = () => {
+        mixerMuted = !mixerMuted;
+        applyAudioMixerVolume();
+        btn.textContent = mixerMuted ? "Unmute Game Audio" : "Mute Game Audio Now";
+        btn.classList.toggle("sh-btn-gold", mixerMuted);
+      };
+      container.appendChild(btn);
+    }
+  });
+
+  // ===========================================================================
+  // 17. Lobby & Mirror Bookmarks (shell_helper — Lunar Waypoints style)
+  // ===========================================================================
+  const BM_KEY = "solas-lobby-bookmarks-v1";
+  function loadBookmarks() {
+    const arr = window.__shLSJson ? window.__shLSJson(BM_KEY, []) : [];
+    return Array.isArray(arr) ? arr : [];
+  }
+  function saveBookmarks(arr) {
+    if (window.__shLSWrite) window.__shLSWrite(BM_KEY, JSON.stringify(arr), "lunar.bookmarks");
+  }
+
+  R.registerMod({
+    id: "lunar-lobby-bookmarks",
+    section: "shell_helper",
+    name: "Lobby & Mirror Bookmarks",
+    description: "Save favorite private lobby codes and Shell Shockers mirrors with custom names for 1-click joining and copying.",
+    defaultEnabled: true,
+    defaultBind: "",
+    showInArray: false,
+    renderCustomPanel(container) {
+      const box = document.createElement("div");
+      box.className = "sh-subpanel";
+      box.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+
+      const addRow = document.createElement("div");
+      addRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+      addRow.innerHTML = `<input class="sh-input" id="solas-bm-label" placeholder="Label (e.g. Scrims)" style="flex:1;min-width:110px;"><input class="sh-input" id="solas-bm-target" placeholder="Lobby code (xxxx-xxxx-xxxx) or https://..." style="flex:1.4;min-width:150px;"><button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="solas-bm-add">Save</button><button type="button" class="sh-btn sh-btn-sm" id="solas-bm-cur">Save Current</button>`;
+      const listEl = document.createElement("div");
+      listEl.style.cssText = "display:flex;flex-direction:column;gap:5px;";
+
+      function paint() {
+        const items = loadBookmarks();
+        listEl.innerHTML = "";
+        if (!items.length) {
+          listEl.innerHTML = `<div style="font-size:11px;color:var(--solas-muted);">No saved lobbies or mirrors yet.</div>`;
+          return;
+        }
+        items.forEach((it, idx) => {
+          const r = document.createElement("div");
+          r.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:6px;background:rgba(255,255,255,0.04);border:1px solid var(--solas-border);";
+          r.innerHTML = `<div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong style="font-size:11.5px;">${String(it.label).replace(/</g, "&lt;")}</strong> <span class="solas-lhud-mono" style="font-size:10.5px;color:var(--solas-muted);">${String(it.target).replace(/</g, "&lt;")}</span></div><div style="display:flex;gap:4px;"><button type="button" class="sh-btn sh-btn-xs sh-btn-gold" data-act="go">Open</button><button type="button" class="sh-btn sh-btn-xs" data-act="copy">Copy</button><button type="button" class="sh-btn sh-btn-xs" data-act="del">X</button></div>`;
+          r.querySelector('[data-act="go"]').onclick = () => {
+            if (/^https?:\/\//i.test(it.target)) {
+              if (window.__SH_NATIVE_CLIENT__ && window.ipc) window.ipc.postMessage(JSON.stringify({ cmd: "navigate", url: it.target }));
+              else location.href = it.target;
+            } else {
+              if (window.__shCopyText) window.__shCopyText(it.target);
+              if (window.__shToast) window.__shToast("Copied code " + it.target + " — paste into Join Game!", { type: "ok" });
+            }
+          };
+          r.querySelector('[data-act="copy"]').onclick = () => {
+            if (window.__shCopyText) window.__shCopyText(it.target);
+            if (window.__shToast) window.__shToast("Copied: " + it.target, { type: "ok" });
+          };
+          r.querySelector('[data-act="del"]').onclick = () => {
+            const next = loadBookmarks();
+            next.splice(idx, 1);
+            saveBookmarks(next);
+            paint();
+          };
+          listEl.appendChild(r);
+        });
+      }
+
+      addRow.querySelector("#solas-bm-add").onclick = () => {
+        const lbl = (addRow.querySelector("#solas-bm-label").value || "").trim() || "Bookmark";
+        const tgt = (addRow.querySelector("#solas-bm-target").value || "").trim();
+        if (!tgt) return;
+        const next = loadBookmarks();
+        next.unshift({ label: lbl.slice(0, 32), target: tgt.slice(0, 120) });
+        saveBookmarks(next.slice(0, 20));
+        addRow.querySelector("#solas-bm-label").value = "";
+        addRow.querySelector("#solas-bm-target").value = "";
+        paint();
+      };
+      addRow.querySelector("#solas-bm-cur").onclick = () => {
+        const code = currentLobbyCode();
+        const tgt = code || (typeof location !== "undefined" ? location.origin : "https://shellshock.io/");
+        const lbl = code ? ((window.__shState && window.__shState.mapName) || "Current Lobby") : (typeof location !== "undefined" ? location.hostname : "Mirror");
+        const next = loadBookmarks();
+        next.unshift({ label: lbl.slice(0, 32), target: tgt });
+        saveBookmarks(next.slice(0, 20));
+        paint();
+        if (window.__shToast) window.__shToast("Saved bookmark: " + lbl, { type: "ok" });
+      };
+
+      box.append(addRow, listEl);
+      container.appendChild(box);
+      paint();
+    }
+  });
+
+  // ===========================================================================
+  // 18. Laptop Power & Thermal Optimizer (performance)
+  // ===========================================================================
+  function applyLaptopOptimizer() {
+    const mod = R.getMod("laptop-optimizer");
+    const S = window.__shPerfState;
+    if (!mod || !mod.enabled) {
+      setScopedStyle("solas-low-blur-igpu-css", "");
+      return;
+    }
+    const v = mod.values || {};
+    S.laptopLowLatency = v.lowLatency !== false;
+    S.laptopMenuCap = v.menuCooldown !== false;
+    if (v.reduceMenuBlur) {
+      setScopedStyle("solas-low-blur-igpu-css", "#sh-client-root, #sh-client-shell, .solas-lhud, #sh-hint-pill, #sh-feedback-btn { backdrop-filter: none !important; }");
+    } else {
+      setScopedStyle("solas-low-blur-igpu-css", "");
+    }
+    window.__shSyncRustWorker && window.__shSyncRustWorker();
+  }
+
+  function applyHardwareProfile(profileId) {
+    const S = window.__shPerfState;
+    if (profileId === "laptop_smooth") {
+      R.setEnabled("uncap-fps", true, true);
+      R.setValue("uncap-fps", "targetFps", 0);
+      R.setValue("uncap-fps", "menuFps", 60);
+      R.setValue("uncap-fps", "laptopLowLatency", true);
+      R.setValue("uncap-fps", "laptopMenuCap", true);
+      R.setEnabled("render-scale", true, true);
+      R.setValue("render-scale", "scalePct", 85);
+      R.setEnabled("fast-map-drawing", true, true);
+      R.setEnabled("fast-screen-clearing", true, true);
+      R.setEnabled("disable-aa", true, true);
+      R.setValue("laptop-optimizer", "lowLatency", true);
+      R.setValue("laptop-optimizer", "menuCooldown", true);
+      R.setValue("laptop-optimizer", "reduceMenuBlur", true);
+    } else if (profileId === "laptop_battery") {
+      R.setEnabled("uncap-fps", false, true);
+      R.setValue("uncap-fps", "defaultFpsCap", 60);
+      R.setValue("uncap-fps", "menuFps", 45);
+      R.setEnabled("render-scale", true, true);
+      R.setValue("render-scale", "scalePct", 75);
+      R.setEnabled("disable-aa", true, true);
+      R.setEnabled("motion-blur", false, true);
+      R.setValue("laptop-optimizer", "reduceMenuBlur", true);
+    } else if (profileId === "potato_max_fps") {
+      R.setEnabled("uncap-fps", true, true);
+      R.setValue("uncap-fps", "targetFps", 0);
+      R.setValue("uncap-fps", "menuFps", 60);
+      R.setEnabled("render-scale", true, true);
+      R.setValue("render-scale", "scalePct", 65);
+      R.setEnabled("disable-aa", true, true);
+      R.setEnabled("fast-map-drawing", true, true);
+      R.setEnabled("fast-screen-clearing", true, true);
+      R.setEnabled("motion-blur", false, true);
+      R.setValue("laptop-optimizer", "reduceMenuBlur", true);
+    } else if (profileId === "desktop_max") {
+      R.setEnabled("uncap-fps", true, true);
+      R.setValue("uncap-fps", "targetFps", 0);
+      R.setValue("uncap-fps", "menuFps", 0);
+      R.setEnabled("render-scale", true, true);
+      R.setValue("render-scale", "scalePct", 100);
+      R.setEnabled("fast-map-drawing", true, true);
+      R.setEnabled("fast-screen-clearing", true, true);
+      R.setValue("laptop-optimizer", "reduceMenuBlur", false);
+    }
+    S.laptopLowLatency = R.getValue("laptop-optimizer", "lowLatency", true) !== false;
+    applyLaptopOptimizer();
+    window.__shSyncRustWorker && window.__shSyncRustWorker();
+    if (window.__shToast) window.__shToast(`Applied performance profile: ${profileId.replace(/_/g, " ")}`, { type: "ok" });
+  }
+
+  window.SolasHardwareProfiles = { apply: applyHardwareProfile };
+
+  R.registerMod({
+    id: "laptop-optimizer",
+    section: "performance",
+    name: "Laptop Power & Thermal Optimizer",
+    description: "Eliminates laptop FPS uncap lag via adaptive GPU headroom pacing, lobby cooldown caps, iGPU low-blur mode, and 1-click hardware profiles.",
+    defaultEnabled: true,
+    defaultBind: "",
+    showInArray: false,
+    settings: [
+      { key: "lowLatency", label: "Adaptive Anti-Saturation Pacing (Zero Input Lag)", type: "bool", def: true },
+      { key: "menuCooldown", label: "Auto Menu FPS Cap on Laptops (Cool Thermals)", type: "bool", def: true },
+      { key: "reduceMenuBlur", label: "Reduce Menu Glass Blur (iGPU FPS Boost)", type: "bool", def: false }
+    ],
+    onEnable: applyLaptopOptimizer,
+    onDisable: () => setScopedStyle("solas-low-blur-igpu-css", ""),
+    onSettingChange: applyLaptopOptimizer,
+    renderCustomPanel(container) {
+      const box = document.createElement("div");
+      box.className = "sh-subpanel";
+      const S = window.__shPerfState || {};
+      const fm = window.__shFrameMetrics ? window.__shFrameMetrics.getStats() : { avgMs: 0, onePctLow: 0 };
+      const hwLabel = S.isLaptop
+        ? (S.onBattery ? `Laptop (On Battery${S.batteryPct <= 100 ? " " + S.batteryPct + "%" : ""})` : `Laptop (AC Power${S.batteryPct <= 100 ? " " + S.batteryPct + "%" : ""})`)
+        : "Desktop / AC Power";
+      const health = fm.avgMs <= 0 ? "Measuring..." : fm.avgMs <= 9 ? "Silky Smooth" : fm.avgMs <= 17 ? "Balanced" : "Heavy Load (Try 80% Render Scale)";
+      box.innerHTML = `
+        <div class="solas-lhud-mono" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11px;margin-bottom:8px;color:var(--solas-muted);">
+          <span>Hardware: <b style="color:var(--solas-accent);">${hwLabel}</b></span>
+          <span>Pacing: <b style="color:#34d399;">${health}</b></span>
+        </div>
+        <div style="font-size:11px;color:var(--solas-muted);margin-bottom:7px;">1-Click Performance Profiles:</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" data-hw="laptop_smooth">Laptop Smooth Uncap</button>
+          <button type="button" class="sh-btn sh-btn-xs" data-hw="laptop_battery">Laptop Battery Quiet</button>
+          <button type="button" class="sh-btn sh-btn-xs" data-hw="potato_max_fps">Ultra-Low Potato FPS</button>
+          <button type="button" class="sh-btn sh-btn-xs" data-hw="desktop_max">Desktop Max Uncap</button>
+        </div>
+      `;
+      container.appendChild(box);
+      box.querySelectorAll("[data-hw]").forEach((btn) => {
+        btn.onclick = () => applyHardwareProfile(btn.getAttribute("data-hw"));
+      });
+    }
+  });
+})();
+
 // ===== 09-mods-shell-helper.js =====
 // 09-mods-shell-helper.js — Shell Helper Section (Item Organizer, Loadout Saver, Population & Mirrors)
 
@@ -13672,6 +15411,66 @@ window.SolasThemes = (function () {
   const WP_KEY = "solas-theme-wallpaper-v1";
 
   const PRESETS = {
+    lunar_midnight: {
+      name: "Lunar Midnight",
+      vars: {
+        bg: "rgba(10, 14, 22, 0.92)",
+        sidebar: "rgba(8, 11, 18, 0.90)",
+        surface: "rgba(20, 27, 42, 0.78)",
+        surfaceHover: "rgba(28, 38, 58, 0.88)",
+        surfaceOn: "rgba(18, 34, 52, 0.88)",
+        border: "rgba(148, 163, 184, 0.14)",
+        borderHi: "rgba(56, 189, 248, 0.42)",
+        text: "#f1f5f9",
+        muted: "#94a3b8",
+        dim: "#5b6b84",
+        accent: "#38bdf8",
+        accentInk: "#04131c",
+        accentSoft: "rgba(56, 189, 248, 0.14)",
+        radius: "12px",
+        blur: "22px"
+      }
+    },
+    lunar_frost: {
+      name: "Lunar Frost",
+      vars: {
+        bg: "rgba(11, 17, 28, 0.88)",
+        sidebar: "rgba(9, 14, 24, 0.86)",
+        surface: "rgba(24, 34, 52, 0.72)",
+        surfaceHover: "rgba(34, 48, 72, 0.84)",
+        surfaceOn: "rgba(26, 44, 68, 0.86)",
+        border: "rgba(186, 230, 253, 0.16)",
+        borderHi: "rgba(186, 230, 253, 0.45)",
+        text: "#f8fafc",
+        muted: "#a5bdd4",
+        dim: "#627b96",
+        accent: "#bae6fd",
+        accentInk: "#071724",
+        accentSoft: "rgba(186, 230, 253, 0.15)",
+        radius: "12px",
+        blur: "24px"
+      }
+    },
+    lunar_eclipse: {
+      name: "Lunar Eclipse",
+      vars: {
+        bg: "rgba(12, 10, 22, 0.92)",
+        sidebar: "rgba(9, 8, 18, 0.90)",
+        surface: "rgba(24, 20, 42, 0.78)",
+        surfaceHover: "rgba(33, 28, 56, 0.88)",
+        surfaceOn: "rgba(31, 23, 56, 0.88)",
+        border: "rgba(167, 139, 250, 0.16)",
+        borderHi: "rgba(167, 139, 250, 0.44)",
+        text: "#f5f3ff",
+        muted: "#a79ec4",
+        dim: "#685f85",
+        accent: "#a78bfa",
+        accentInk: "#110826",
+        accentSoft: "rgba(167, 139, 250, 0.15)",
+        radius: "12px",
+        blur: "22px"
+      }
+    },
     obsidian: {
       name: "Obsidian",
       vars: {
@@ -13876,7 +15675,7 @@ window.SolasThemes = (function () {
 
   function defaultState() {
     return {
-      preset: "obsidian",
+      preset: "lunar_midnight",
       customVars: {},
       bgOpacity: 1,
       wallpaperOpacity: 0.35,
@@ -13950,7 +15749,7 @@ window.SolasThemes = (function () {
   }
 
   function effectiveVars() {
-    const base = (PRESETS[state.preset] || PRESETS.obsidian).vars;
+    const base = (PRESETS[state.preset] || PRESETS.lunar_midnight || PRESETS.obsidian).vars;
     return Object.assign({}, base, state.customVars || {});
   }
 
@@ -15640,19 +17439,23 @@ window.SolasThemes = (function () {
     id: "uncap-fps",
     section: "performance",
     name: "Uncap FPS & Frame Pacer",
-    description: "Off by default (FPS automatically caps to your monitor's refresh rate, e.g. 60Hz = 60 FPS, 144Hz = 144 FPS, 240Hz = 240 FPS). Turn on to uncap using native compositor uncapping (relaunch for --disable-frame-rate-limit) with automatic freeze-prevention backpressure.",
+    description: "Laptop-safe FPS uncapper: matches monitor refresh rate when off; when on, uses 1ms Windows timer precision + adaptive anti-lag pacing so laptops stay smooth with zero input lag.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
       { key: "defaultFpsCap", label: "Capped Limit When Off (0 = Auto Monitor Hz)", type: "range", min: 0, max: 360, step: 15, def: 0 },
       { key: "targetFps", label: "Uncapped Target FPS (0 = Unlimited)", type: "range", min: 0, max: 500, step: 10, def: 0 },
-      { key: "menuFps", label: "Menu FPS Cap (0 = Same)", type: "range", min: 0, max: 240, step: 15, def: 0 }
+      { key: "menuFps", label: "Menu FPS Cap (0 = Auto Laptop Cooldown)", type: "range", min: 0, max: 240, step: 15, def: 0 },
+      { key: "laptopLowLatency", label: "Laptop Anti-Lag Adaptive Pacing", type: "bool", def: true },
+      { key: "laptopMenuCap", label: "Auto Menu FPS Cap on Laptops (Cool Thermals)", type: "bool", def: true }
     ],
     onEnable(vals) {
       window.__shPerfState.uncapFps = true;
       window.__shPerfState.defaultFpsCap = Math.max(0, Math.min(360, Number(vals && vals.defaultFpsCap) || 0));
       window.__shPerfState.targetFps = Number(vals && vals.targetFps) || 0;
       window.__shPerfState.menuFps = Number(vals && vals.menuFps) || 0;
+      window.__shPerfState.laptopLowLatency = !vals || vals.laptopLowLatency !== false;
+      window.__shPerfState.laptopMenuCap = !vals || vals.laptopMenuCap !== false;
       window.__shSyncRustWorker && window.__shSyncRustWorker();
       syncNativeUncap(true);
     },
@@ -15671,19 +17474,48 @@ window.SolasThemes = (function () {
         window.__shSyncRustWorker && window.__shSyncRustWorker();
         return;
       }
+      if (k === "laptopLowLatency" || k === "laptopMenuCap") {
+        window.__shPerfState[k] = !!v;
+        window.__shSyncRustWorker && window.__shSyncRustWorker();
+        return;
+      }
       window.__shPerfState[k] = Number(v) || 0;
       window.__shSyncRustWorker && window.__shSyncRustWorker();
     },
     renderCustomPanel(container, mod) {
       const info = document.createElement("div");
       info.className = "sh-subpanel";
+      const S = window.__shPerfState;
       const hz = window.__shEffectiveMonitorHz ? window.__shEffectiveMonitorHz() : 0;
       const man = Math.max(0, Math.min(360, Number(mod.values && mod.values.defaultFpsCap) || 0));
+      const hwTxt = S.isLaptop
+        ? (S.onBattery ? `Laptop (Battery${S.batteryPct <= 100 ? " " + S.batteryPct + "%" : ""})` : `Laptop (AC${S.batteryPct <= 100 ? " " + S.batteryPct + "%" : ""})`)
+        : "Desktop / AC";
       const modeText = mod.enabled
-        ? (window.__shPerfState.targetFps > 0 ? `Uncapped (Target ${window.__shPerfState.targetFps} FPS, freeze-safe)` : (window.__shPerfState.nativeUncapActive ? "Uncapped (Native compositor)" : "Uncapped (Soft-capped w/ backpressure; relaunch for native)"))
+        ? (S.targetFps > 0
+            ? `Uncapped (Target ${S.targetFps} FPS, adaptive pacing)`
+            : (S.nativeUncapActive
+                ? (S.isLaptop && S.laptopLowLatency ? "Native Compositor Uncap (Laptop Anti-Lag)" : "Native Compositor Uncap")
+                : "Live Adaptive Soft Uncap (Click Relaunch below for native GPU uncap)"))
         : (man >= 30 ? `Capped (${man} FPS manual override)` : `Auto Monitor Refresh Rate (${hz >= 30 ? hz + " Hz / " + hz + " FPS" : "Hardware VSync"})`);
-      info.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--solas-muted);"><span>Detected Display Refresh</span><strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${hz >= 30 ? hz + " Hz" : "Measuring VSync..."}</strong></div><div style="margin-top:4px;font-size:11px;color:var(--solas-muted);">Active Cap: <span style="color:var(--solas-text);">${modeText}</span></div>`;
+      const needsRelaunch = !!(window.__SH_NATIVE_CLIENT__ && mod.enabled !== S.nativeUncapActive);
+      info.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--solas-muted);flex-wrap:wrap;">
+          <span>Display: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${hz >= 30 ? hz + " Hz" : "VSync"}</strong></span>
+          <span>Power: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${hwTxt}</strong></span>
+        </div>
+        <div style="margin-top:5px;font-size:11px;color:var(--solas-muted);">Active Mode: <span style="color:var(--solas-text);">${modeText}</span></div>
+        ${window.__SH_NATIVE_CLIENT__ ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="sh-btn sh-btn-xs ${needsRelaunch ? "sh-btn-gold" : ""}" id="sh-uncap-relaunch">${mod.enabled ? "Apply Native Uncap & Relaunch" : "Apply Capped Mode & Relaunch"}</button></div>` : ""}
+      `;
       container.appendChild(info);
+      const rlBtn = info.querySelector("#sh-uncap-relaunch");
+      if (rlBtn) {
+        rlBtn.onclick = () => {
+          if (window.ipc && typeof window.ipc.postMessage === "function") {
+            window.ipc.postMessage(JSON.stringify({ cmd: "relaunch_client", enabled: !!mod.enabled }));
+          }
+        };
+      }
     }
   });
 
@@ -16724,7 +18556,8 @@ window.SolasThemes = (function () {
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 
   const SOLAS_ICONS = {
-    logo: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/></svg>`,
+    logo: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15.4 4.2A8.2 8.2 0 1 0 19.8 16.4A6.4 6.4 0 1 1 15.4 4.2Z" fill="currentColor"/><path d="M17.2 6.6L18 8.8L20.2 9.6L18 10.4L17.2 12.6L16.4 10.4L14.2 9.6L16.4 8.8L17.2 6.6Z" fill="currentColor"/></svg>`,
+    hudEdit: svgIcon('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>', 13),
     combat: svgIcon('<circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>'),
     world: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><ellipse cx="12" cy="12" rx="4" ry="9"/>'),
     hud_stats: svgIcon('<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>'),
@@ -16946,7 +18779,6 @@ window.SolasThemes = (function () {
       display: flex; flex-direction: column; overflow: hidden;
       contain: layout style;
       will-change: transform, opacity;
-      animation: solasShellIn 165ms cubic-bezier(0.16, 1, 0.3, 1);
     }
     #sh-client-shell::before {
       content: "";
@@ -17173,33 +19005,126 @@ window.SolasThemes = (function () {
       color: var(--solas-text, #ededf0); font-weight: 600;
     }
 
-    /* Module Grid & Elevated Cards */
+    /* Lunar Client 3-Column Mod Grid & Elevated Tiles */
     .sh-grid {
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px; align-content: start;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+      gap: 11px; align-content: start;
     }
     .sh-card {
       position: relative;
-      border-radius: max(0px, calc(var(--solas-radius, 10px) - 1px));
-      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.075));
-      background: var(--solas-surface, #14151a);
-      padding: 12px 14px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
-      transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
-      contain: layout style;
+      display: flex; flex-direction: column; gap: 10px;
+      border-radius: max(0px, calc(var(--solas-radius, 12px) - 1px));
+      border: 1px solid var(--solas-border, rgba(148, 163, 184, 0.14));
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(0, 0, 0, 0.08) 100%), var(--solas-surface, rgba(20, 27, 42, 0.78));
+      padding: 13px 14px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+      content-visibility: auto;
+      contain-intrinsic-size: auto 240px auto 156px;
+    }
+    @supports not (content-visibility: auto) {
+      .sh-card { contain: layout style paint; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #sh-client-shell { animation: solasShellIn 165ms cubic-bezier(0.16, 1, 0.3, 1); }
+      .sh-card:not(.span-2):hover { transform: translateY(-1.5px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #sh-client-shell { animation: none; }
+      .sh-card:hover { transform: none; }
     }
     .sh-card:hover {
-      background: var(--solas-surface-hover, #191b22);
-      border-color: rgba(255, 255, 255, 0.14);
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(0, 0, 0, 0.06) 100%), var(--solas-surface-hover, rgba(28, 38, 58, 0.88));
+      border-color: var(--solas-border-hi, rgba(56, 189, 248, 0.38));
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
     .sh-card.on {
-      background: var(--solas-surface-on, #181a21);
-      border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.2));
-      box-shadow: inset 2.5px 0 0 var(--solas-accent, #ededf0), 0 6px 20px rgba(0, 0, 0, 0.24);
+      background: linear-gradient(180deg, var(--solas-accent-soft, rgba(56, 189, 248, 0.14)) 0%, rgba(0, 0, 0, 0.08) 70%), var(--solas-surface-on, rgba(18, 34, 52, 0.88));
+      border-color: var(--solas-border-hi, rgba(56, 189, 248, 0.44));
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.09);
     }
     .sh-card.pinned {
-      border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.22));
+      border-color: var(--solas-border-hi, rgba(56, 189, 248, 0.48));
+    }
+    .sh-lunar-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .sh-lunar-emblem {
+      width: 34px; height: 34px; border-radius: 9px; flex: none;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid var(--solas-border, rgba(148, 163, 184, 0.16));
+      color: var(--solas-muted, #94a3b8);
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .sh-card.on .sh-lunar-emblem {
+      background: var(--solas-accent-soft, rgba(56, 189, 248, 0.18));
+      border-color: var(--solas-accent, #38bdf8);
+      color: var(--solas-accent, #38bdf8);
+      box-shadow: 0 0 16px var(--solas-accent-soft, rgba(56, 189, 248, 0.25));
+    }
+    .sh-lunar-tools {
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .sh-lunar-body {
+      flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;
+    }
+    .sh-card:not(.span-2) .sh-card-desc {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      line-clamp: 2; overflow: clip;
+    }
+    .sh-lunar-actions {
+      display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 2px;
+    }
+    .sh-lunar-toggle {
+      position: relative; flex: 1; height: 30px; border-radius: 7px;
+      border: 1px solid rgba(248, 113, 113, 0.28);
+      background: rgba(127, 29, 29, 0.22);
+      color: #fca5a5;
+      font-family: "JetBrains Mono", Consolas, monospace !important;
+      font-size: 10.5px !important; font-weight: 800 !important; letter-spacing: 0.11em !important;
+      text-transform: uppercase !important;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      cursor: pointer; user-select: none;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+    .sh-lunar-toggle:hover {
+      background: rgba(153, 27, 27, 0.34);
+      border-color: rgba(248, 113, 113, 0.48);
+    }
+    .sh-lunar-toggle input {
+      position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none;
+    }
+    .sh-lunar-toggle:has(input:focus-visible) {
+      outline: 2px solid var(--solas-accent, #38bdf8); outline-offset: 2px;
+    }
+    .sh-lunar-toggle.is-on {
+      background: rgba(16, 185, 129, 0.20);
+      border-color: rgba(52, 211, 153, 0.52);
+      color: #6ee7b7;
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.16);
+    }
+    .sh-lunar-toggle.is-on:hover {
+      background: rgba(16, 185, 129, 0.30);
+      border-color: rgba(52, 211, 153, 0.72);
+    }
+    .sh-lunar-opt-btn {
+      height: 30px; padding: 0 10px; border-radius: 7px;
+      border: 1px solid var(--solas-border, rgba(148, 163, 184, 0.18));
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--solas-muted, #94a3b8);
+      font-family: "JetBrains Mono", Consolas, monospace !important;
+      font-size: 10px !important; font-weight: 700 !important; letter-spacing: 0.07em !important;
+      text-transform: uppercase !important;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      cursor: pointer; flex: none;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .sh-lunar-opt-btn:hover, .sh-lunar-opt-btn.open {
+      background: var(--solas-accent-soft, rgba(56, 189, 248, 0.16));
+      border-color: var(--solas-border-hi, rgba(56, 189, 248, 0.44));
+      color: var(--solas-accent, #38bdf8);
     }
 
     /* Brand-Consistent Range Sliders, Checkboxes & Form Inputs */
@@ -17614,17 +19539,12 @@ window.SolasThemes = (function () {
     card.className = "sh-card" + (mod.enabled ? " on" : "") + (spanFull ? " span-2" : "") + (pinned ? " pinned" : "");
     card.setAttribute("data-mod-id", mod.id);
 
-    const row = document.createElement("div");
-    row.className = "sh-card-row";
+    const emblem = document.createElement("div");
+    emblem.className = "sh-lunar-emblem";
+    emblem.innerHTML = SOLAS_ICONS[mod.section] || SOLAS_ICONS.logo;
 
-    const info = document.createElement("div");
-    info.className = "sh-card-info";
-    const pinBadge = pinned ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">PINNED</span>` : "";
-    info.innerHTML = `<div class="sh-card-title"><span>${mod.name}</span>${pinBadge}</div><div class="sh-card-desc">${mod.description}</div>`;
-    row.appendChild(info);
-
-    if (typeof R.togglePin === "function") {
-      const pinBtn = document.createElement("button");
+    const pinBtn = typeof R.togglePin === "function" ? document.createElement("button") : null;
+    if (pinBtn) {
       pinBtn.type = "button";
       pinBtn.className = "sh-pin" + (pinned ? " active" : "");
       pinBtn.innerHTML = SOLAS_ICONS.pin;
@@ -17633,7 +19553,6 @@ window.SolasThemes = (function () {
         R.togglePin(mod.id);
         renderContent();
       };
-      row.appendChild(pinBtn);
     }
 
     const bindBtn = document.createElement("button");
@@ -17649,43 +19568,101 @@ window.SolasThemes = (function () {
         renderContent();
       });
     };
-    row.appendChild(bindBtn);
 
+    let gearBtn = null;
     if (hasDrawer) {
-      const gear = document.createElement("button");
-      gear.type = "button";
-      gear.className = "sh-gear" + (isExpanded ? " open" : "");
-      gear.innerHTML = SOLAS_ICONS.sliders;
-      gear.title = "Configure settings";
-      gear.onclick = () => {
+      gearBtn = document.createElement("button");
+      gearBtn.type = "button";
+      gearBtn.className = "sh-gear sh-lunar-opt-btn" + (isExpanded ? " open" : "");
+      gearBtn.innerHTML = `${SOLAS_ICONS.sliders}<span>${isExpanded ? "DONE" : "OPTIONS"}</span>`;
+      gearBtn.title = isExpanded ? "Collapse settings" : "Configure mod options";
+      gearBtn.onclick = () => {
         if (expandedCards.has(mod.id)) expandedCards.delete(mod.id);
         else expandedCards.add(mod.id);
         renderContent();
       };
-      row.appendChild(gear);
     }
 
-    if (mod.kind === "action") {
-      const actBtn = document.createElement("button");
-      actBtn.type = "button";
-      actBtn.className = "sh-btn sh-btn-xs sh-btn-gold";
-      actBtn.innerHTML = `${SOLAS_ICONS.play} <span>Run</span>`;
-      actBtn.onclick = () => R.setEnabled(mod.id, true);
-      row.appendChild(actBtn);
+    const pinBadge = pinned ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">PINNED</span>` : "";
+
+    if (spanFull) {
+      // Lunar Expanded Options Header Layout
+      const row = document.createElement("div");
+      row.className = "sh-card-row";
+      row.appendChild(emblem);
+
+      const info = document.createElement("div");
+      info.className = "sh-card-info";
+      info.innerHTML = `<div class="sh-card-title"><span>${mod.name}</span>${pinBadge}</div><div class="sh-card-desc">${mod.description}</div>`;
+      row.appendChild(info);
+
+      if (pinBtn) row.appendChild(pinBtn);
+      row.appendChild(bindBtn);
+      if (gearBtn) row.appendChild(gearBtn);
+
+      if (mod.kind === "action") {
+        const actBtn = document.createElement("button");
+        actBtn.type = "button";
+        actBtn.className = "sh-btn sh-btn-xs sh-btn-gold";
+        actBtn.innerHTML = `${SOLAS_ICONS.play} <span>Run</span>`;
+        actBtn.onclick = () => R.setEnabled(mod.id, true);
+        row.appendChild(actBtn);
+      } else {
+        const sw = document.createElement("label");
+        sw.className = "sh-switch";
+        sw.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
+        sw.querySelector("input").onchange = (e) => {
+          const next = e.target.checked;
+          card.classList.toggle("on", next);
+          R.setEnabled(mod.id, next, true);
+          updateTopTelemetryStrip();
+        };
+        row.appendChild(sw);
+      }
+      card.appendChild(row);
     } else {
-      const sw = document.createElement("label");
-      sw.className = "sh-switch";
-      sw.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
-      sw.querySelector("input").onchange = (e) => {
-        const next = e.target.checked;
-        card.classList.toggle("on", next);
-        R.setEnabled(mod.id, next, true);
-        updateTopTelemetryStrip();
-      };
-      row.appendChild(sw);
-    }
+      // Iconic Lunar Client Square Mod Tile Layout
+      const top = document.createElement("div");
+      top.className = "sh-lunar-top";
+      const tools = document.createElement("div");
+      tools.className = "sh-lunar-tools";
+      if (pinBtn) tools.appendChild(pinBtn);
+      tools.appendChild(bindBtn);
+      top.append(emblem, tools);
 
-    card.appendChild(row);
+      const body = document.createElement("div");
+      body.className = "sh-lunar-body";
+      body.innerHTML = `<div class="sh-card-title"><span>${mod.name}</span>${pinBadge}</div><div class="sh-card-desc">${mod.description}</div>`;
+
+      const actions = document.createElement("div");
+      actions.className = "sh-lunar-actions";
+      if (mod.kind === "action") {
+        const actBtn = document.createElement("button");
+        actBtn.type = "button";
+        actBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
+        actBtn.style.flex = "1";
+        actBtn.innerHTML = `${SOLAS_ICONS.play} <span>RUN ACTION</span>`;
+        actBtn.onclick = () => R.setEnabled(mod.id, true);
+        actions.appendChild(actBtn);
+      } else {
+        const tog = document.createElement("label");
+        tog.className = "sh-lunar-toggle" + (mod.enabled ? " is-on" : "");
+        tog.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-lunar-tog-lbl">${mod.enabled ? "ENABLED" : "DISABLED"}</span>`;
+        const inp = tog.querySelector("input");
+        const lbl = tog.querySelector(".sh-lunar-tog-lbl");
+        inp.onchange = (e) => {
+          const next = e.target.checked;
+          card.classList.toggle("on", next);
+          tog.classList.toggle("is-on", next);
+          if (lbl) lbl.textContent = next ? "ENABLED" : "DISABLED";
+          R.setEnabled(mod.id, next, true);
+          updateTopTelemetryStrip();
+        };
+        actions.appendChild(tog);
+      }
+      if (gearBtn) actions.appendChild(gearBtn);
+      card.append(top, body, actions);
+    }
 
     if (hasDrawer && isExpanded) {
       const drawer = document.createElement("div");
@@ -18355,14 +20332,25 @@ window.SolasThemes = (function () {
 
     const foot = document.createElement("div");
     foot.className = "sh-sidebar-foot";
-    const presetName = T && T.PRESETS && T.getState() ? ((T.PRESETS[T.getState().preset] && T.PRESETS[T.getState().preset].name) || "Custom") : "Obsidian";
+    const presetName = T && T.PRESETS && T.getState() ? ((T.PRESETS[T.getState().preset] && T.PRESETS[T.getState().preset].name) || "Custom") : "Lunar Midnight";
     foot.innerHTML = `
       <div class="sh-sidebar-meta"><span>Theme</span><strong style="color:var(--solas-accent);font-weight:600;">${presetName}</strong></div>
       <div style="display:flex;gap:5px;">
-        <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-collapse" style="flex:1;" title="Collapse expanded setting drawers">Collapse</button>
+        <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-sb-hud" style="flex:1;" title="Drag Lunar HUD overlays live">HUD Edit</button>
         <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-themes" style="flex:1;" title="Open Theme Studio">Themes</button>
       </div>
+      <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-collapse" style="width:100%;" title="Collapse expanded setting drawers">Collapse Open Options</button>
     `;
+    foot.querySelector("#sh-sb-hud").onclick = () => {
+      if (window.SolasLunarHud && window.SolasLunarHud.getMountedIds().length > 0) {
+        window.SolasLunarHud.setEditMode(true);
+      } else {
+        activeSection = "hud_stats";
+        expandedCards.add("hud-customizer");
+        renderSidebar();
+        renderContent();
+      }
+    };
     foot.querySelector("#sh-sb-collapse").onclick = () => {
       expandedCards.clear();
       renderContent();
@@ -18490,6 +20478,13 @@ window.SolasThemes = (function () {
             <h3>Solas Profile Manager</h3>
             <button type="button" class="sh-btn sh-btn-xs" id="sh-prof-close">${SOLAS_ICONS.close}</button>
           </div>
+          <div style="font-size:11px;color:var(--solas-muted);">1-Click Hardware &amp; Lunar Quick Profiles:</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;" id="sh-prof-quick-row">
+            <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" data-qp="laptop_smooth">Laptop Smooth Uncap</button>
+            <button type="button" class="sh-btn sh-btn-xs" data-qp="laptop_battery">Laptop Quiet / Battery</button>
+            <button type="button" class="sh-btn sh-btn-xs" data-qp="potato_max_fps">Ultra-Low Potato FPS</button>
+            <button type="button" class="sh-btn sh-btn-xs" data-qp="desktop_max">Desktop Max Uncap</button>
+          </div>
           <div style="font-size:11.5px;color:var(--solas-muted);">Paste an exported Solas profile JSON below, upload a <code>.json</code> backup file, or download your current configuration.</div>
           <textarea id="sh-prof-json" class="sh-input" rows="6" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;" placeholder='{"mods": ...}'></textarea>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -18511,6 +20506,16 @@ window.SolasThemes = (function () {
       profileModalEl.addEventListener("mousedown", (e) => { if (e.target === profileModalEl) close(); });
       profileModalEl.querySelector("#sh-prof-close").onclick = close;
       profileModalEl.querySelector("#sh-prof-cancel").onclick = close;
+      profileModalEl.querySelectorAll("[data-qp]").forEach((btn) => {
+        btn.onclick = () => {
+          if (window.SolasHardwareProfiles && typeof window.SolasHardwareProfiles.apply === "function") {
+            window.SolasHardwareProfiles.apply(btn.getAttribute("data-qp"));
+            profileModalEl.querySelector("#sh-prof-json").value = R.exportJson();
+            renderSidebar();
+            renderContent();
+          }
+        };
+      });
       ["keydown", "keyup", "keypress"].forEach((evName) => {
         profileModalEl.addEventListener(evName, (e) => {
           if (evName === "keydown" && e.key === "Escape") { close(); return; }
@@ -18568,23 +20573,26 @@ window.SolasThemes = (function () {
     if (!rootEl || !rootEl.isConnected) {
       rootEl = document.createElement("div");
       rootEl.id = "sh-client-root";
-      const nativeLabel = window.__SH_NATIVE_CLIENT__ ? "Native" : "Browser";
+      const nativeLabel = window.__SH_NATIVE_CLIENT__
+        ? (window.__shPerfState && window.__shPerfState.isLaptop ? "Laptop" : "Native")
+        : "Browser";
       rootEl.innerHTML = `
         <div id="sh-client-shell">
           <div id="solas-shell-wallpaper"></div>
           <div class="sh-topbar">
-            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "1.6.0"}</span></div>
+            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "1.7.0"}</span></div>
             <span class="sh-status-dot">${nativeLabel}</span>
             <div class="sh-tele-strip" id="sh-top-tele"></div>
             <div class="sh-search-wrap">
               ${SOLAS_ICONS.search}
-              <input class="sh-search" type="search" placeholder="Search modules...">
+              <input class="sh-search" type="search" placeholder="Search mods...">
               <span class="sh-kbd-hint">/</span>
             </div>
             <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-top-update-btn" style="display:none;">Update</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-hud-btn" title="Edit Lunar & Game HUD Layout">${SOLAS_ICONS.hudEdit} HUD</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-top-fb-btn">${SOLAS_ICONS.feedback} Feedback</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-export-btn">Export</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-import-btn">Import</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-import-btn">Profiles</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-close-btn">${SOLAS_ICONS.close} R-SHIFT</button>
           </div>
           <div class="sh-main">
@@ -18612,6 +20620,16 @@ window.SolasThemes = (function () {
         } else {
           activeSection = "performance";
           expandedCards.add("auto-updater");
+          renderSidebar();
+          renderContent();
+        }
+      };
+      rootEl.querySelector("#sh-top-hud-btn").onclick = () => {
+        if (window.SolasLunarHud && window.SolasLunarHud.getMountedIds().length > 0) {
+          window.SolasLunarHud.setEditMode(true);
+        } else {
+          activeSection = "hud_stats";
+          expandedCards.add("hud-customizer");
           renderSidebar();
           renderContent();
         }
@@ -18663,7 +20681,7 @@ window.SolasThemes = (function () {
       pillEl = document.createElement("button");
       pillEl.id = "sh-hint-pill";
       pillEl.type = "button";
-      pillEl.innerHTML = `SOLAS <b>·</b> R-SHIFT`;
+      pillEl.innerHTML = `${SOLAS_ICONS.logo}<span>SOLAS <b>·</b> R-SHIFT</span>`;
       pillEl.onclick = () => setGuiOpen(true);
 
       dockEl.append(fbBtnEl, pillEl);

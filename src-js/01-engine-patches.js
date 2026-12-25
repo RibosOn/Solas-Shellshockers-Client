@@ -1,6 +1,6 @@
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.6.0";
+const SH_CORE_VER = "1.7.0";
 window.SH_VERSION = SH_CORE_VER;
 
 window.__shCopyText = function (text) {
@@ -161,6 +161,13 @@ const __shNativeRamLimitMb = (function () {
 window.__shPerfState = window.__shPerfState || {
   uncapFps: false,
   nativeUncapActive: !!(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.nativeUncapActive),
+  isLaptop: !!(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.isLaptop),
+  onBattery: !!(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.onBattery),
+  batteryPct: Number(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.batteryPct) <= 100
+    ? Number(window.__SH_NATIVE_CLIENT__.batteryPct)
+    : 255,
+  laptopLowLatency: true,
+  laptopMenuCap: true,
   defaultFpsCap: 0,
   monitorHz: Math.round(Number(window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.monitorHz) || 0),
   detectedHz: 0,
@@ -194,6 +201,30 @@ window.__shPerfState = window.__shPerfState || {
 };
 window.__shSkinVisualizer = false;
 
+// Live browser/WebView2 battery observer for laptops (keeps AC/battery state synced mid-session)
+(function observeLaptopBattery() {
+  if (typeof navigator === "undefined" || typeof navigator.getBattery !== "function") return;
+  try {
+    navigator.getBattery().then((bat) => {
+      if (!bat) return;
+      const sync = () => {
+        const S = window.__shPerfState;
+        const pct = Math.round((Number(bat.level) || 0) * 100);
+        const likelyLaptop = !bat.charging || pct < 100 || (Number.isFinite(bat.dischargingTime) && bat.dischargingTime > 0 && bat.dischargingTime < Infinity);
+        if (likelyLaptop) S.isLaptop = true;
+        S.onBattery = !bat.charging;
+        if (pct >= 0 && pct <= 100) S.batteryPct = pct;
+        window.__shSyncRustWorker && window.__shSyncRustWorker();
+      };
+      sync();
+      if (typeof bat.addEventListener === "function") {
+        bat.addEventListener("chargingchange", sync);
+        bat.addEventListener("levelchange", sync);
+      }
+    }).catch(() => {});
+  } catch (_) {}
+})();
+
 // Lunar-style Loading Splash + Required Attribution
 (function initBootSplash() {
   if (typeof document === "undefined" || !document.documentElement) return;
@@ -203,24 +234,24 @@ window.__shSkinVisualizer = false;
   splash.id = "solas-boot-splash";
   splash.style.cssText = [
     "position:fixed", "inset:0", "z-index:2147483647",
-    "background:radial-gradient(circle at 50% 36%, rgba(245,158,11,0.11) 0%, #090a0f 58%, #050608 100%)", "color:#ededf0",
+    "background:radial-gradient(circle at 50% 34%, rgba(56,189,248,0.16) 0%, #090d16 55%, #05070c 100%)", "color:#f1f5f9",
     "display:flex", "flex-direction:column", "align-items:center", "justify-content:center",
     "gap:14px", "padding:24px", "box-sizing:border-box",
     "font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif",
     "transition:opacity 0.28s cubic-bezier(0.16,1,0.3,1)", "opacity:1", "pointer-events:auto"
   ].join(";");
 
-  const iconSrc = typeof __SOLAS_SUN_ICON__ === "string" && __SOLAS_SUN_ICON__ ? __SOLAS_SUN_ICON__ : "";
+  const lunarCrescent = `<svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="rgba(56,189,248,0.28)" stroke-width="1.5"/><path d="M29.8 11.4A13.6 13.6 0 1 0 36.6 31.2A10.8 10.8 0 1 1 29.8 11.4Z" fill="#38bdf8"/><path d="M31.5 14.5L32.8 18.2L36.5 19.5L32.8 20.8L31.5 24.5L30.2 20.8L26.5 19.5L30.2 18.2L31.5 14.5Z" fill="#e0f2fe"/></svg>`;
   splash.innerHTML = `
-    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:28px 36px;border-radius:18px;background:rgba(15,17,24,0.72);border:1px solid rgba(255,255,255,0.09);box-shadow:0 28px 80px rgba(0,0,0,0.72),inset 0 1px 0 rgba(255,255,255,0.06);backdrop-filter:blur(18px);">
-      ${iconSrc ? `<img src="${iconSrc}" width="62" height="62" alt="Solas" style="width:62px;height:62px;border-radius:14px;image-rendering:pixelated;border:1px solid rgba(245,158,11,0.45);box-shadow:0 14px 36px rgba(245,158,11,0.2);">` : ""}
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="font-size:19px;font-weight:700;letter-spacing:0.28em;text-transform:uppercase;color:#f8fafc;">SOLAS CLIENT</span>
-        <span style="font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);color:#fbbf24;font-family:'JetBrains Mono',Consolas,monospace;">v${SH_CORE_VER}</span>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 40px;border-radius:18px;background:rgba(12,16,26,0.78);border:1px solid rgba(148,163,184,0.16);box-shadow:0 32px 90px rgba(0,0,0,0.75),0 0 40px rgba(56,189,248,0.10),inset 0 1px 0 rgba(255,255,255,0.08);backdrop-filter:blur(20px);">
+      <div style="width:68px;height:68px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%, rgba(56,189,248,0.22), rgba(15,23,42,0.85));border:1px solid rgba(56,189,248,0.38);box-shadow:0 12px 32px rgba(56,189,248,0.18);">${lunarCrescent}</div>
+      <div style="display:flex;align-items:center;gap:9px;">
+        <span style="font-size:20px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;color:#f8fafc;">SOLAS CLIENT</span>
+        <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.40);color:#7dd3fc;font-family:'JetBrains Mono',Consolas,monospace;">v${SH_CORE_VER}</span>
       </div>
-      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing Rust/WASM Bridge, Anti-Cheat & Studio UI...</div>
-      <div style="width:min(300px,72vw);height:4px;border-radius:999px;background:rgba(255,255,255,0.07);overflow:hidden;">
-        <div id="solas-splash-bar" style="width:34%;height:100%;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#fbbf24,#fde68a);transition:width 0.35s cubic-bezier(0.16,1,0.3,1);"></div>
+      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing Rust/WASM Engine, Laptop Frame Pacer &amp; Lunar UI...</div>
+      <div style="width:min(310px,74vw);height:5px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden;">
+        <div id="solas-splash-bar" style="width:36%;height:100%;border-radius:999px;background:linear-gradient(90deg,#0284c7,#38bdf8,#bae6fd);transition:width 0.35s cubic-bezier(0.16,1,0.3,1);"></div>
       </div>
     </div>
     <div style="position:fixed;bottom:20px;left:16px;right:16px;text-align:center;font-size:11.5px;color:#8e95a5;letter-spacing:0.01em;">
@@ -285,6 +316,8 @@ window.__shSkinVisualizer = false;
         S.defaultFpsCap = Math.max(0, Math.min(360, Number(m["uncap-fps"].values.defaultFpsCap) || 0));
         S.targetFps = Number(m["uncap-fps"].values.targetFps) || 0;
         S.menuFps = Number(m["uncap-fps"].values.menuFps) || 0;
+        S.laptopLowLatency = m["uncap-fps"].values.laptopLowLatency !== false;
+        S.laptopMenuCap = m["uncap-fps"].values.laptopMenuCap !== false;
       }
     }
     if (m["builtin-adblock"]) S.adblock = m["builtin-adblock"].enabled !== false;
@@ -528,6 +561,38 @@ window.__shEffectiveMonitorHz = function () {
   const vsyncDts = [];
   let driverVsyncBypassed = false;
 
+  // Lightweight zero-GC circular frametime ring for FPS Graph & Laptop Thermal diagnostics
+  const FRAME_RING_LEN = 120;
+  const frameRing = typeof Float32Array === "function" ? new Float32Array(FRAME_RING_LEN) : new Array(FRAME_RING_LEN).fill(0);
+  let frameRingIdx = 0;
+  let frameRingCount = 0;
+  window.__shFrameMetrics = {
+    ring: frameRing,
+    len: FRAME_RING_LEN,
+    getIndex: () => frameRingIdx,
+    getCount: () => frameRingCount,
+    getStats() {
+      const n = frameRingCount;
+      if (n < 2) return { fps: 0, onePctLow: 0, avgMs: 0, p99Ms: 0 };
+      let sum = 0;
+      const arr = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const v = frameRing[i];
+        arr[i] = v;
+        sum += v;
+      }
+      arr.sort((a, b) => a - b);
+      const avgMs = sum / n;
+      const p99Ms = arr[Math.min(n - 1, Math.floor(n * 0.99))] || avgMs;
+      return {
+        fps: avgMs > 0 ? 1000 / avgMs : 0,
+        onePctLow: p99Ms > 0 ? 1000 / p99Ms : 0,
+        avgMs,
+        p99Ms
+      };
+    }
+  };
+
   function recordVSyncTick(ts) {
     if (document.hidden || typeof ts !== "number" || ts <= 0) {
       lastVsyncTick = 0;
@@ -536,6 +601,11 @@ window.__shEffectiveMonitorHz = function () {
     if (lastVsyncTick > 0) {
       const dt = ts - lastVsyncTick;
       if (dt < 1.5) return; // same frame batch
+      if (dt <= 200) {
+        frameRing[frameRingIdx] = dt;
+        frameRingIdx = (frameRingIdx + 1) % FRAME_RING_LEN;
+        if (frameRingCount < FRAME_RING_LEN) frameRingCount++;
+      }
       if (dt <= 60) {
         vsyncDts.push(dt);
         if (vsyncDts.length > 24) vsyncDts.shift();
@@ -1044,6 +1114,10 @@ window.__shKill = function (killer, victim, weaponName) {
     return {
       uncapFps: !!S.uncapFps,
       nativeUncapActive: !!S.nativeUncapActive,
+      isLaptop: !!S.isLaptop,
+      onBattery: !!S.onBattery,
+      laptopLowLatency: S.laptopLowLatency !== false,
+      laptopMenuCap: S.laptopMenuCap !== false,
       defaultFpsCap: Number(S.defaultFpsCap) || 0,
       monitorHz: Number(S.monitorHz) || 0,
       driverVsyncBypassed: !!S.driverVsyncBypassed,
@@ -1585,7 +1659,7 @@ window.__shKill = function (killer, victim, weaponName) {
     return `(async function(){
 self.__shCfg=${JSON.stringify(initCfg)};
 const nRAF="function"==typeof requestAnimationFrame?requestAnimationFrame.bind(self):cb=>setTimeout(()=>cb(performance.now()),16);
-let mc=null,mcQ=[],lastAt=0,nextCapAt=0,lastAckAt=performance.now(),framesSinceAck=0,softBurst=0;
+let mc=null,mcQ=[],lastAt=0,nextCapAt=0,lastAckAt=performance.now(),framesSinceAck=0,ewmaWorkMs=2.5;
 self.__shResScale=function(w,h){
   const c=self.__shCfg;
   if(!c.renderScaleEnabled)return 1;
@@ -1602,6 +1676,14 @@ function scheduleFast(cb){
     mc.port2.postMessage(null);
   }else setTimeout(()=>cb(performance.now()),0);
 }
+function runMeasured(cb,t){
+  const ts=t>0?t:performance.now();
+  const t0=performance.now();
+  try{cb(ts);}finally{
+    const work=Math.max(0,Math.min(40,performance.now()-t0));
+    ewmaWorkMs=ewmaWorkMs*0.86+work*0.14;
+  }
+}
 function paceOnRaf(cb,cap){
   const interval=1000/cap,jitter=Math.min(1.6,interval*0.22);
   const tick=now=>{
@@ -1609,42 +1691,53 @@ function paceOnRaf(cb,cap){
     if(nextCapAt<=0||t-nextCapAt>interval*2)nextCapAt=t+interval;
     else if(t+jitter<nextCapAt)return nRAF(tick);
     else nextCapAt+=interval;
-    cb(t);
+    runMeasured(cb,t);
   };
   return nRAF(tick);
 }
 self.__shNextFrame=function(cb){
   const c=self.__shCfg;
-  if(c.hidden&&c.bgGpuSaver){nextCapAt=0;softBurst=0;return setTimeout(()=>cb(performance.now()),500);}
+  if(c.hidden&&c.bgGpuSaver){nextCapAt=0;return setTimeout(()=>cb(performance.now()),500);}
+  const laptopMode=!!(c.laptopLowLatency!==false&&(c.isLaptop||c.onBattery));
   if(!c.uncapFps){
-    softBurst=0;
     const cap=c.defaultFpsCap>=30?c.defaultFpsCap:(c.driverVsyncBypassed&&c.monitorHz>=30?c.monitorHz:0);
-    if(cap<=0){nextCapAt=0;return nRAF(cb);}
+    if(cap<=0){nextCapAt=0;return nRAF(t=>runMeasured(cb,t));}
     return paceOnRaf(cb,cap);
   }
-  const cap=(!c.pointerLocked&&c.menuFps>0)?c.menuFps:(c.targetFps>0?c.targetFps:0);
+  const autoMenuCap=(!c.pointerLocked&&c.menuFps<=0&&laptopMode&&c.laptopMenuCap!==false)?Math.min(Math.max(c.monitorHz||60,60),90):0;
+  const cap=(!c.pointerLocked&&c.menuFps>0)?c.menuFps:(autoMenuCap>0?autoMenuCap:(c.targetFps>0?c.targetFps:0));
   if(c.nativeUncapActive||c.driverVsyncBypassed){
-    softBurst=0;
-    if(cap<=0){nextCapAt=0;return nRAF(cb);}
-    return paceOnRaf(cb,cap);
+    if(cap>0)return paceOnRaf(cb,cap);
+    if(laptopMode){
+      if(c.onBattery){
+        const batCap=Math.max(c.monitorHz||60,120);
+        return paceOnRaf(cb,batCap);
+      }
+      if(ewmaWorkMs>4.2){
+        const safeCap=Math.max(c.monitorHz||60,Math.min(240,Math.floor(850/ewmaWorkMs)));
+        return paceOnRaf(cb,safeCap);
+      }
+    }
+    nextCapAt=0;
+    return nRAF(t=>runMeasured(cb,t));
   }
   nextCapAt=0;
   const now=performance.now();
   if(framesSinceAck>=8&&now-lastAckAt>250){
-    softBurst=0;
-    return nRAF(t=>{lastAt=t>0?t:performance.now();cb(lastAt);});
+    return nRAF(t=>{lastAt=t>0?t:performance.now();runMeasured(cb,lastAt);});
   }
-  const softCap=cap>0?Math.min(cap,360):360;
+  if(laptopMode&&(c.onBattery||ewmaWorkMs>5.0)){
+    const lapCap=c.onBattery?Math.min(cap||120,Math.max(c.monitorHz||60,120)):Math.min(cap||240,Math.max(c.monitorHz||60,Math.floor(850/Math.max(ewmaWorkMs,3.5))));
+    if(lapCap<=Math.max(c.monitorHz||60,60))return nRAF(t=>{lastAt=t>0?t:performance.now();runMeasured(cb,lastAt);});
+    return paceOnRaf(t=>{lastAt=t;cb(t);},lapCap);
+  }
+  const maxSoft=laptopMode?240:360;
+  const softCap=cap>0?Math.min(cap,maxSoft):maxSoft;
   const interval=1000/softCap;
   const rem=interval-(now-lastAt);
-  const run=t=>{lastAt=t>0?t:performance.now();framesSinceAck++;cb(lastAt);};
-  if(rem>=1.0){
-    softBurst=0;
-    return setTimeout(()=>run(performance.now()),Math.max(1,Math.floor(rem)));
-  }
-  if(++softBurst>=4){
-    softBurst=0;
-    return setTimeout(()=>run(performance.now()),1);
+  const run=t=>{lastAt=t>0?t:performance.now();framesSinceAck++;runMeasured(cb,lastAt);};
+  if(rem>=2.5){
+    return setTimeout(()=>run(performance.now()),Math.max(1,Math.floor(rem-0.5)));
   }
   return scheduleFast(run);
 };
