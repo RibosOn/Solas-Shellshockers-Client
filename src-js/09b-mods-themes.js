@@ -125,6 +125,66 @@ window.SolasThemes = (function () {
         radius: "12px",
         blur: "28px"
       }
+    },
+    cyber_neon: {
+      name: "Cyber Neon",
+      vars: {
+        bg: "#070910",
+        sidebar: "#090c15",
+        surface: "#0f1523",
+        surfaceHover: "#151d30",
+        surfaceOn: "#121c2e",
+        border: "rgba(34, 211, 238, 0.13)",
+        borderHi: "rgba(34, 211, 238, 0.36)",
+        text: "#ecfeff",
+        muted: "#89a7bd",
+        dim: "#4e677a",
+        accent: "#22d3ee",
+        accentInk: "#04161b",
+        accentSoft: "rgba(34, 211, 238, 0.12)",
+        radius: "11px",
+        blur: "22px"
+      }
+    },
+    midnight_sapphire: {
+      name: "Midnight Sapphire",
+      vars: {
+        bg: "#080b14",
+        sidebar: "#0a0e1a",
+        surface: "#101728",
+        surfaceHover: "#161f36",
+        surfaceOn: "#131c33",
+        border: "rgba(96, 165, 250, 0.13)",
+        borderHi: "rgba(96, 165, 250, 0.36)",
+        text: "#eff6ff",
+        muted: "#8fa2c4",
+        dim: "#526382",
+        accent: "#60a5fa",
+        accentInk: "#061124",
+        accentSoft: "rgba(96, 165, 250, 0.12)",
+        radius: "12px",
+        blur: "20px"
+      }
+    },
+    crimson_eclipse: {
+      name: "Crimson Eclipse",
+      vars: {
+        bg: "#0d0709",
+        sidebar: "#11090c",
+        surface: "#190f13",
+        surfaceHover: "#22141a",
+        surfaceOn: "#1f1117",
+        border: "rgba(251, 113, 133, 0.13)",
+        borderHi: "rgba(251, 113, 133, 0.35)",
+        text: "#fff1f2",
+        muted: "#b09098",
+        dim: "#6e5159",
+        accent: "#fb7185",
+        accentInk: "#1c050a",
+        accentSoft: "rgba(251, 113, 133, 0.12)",
+        radius: "10px",
+        blur: "20px"
+      }
     }
   };
 
@@ -459,9 +519,18 @@ window.SolasThemes = (function () {
     }
   });
 
+  function resetCustomVars() {
+    state.customVars = {};
+    state.bgOpacity = state.preset === "frosted_glass" ? 0.62 : 1;
+    saveState();
+    applyThemeVars();
+    return true;
+  }
+
   return {
     PRESETS,
     applyPreset,
+    resetCustomVars,
     setCustomVar,
     setBgOpacity,
     addCssTheme,

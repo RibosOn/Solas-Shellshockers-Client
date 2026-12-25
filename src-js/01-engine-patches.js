@@ -1,7 +1,37 @@
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.5.5";
+const SH_CORE_VER = "1.6.0";
 window.SH_VERSION = SH_CORE_VER;
+
+window.__shCopyText = function (text) {
+  const str = String(text ?? "");
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(str).catch(() => {
+        window.__shCopyFallback(str);
+      });
+      return true;
+    }
+  } catch (_) {}
+  return window.__shCopyFallback(str);
+};
+
+window.__shCopyFallback = function (str) {
+  try {
+    if (typeof document === "undefined" || !(document.body || document.documentElement)) return false;
+    const ta = document.createElement("textarea");
+    ta.value = String(str ?? "");
+    ta.setAttribute("readonly", "readonly");
+    ta.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none;";
+    (document.body || document.documentElement).appendChild(ta);
+    if (typeof ta.select === "function") ta.select();
+    const ok = typeof document.execCommand === "function" ? document.execCommand("copy") : false;
+    ta.remove();
+    return !!ok;
+  } catch (_) {
+    return false;
+  }
+};
 
 const __shErrLog = (window.__shErrLog = window.__shErrLog || []);
 const __shErrSeen = new Set();
@@ -51,9 +81,10 @@ window.__shLSJson = function (key, fallback) {
   }
 };
 
-// Lightweight global toast system (also usable before GUI mounts)
+// Lightweight global toast system (queues early document-start toasts cleanly until body mounts)
 (function initToast() {
   let stack = null;
+  const earlyQueue = [];
   function ensureCss() {
     if (document.getElementById("sh-toast-css")) return;
     const p = document.head || document.documentElement;
@@ -61,17 +92,17 @@ window.__shLSJson = function (key, fallback) {
     const s = document.createElement("style");
     s.id = "sh-toast-css";
     s.textContent = `
-      #sh-toast-stack { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 2147483646; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-      .sh-toast { pointer-events: auto; cursor: pointer; max-width: min(480px, 92vw); padding: 8px 14px; border-radius: var(--solas-radius, 8px); border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.14)); background: var(--solas-bg, rgba(11, 11, 13, 0.94)); color: var(--solas-text, #ededf0); font-size: 12.5px; font-weight: 500; line-height: 1.4; text-align: center; white-space: pre-line; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52); backdrop-filter: blur(12px); animation: sh-toast-in 0.14s ease; transition: opacity 0.16s ease, transform 0.16s ease; }
-      .sh-toast.ok { border-color: var(--solas-accent, rgba(255, 255, 255, 0.28)); }
-      .sh-toast.err { border-color: rgba(239, 68, 68, 0.55); background: rgba(28, 12, 14, 0.95); color: #fecaca; }
-      .sh-toast.warn { border-color: rgba(245, 158, 11, 0.55); }
-      .sh-toast.out { opacity: 0; transform: translateY(-4px); }
-      @keyframes sh-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+      #sh-toast-stack { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 2147483646; display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: none; font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+      .sh-toast { pointer-events: auto; cursor: pointer; max-width: min(500px, 92vw); padding: 9px 15px 9px 13px; border-radius: var(--solas-radius, 10px); border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.16)); border-left: 3px solid var(--solas-accent, #ededf0); background: var(--solas-bg, rgba(10, 11, 15, 0.94)); color: var(--solas-text, #ededf0); font-size: 12.5px; font-weight: 500; line-height: 1.42; text-align: left; white-space: pre-line; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.06); backdrop-filter: blur(var(--solas-blur, 14px)); animation: sh-toast-in 0.16s cubic-bezier(0.16, 1, 0.3, 1); transition: opacity 0.16s ease, transform 0.16s ease; }
+      .sh-toast.ok { border-left-color: #34d399; }
+      .sh-toast.err { border-color: rgba(248, 113, 113, 0.45); border-left-color: #f87171; background: rgba(24, 10, 13, 0.95); color: #fecaca; }
+      .sh-toast.warn { border-color: rgba(251, 191, 36, 0.4); border-left-color: #fbbf24; }
+      .sh-toast.out { opacity: 0; transform: translateY(-5px) scale(0.98); }
+      @keyframes sh-toast-in { from { opacity: 0; transform: translateY(-10px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
     `;
     p.appendChild(s);
   }
-  window.__shToast = function (msg, opts) {
+  function showNow(msg, opts) {
     opts = opts || {};
     if (!document.body) return null;
     ensureCss();
@@ -95,7 +126,22 @@ window.__shLSJson = function (key, fallback) {
     while (stack.children.length > 4 && stack.firstElementChild) stack.firstElementChild.remove();
     setTimeout(close, opts.ms || (opts.type === "err" ? 6000 : 3000));
     return el;
+  }
+  window.__shToast = function (msg, opts) {
+    if (!document.body) {
+      if (earlyQueue.length < 8) earlyQueue.push([msg, opts]);
+      return null;
+    }
+    return showNow(msg, opts);
   };
+  if (typeof document !== "undefined" && !document.body && typeof document.addEventListener === "function") {
+    document.addEventListener("DOMContentLoaded", () => {
+      while (earlyQueue.length) {
+        const item = earlyQueue.shift();
+        showNow(item[0], item[1]);
+      }
+    }, { once: true });
+  }
 })();
 
 // Shared engine & live game state
@@ -157,22 +203,27 @@ window.__shSkinVisualizer = false;
   splash.id = "solas-boot-splash";
   splash.style.cssText = [
     "position:fixed", "inset:0", "z-index:2147483647",
-    "background:#0b0b0d", "color:#ededf0",
+    "background:radial-gradient(circle at 50% 36%, rgba(245,158,11,0.11) 0%, #090a0f 58%, #050608 100%)", "color:#ededf0",
     "display:flex", "flex-direction:column", "align-items:center", "justify-content:center",
     "gap:14px", "padding:24px", "box-sizing:border-box",
     "font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif",
-    "transition:opacity 0.28s ease", "opacity:1", "pointer-events:auto"
+    "transition:opacity 0.28s cubic-bezier(0.16,1,0.3,1)", "opacity:1", "pointer-events:auto"
   ].join(";");
 
   const iconSrc = typeof __SOLAS_SUN_ICON__ === "string" && __SOLAS_SUN_ICON__ ? __SOLAS_SUN_ICON__ : "";
   splash.innerHTML = `
-    ${iconSrc ? `<img src="${iconSrc}" width="58" height="58" alt="Solas" style="width:58px;height:58px;border-radius:12px;image-rendering:pixelated;border:1px solid rgba(255,152,31,0.38);box-shadow:0 12px 32px rgba(255,152,31,0.16);">` : ""}
-    <div style="font-size:18px;font-weight:700;letter-spacing:0.26em;text-transform:uppercase;color:#f5f5f7;">SOLAS CLIENT</div>
-    <div id="solas-splash-stage" style="font-size:12px;color:#9a9aa6;font-family:'JetBrains Mono',Consolas,monospace;">Optimizing GPU, AdBlock & Launcher Engine...</div>
-    <div style="width:min(280px,72vw);height:4px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden;">
-      <div id="solas-splash-bar" style="width:32%;height:100%;background:linear-gradient(90deg,#f59e0b,#fbbf24);transition:width 0.35s ease;"></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:28px 36px;border-radius:18px;background:rgba(15,17,24,0.72);border:1px solid rgba(255,255,255,0.09);box-shadow:0 28px 80px rgba(0,0,0,0.72),inset 0 1px 0 rgba(255,255,255,0.06);backdrop-filter:blur(18px);">
+      ${iconSrc ? `<img src="${iconSrc}" width="62" height="62" alt="Solas" style="width:62px;height:62px;border-radius:14px;image-rendering:pixelated;border:1px solid rgba(245,158,11,0.45);box-shadow:0 14px 36px rgba(245,158,11,0.2);">` : ""}
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="font-size:19px;font-weight:700;letter-spacing:0.28em;text-transform:uppercase;color:#f8fafc;">SOLAS CLIENT</span>
+        <span style="font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);color:#fbbf24;font-family:'JetBrains Mono',Consolas,monospace;">v${SH_CORE_VER}</span>
+      </div>
+      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing Rust/WASM Bridge, Anti-Cheat & Studio UI...</div>
+      <div style="width:min(300px,72vw);height:4px;border-radius:999px;background:rgba(255,255,255,0.07);overflow:hidden;">
+        <div id="solas-splash-bar" style="width:34%;height:100%;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#fbbf24,#fde68a);transition:width 0.35s cubic-bezier(0.16,1,0.3,1);"></div>
+      </div>
     </div>
-    <div style="position:fixed;bottom:20px;left:16px;right:16px;text-align:center;font-size:11.5px;color:#9a9aa6;letter-spacing:0.01em;">
+    <div style="position:fixed;bottom:20px;left:16px;right:16px;text-align:center;font-size:11.5px;color:#8e95a5;letter-spacing:0.01em;">
       *Not associated with BWD, made by @drag_los on discord.
     </div>
   `;
@@ -715,14 +766,19 @@ window.__shPatches = (function () {
   }
 
   function holdGameScript(parent, node, url) {
-    const put = () => nativeAppend.call(parent, node);
+    const put = () => {
+      if (originals.has(node) && typeof HTMLElement !== "undefined" && HTMLElement.prototype && typeof HTMLElement.prototype.appendChild === "function") {
+        return HTMLElement.prototype.appendChild.call(parent, node);
+      }
+      return nativeAppend.call(parent, node);
+    };
     const fallback = () => {
       originals.delete(node);
       if (!node.hasAttribute("src")) {
         nodeText.set.call(node, "");
         node.setAttribute("src", url);
       }
-      put();
+      nativeAppend.call(parent, node);
     };
     fetch(url, { credentials: "same-origin" })
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
