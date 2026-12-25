@@ -55,7 +55,10 @@
         z-index: 2147482900;
         pointer-events: auto;
         user-select: none;
-        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+        font-size: 12px !important;
+        line-height: 1.25 !important;
+        text-shadow: none !important;
         color: #f1f5f9;
         background: rgba(10, 14, 22, var(--lhud-bg-op, 0.78));
         border: 1px solid rgba(148, 163, 184, 0.22);
@@ -66,6 +69,11 @@
         cursor: grab;
         transition: border-color 0.14s ease, box-shadow 0.14s ease;
         contain: layout style;
+      }
+      .solas-lhud :where(span, b, strong, em, a) {
+        font-size: inherit !important;
+        line-height: inherit !important;
+        text-shadow: none !important;
       }
       .solas-lhud:active { cursor: grabbing; }
       .solas-lhud.chroma {
@@ -85,7 +93,7 @@
         display: none !important;
       }
       .solas-lhud-mono {
-        font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+        font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace !important;
       }
       .solas-ks-grid {
         display: grid;
@@ -102,15 +110,16 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        font-weight: 800;
-        font-size: 12px;
-        line-height: 1.1;
+        font-weight: 800 !important;
+        font-size: 12px !important;
+        line-height: 1.1 !important;
         color: #e2e8f0;
         transition: background 65ms ease, color 65ms ease, transform 65ms ease, border-color 65ms ease;
       }
       .solas-ks-key small {
-        font-size: 8.5px;
-        font-weight: 600;
+        font-size: 8.5px !important;
+        font-weight: 600 !important;
+        line-height: 1.1 !important;
         opacity: 0.78;
       }
       .solas-ks-key.down {

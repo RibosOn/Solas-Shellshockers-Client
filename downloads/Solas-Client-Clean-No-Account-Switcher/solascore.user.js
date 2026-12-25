@@ -3390,7 +3390,7 @@ window.ShellHelperRegistry = (function () {
     { id: "hud_stats", group: "GAMEPLAY", label: "HUD & Stats", desc: "Lanrad Stats v3.0, Discord sync, PNG reports & HUD" },
     { id: "automation", group: "GAMEPLAY", label: "Automation", desc: "Fair-play QoL: auto server pick, ?STATS, quick maps" },
     { id: "fun", group: "GAMEPLAY", label: "Fun", desc: "Item Popup Redeemer, rare sets & comic kill popups" },
-    { id: "shell_helper", group: "STUDIO", label: "Shell Helper", desc: "Item Organizer, Loadout Saver & Population Info" },
+    { id: "shell_helper", group: "UTILITY", label: "Shell Helper", desc: "Item Organizer, Loadout Saver & Population Info" },
     { id: "friends", group: "SOCIAL", label: "Friends", desc: "Direct friend chat & messaging — credits to saad" },
     { id: "spotify", group: "STUDIO", label: "Spotify", desc: "Link Spotify playlists/tracks, in-game mini-player & media keys" },
     { id: "themes", group: "STUDIO", label: "Themes", desc: "Minimal presets, custom .css/.json themes & wallpapers" },
@@ -12980,7 +12980,10 @@ copies or substantial portions of the Software.
         z-index: 2147482900;
         pointer-events: auto;
         user-select: none;
-        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+        font-size: 12px !important;
+        line-height: 1.25 !important;
+        text-shadow: none !important;
         color: #f1f5f9;
         background: rgba(10, 14, 22, var(--lhud-bg-op, 0.78));
         border: 1px solid rgba(148, 163, 184, 0.22);
@@ -12991,6 +12994,11 @@ copies or substantial portions of the Software.
         cursor: grab;
         transition: border-color 0.14s ease, box-shadow 0.14s ease;
         contain: layout style;
+      }
+      .solas-lhud :where(span, b, strong, em, a) {
+        font-size: inherit !important;
+        line-height: inherit !important;
+        text-shadow: none !important;
       }
       .solas-lhud:active { cursor: grabbing; }
       .solas-lhud.chroma {
@@ -13010,7 +13018,7 @@ copies or substantial portions of the Software.
         display: none !important;
       }
       .solas-lhud-mono {
-        font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+        font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace !important;
       }
       .solas-ks-grid {
         display: grid;
@@ -13027,15 +13035,16 @@ copies or substantial portions of the Software.
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        font-weight: 800;
-        font-size: 12px;
-        line-height: 1.1;
+        font-weight: 800 !important;
+        font-size: 12px !important;
+        line-height: 1.1 !important;
         color: #e2e8f0;
         transition: background 65ms ease, color 65ms ease, transform 65ms ease, border-color 65ms ease;
       }
       .solas-ks-key small {
-        font-size: 8.5px;
-        font-weight: 600;
+        font-size: 8.5px !important;
+        font-weight: 600 !important;
+        line-height: 1.1 !important;
         opacity: 0.78;
       }
       .solas-ks-key.down {
@@ -18755,12 +18764,16 @@ window.SolasThemes = (function () {
       0%, 100% { box-shadow: 0 0 0 0 var(--solas-accent-soft, rgba(255, 255, 255, 0.18)); }
       50% { box-shadow: 0 0 0 3px var(--solas-accent-soft, rgba(255, 255, 255, 0.28)); }
     }
-    #sh-client-root *, #sh-client-root :is(div, span, p, h1, h2, h3, button, input, select, textarea, label, aside, section, code) {
+    #sh-client-root *, #sh-client-root :is(div, span, p, h1, h2, h3, button, input, select, textarea, label, aside, section, code, b, strong, small, em, a) {
       box-sizing: border-box !important;
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif !important;
       letter-spacing: normal;
       text-shadow: none !important;
       text-transform: none;
+    }
+    #sh-client-root :where(span, b, strong, small, em, a, code) {
+      font-size: inherit !important;
+      line-height: inherit !important;
     }
     #sh-client-root :is(.sh-badge, .sh-status-dot, .sh-tele-pill, .sh-group-lbl, .sh-tab-cnt, .sh-bind, .sh-kbd-hint, code, #sh-res-readout, #sh-fps-diag-out) {
       font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace !important;
@@ -18826,20 +18839,20 @@ window.SolasThemes = (function () {
       color: var(--solas-accent, #ededf0);
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
     }
-    .sh-badge {
-      font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
+    #sh-client-root .sh-badge {
+      font-size: 10px !important; font-weight: 600 !important; line-height: 1.2 !important; letter-spacing: 0.02em;
       padding: 2px 6px; border-radius: 5px;
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
       color: var(--solas-muted, #9a9aa6);
       text-transform: none;
     }
-    .sh-status-dot {
+    #sh-client-root .sh-status-dot {
       display: inline-flex; align-items: center; gap: 5px;
       padding: 3px 8px; border-radius: 999px;
       background: rgba(255, 255, 255, 0.03);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
-      font-size: 10px; color: var(--solas-muted, #9a9aa6);
+      font-size: 10px !important; line-height: 1.2 !important; color: var(--solas-muted, #9a9aa6);
       white-space: nowrap;
     }
     .sh-status-dot::before {
@@ -18849,33 +18862,34 @@ window.SolasThemes = (function () {
     }
     .sh-tele-strip {
       display: inline-flex; align-items: center; gap: 5px;
-      margin-left: 2px;
+      margin-left: 2px; flex: none;
     }
-    .sh-tele-pill {
+    #sh-client-root .sh-tele-pill {
       display: inline-flex; align-items: center; gap: 4px;
       height: 24px; padding: 0 7px; border-radius: 6px;
       background: rgba(0, 0, 0, 0.26);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.07));
-      font-size: 10px; color: var(--solas-muted, #9a9aa6);
+      font-size: 10.5px !important; line-height: 1 !important; color: var(--solas-muted, #9a9aa6);
       white-space: nowrap;
     }
-    .sh-tele-pill b {
+    #sh-client-root .sh-tele-pill b {
       color: var(--solas-accent, #ededf0);
-      font-weight: 700;
+      font-weight: 700 !important;
+      font-size: 10.5px !important;
     }
     .sh-search-wrap {
-      position: relative; flex: 1; max-width: 248px; margin-left: auto;
+      position: relative; flex: 1 1 155px; min-width: 140px; max-width: 235px; margin-left: auto;
       display: flex; align-items: center;
     }
     .sh-search-wrap > svg {
       position: absolute; left: 9px; color: var(--solas-dim, #5e5e69); pointer-events: none;
     }
     .sh-search {
-      width: 100%; height: 30px;
+      width: 100%; height: 29px !important;
       background: rgba(0, 0, 0, 0.34);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.09));
-      border-radius: calc(var(--solas-radius, 10px) * 0.65); padding: 0 32px 0 28px;
-      color: var(--solas-text, #ededf0); font-size: 12px; outline: none;
+      border-radius: calc(var(--solas-radius, 10px) * 0.65); padding: 0 30px 0 28px !important;
+      color: var(--solas-text, #ededf0); font-size: 12px !important; line-height: 1.2 !important; outline: none;
       transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
     }
     .sh-search::placeholder { color: var(--solas-dim, #5e5e69); }
@@ -18884,13 +18898,13 @@ window.SolasThemes = (function () {
       border-color: var(--solas-accent, rgba(255, 255, 255, 0.35));
       box-shadow: 0 0 0 2px var(--solas-accent-soft, rgba(255, 255, 255, 0.1));
     }
-    .sh-kbd-hint {
+    #sh-client-root .sh-kbd-hint {
       position: absolute; right: 7px;
       padding: 1px 5px; border-radius: 4px;
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.09));
       color: var(--solas-dim, #5e5e69);
-      font-size: 9.5px; pointer-events: none;
+      font-size: 9.5px !important; line-height: 1.2 !important; pointer-events: none;
     }
     .sh-search:focus + .sh-kbd-hint { display: none; }
 
@@ -18951,7 +18965,7 @@ window.SolasThemes = (function () {
       box-shadow: 0 0 8px var(--solas-accent, #ededf0);
     }
     .sh-tab.active svg { color: var(--solas-accent, #ededf0); }
-    .sh-tab-cnt {
+    #sh-client-root .sh-tab-cnt {
       margin-left: auto !important; flex: none !important;
       padding: 1px 6px !important; border-radius: 999px !important;
       background: rgba(255, 255, 255, 0.04);
@@ -18968,8 +18982,13 @@ window.SolasThemes = (function () {
       display: flex; flex-direction: column; gap: 6px;
     }
     .sh-sidebar-meta {
-      display: flex; align-items: center; justify-content: space-between;
-      font-size: 10.5px; color: var(--solas-muted, #9a9aa6); padding: 0 4px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 11px !important; line-height: 1.3 !important; color: var(--solas-muted, #9a9aa6); padding: 0 4px;
+      white-space: nowrap;
+    }
+    .sh-sidebar-meta strong {
+      overflow: hidden; text-overflow: ellipsis; max-width: 112px;
+      font-size: 11px !important;
     }
 
     /* Content Area, Header & Filter Chips */
@@ -18993,9 +19012,9 @@ window.SolasThemes = (function () {
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
     }
     .sh-chip {
-      height: 23px; padding: 0 9px; border-radius: calc(var(--solas-radius, 10px) * 0.5);
+      height: 23px !important; padding: 0 9px !important; border-radius: calc(var(--solas-radius, 10px) * 0.5);
       border: 1px solid transparent; background: transparent;
-      color: var(--solas-muted, #9a9aa6); font-size: 11px; font-weight: 500;
+      color: var(--solas-muted, #9a9aa6); font-size: 11px !important; font-weight: 500 !important; line-height: 1 !important;
       cursor: pointer; transition: background 0.12s, color 0.12s;
     }
     .sh-chip:hover { color: var(--solas-text, #ededf0); background: rgba(255, 255, 255, 0.04); }
@@ -19014,6 +19033,7 @@ window.SolasThemes = (function () {
     .sh-card {
       position: relative;
       display: flex; flex-direction: column; gap: 10px;
+      min-width: 0 !important;
       border-radius: max(0px, calc(var(--solas-radius, 12px) - 1px));
       border: 1px solid var(--solas-border, rgba(148, 163, 184, 0.14));
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(0, 0, 0, 0.08) 100%), var(--solas-surface, rgba(20, 27, 42, 0.78));
@@ -19075,56 +19095,63 @@ window.SolasThemes = (function () {
       line-clamp: 2; overflow: clip;
     }
     .sh-lunar-actions {
-      display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 2px;
+      display: flex !important; align-items: center !important; gap: 7px !important;
+      width: 100% !important; min-width: 0 !important;
+      margin-top: auto; padding-top: 2px;
     }
-    .sh-lunar-toggle {
-      position: relative; flex: 1; height: 30px; border-radius: 7px;
-      border: 1px solid rgba(248, 113, 113, 0.28);
-      background: rgba(127, 29, 29, 0.22);
-      color: #fca5a5;
+    #sh-client-root .sh-lunar-toggle {
+      position: relative; flex: 1 1 0 !important; min-width: 0 !important;
+      width: auto !important; height: 30px !important; padding: 0 10px !important; margin: 0 !important;
+      border-radius: 7px !important;
+      border: 1px solid rgba(248, 113, 113, 0.30) !important;
+      background: rgba(127, 29, 29, 0.24) !important;
+      color: #fca5a5 !important;
       font-family: "JetBrains Mono", Consolas, monospace !important;
-      font-size: 10.5px !important; font-weight: 800 !important; letter-spacing: 0.11em !important;
-      text-transform: uppercase !important;
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font-size: 10.5px !important; font-weight: 800 !important; line-height: 1 !important;
+      letter-spacing: 0.10em !important; text-transform: uppercase !important;
+      display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 6px !important;
+      white-space: nowrap !important; overflow: hidden !important;
       cursor: pointer; user-select: none;
       transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
     }
-    .sh-lunar-toggle:hover {
-      background: rgba(153, 27, 27, 0.34);
-      border-color: rgba(248, 113, 113, 0.48);
+    #sh-client-root .sh-lunar-toggle:hover {
+      background: rgba(153, 27, 27, 0.36) !important;
+      border-color: rgba(248, 113, 113, 0.50) !important;
     }
-    .sh-lunar-toggle input {
+    #sh-client-root .sh-lunar-toggle input {
       position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none;
     }
-    .sh-lunar-toggle:has(input:focus-visible) {
+    #sh-client-root .sh-lunar-toggle:has(input:focus-visible) {
       outline: 2px solid var(--solas-accent, #38bdf8); outline-offset: 2px;
     }
-    .sh-lunar-toggle.is-on {
-      background: rgba(16, 185, 129, 0.20);
-      border-color: rgba(52, 211, 153, 0.52);
-      color: #6ee7b7;
+    #sh-client-root .sh-lunar-toggle.is-on {
+      background: rgba(16, 185, 129, 0.20) !important;
+      border-color: rgba(52, 211, 153, 0.52) !important;
+      color: #6ee7b7 !important;
       box-shadow: 0 0 14px rgba(16, 185, 129, 0.16);
     }
-    .sh-lunar-toggle.is-on:hover {
-      background: rgba(16, 185, 129, 0.30);
-      border-color: rgba(52, 211, 153, 0.72);
+    #sh-client-root .sh-lunar-toggle.is-on:hover {
+      background: rgba(16, 185, 129, 0.30) !important;
+      border-color: rgba(52, 211, 153, 0.72) !important;
     }
-    .sh-lunar-opt-btn {
-      height: 30px; padding: 0 10px; border-radius: 7px;
-      border: 1px solid var(--solas-border, rgba(148, 163, 184, 0.18));
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--solas-muted, #94a3b8);
+    #sh-client-root .sh-lunar-opt-btn {
+      width: auto !important; min-width: 0 !important; height: 30px !important;
+      padding: 0 10px !important; margin: 0 !important; border-radius: 7px !important;
+      border: 1px solid var(--solas-border, rgba(148, 163, 184, 0.20)) !important;
+      background: rgba(255, 255, 255, 0.05) !important;
+      color: var(--solas-muted, #94a3b8) !important;
       font-family: "JetBrains Mono", Consolas, monospace !important;
-      font-size: 10px !important; font-weight: 700 !important; letter-spacing: 0.07em !important;
-      text-transform: uppercase !important;
-      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-      cursor: pointer; flex: none;
+      font-size: 10px !important; font-weight: 700 !important; line-height: 1 !important;
+      letter-spacing: 0.06em !important; text-transform: uppercase !important;
+      display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 5px !important;
+      white-space: nowrap !important; overflow: hidden !important;
+      cursor: pointer; flex: none !important;
       transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
     }
-    .sh-lunar-opt-btn:hover, .sh-lunar-opt-btn.open {
-      background: var(--solas-accent-soft, rgba(56, 189, 248, 0.16));
-      border-color: var(--solas-border-hi, rgba(56, 189, 248, 0.44));
-      color: var(--solas-accent, #38bdf8);
+    #sh-client-root .sh-lunar-opt-btn:hover, #sh-client-root .sh-lunar-opt-btn.open {
+      background: var(--solas-accent-soft, rgba(56, 189, 248, 0.16)) !important;
+      border-color: var(--solas-border-hi, rgba(56, 189, 248, 0.44)) !important;
+      color: var(--solas-accent, #38bdf8) !important;
     }
 
     /* Brand-Consistent Range Sliders, Checkboxes & Form Inputs */
@@ -19229,27 +19256,27 @@ window.SolasThemes = (function () {
     .sh-card-title { font-size: 13px !important; font-weight: 600 !important; line-height: 1.3 !important; color: var(--solas-text, #ededf0); letter-spacing: -0.01em !important; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .sh-card-desc { font-size: 11.2px !important; line-height: 1.4 !important; color: var(--solas-muted, #9a9aa6); margin-top: 2px !important; }
     .sh-bind {
-      height: 23px; min-width: 36px; padding: 0 7px; border-radius: 5px;
+      height: 23px !important; min-width: 34px; padding: 0 7px !important; border-radius: 5px;
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
       background: rgba(0, 0, 0, 0.26);
       color: var(--solas-muted, #9a9aa6);
-      font-size: 10px; font-weight: 600; cursor: pointer;
+      font-size: 10px !important; font-weight: 600 !important; line-height: 1 !important; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
       transition: border-color 0.12s, color 0.12s, background 0.12s;
     }
     .sh-bind:hover { border-color: var(--solas-border-hi); color: var(--solas-text); background: rgba(255, 255, 255, 0.05); }
     .sh-bind.bound { color: var(--solas-accent, #ededf0); border-color: var(--solas-border-hi); }
     .sh-bind.recording { border-color: var(--solas-accent); color: var(--solas-accent); animation: solasPulseBind 1s infinite; }
-    .sh-gear, .sh-pin {
-      width: 25px; height: 25px; border-radius: 6px;
+    .sh-gear:not(.sh-lunar-opt-btn), .sh-pin {
+      width: 25px !important; height: 25px !important; padding: 0 !important; border-radius: 6px;
       border: 1px solid transparent; background: transparent;
       color: var(--solas-dim, #5e5e69); cursor: pointer; flex: none;
       display: inline-flex; align-items: center; justify-content: center;
       transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .sh-gear { color: var(--solas-muted, #9a9aa6); }
-    .sh-gear:hover, .sh-pin:hover { background: rgba(255, 255, 255, 0.065); color: var(--solas-text, #ededf0); border-color: var(--solas-border); }
-    .sh-gear.open, .sh-pin.active {
+    .sh-gear:not(.sh-lunar-opt-btn) { color: var(--solas-muted, #9a9aa6); }
+    .sh-gear:not(.sh-lunar-opt-btn):hover, .sh-pin:hover { background: rgba(255, 255, 255, 0.065); color: var(--solas-text, #ededf0); border-color: var(--solas-border); }
+    .sh-gear:not(.sh-lunar-opt-btn).open, .sh-pin.active {
       background: var(--solas-accent-soft, rgba(255, 255, 255, 0.12));
       color: var(--solas-accent, #ededf0);
       border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.2));
@@ -19295,21 +19322,21 @@ window.SolasThemes = (function () {
     }
     .sh-setting-row {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      font-size: 12px; color: var(--solas-muted, #9a9aa6);
+      font-size: 12px !important; line-height: 1.35 !important; color: var(--solas-muted, #9a9aa6);
       padding: 2px 0;
     }
-    .sh-val-pill {
+    #sh-client-root .sh-val-pill {
       min-width: 42px; padding: 2px 6px; border-radius: 5px;
       background: rgba(0, 0, 0, 0.32);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
       text-align: center; font-family: "JetBrains Mono", Consolas, monospace !important;
-      font-size: 10.5px; font-weight: 600; color: var(--solas-accent, #ededf0);
+      font-size: 10.5px !important; font-weight: 600 !important; line-height: 1.2 !important; color: var(--solas-accent, #ededf0);
     }
     .sh-input {
       background: rgba(0, 0, 0, 0.36);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.11));
       border-radius: calc(var(--solas-radius, 10px) * 0.6); padding: 5px 9px;
-      color: var(--solas-text, #ededf0); font-size: 12px; outline: none;
+      color: var(--solas-text, #ededf0); font-size: 12px !important; line-height: 1.3 !important; outline: none;
       transition: border-color 0.13s ease, box-shadow 0.13s ease;
     }
     .sh-input:focus {
@@ -19317,19 +19344,19 @@ window.SolasThemes = (function () {
       box-shadow: 0 0 0 2px var(--solas-accent-soft, rgba(255, 255, 255, 0.1));
     }
     .sh-btn {
-      height: 28px; padding: 0 11px; border-radius: calc(var(--solas-radius, 10px) * 0.6);
+      height: 28px !important; padding: 0 11px !important; border-radius: calc(var(--solas-radius, 10px) * 0.6);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.11));
       background: rgba(255, 255, 255, 0.045);
       color: var(--solas-text, #ededf0);
-      font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
+      font-size: 11.5px !important; font-weight: 500 !important; line-height: 1 !important; cursor: pointer; white-space: nowrap;
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
       transition: background 0.12s, border-color 0.12s, transform 0.08s;
     }
     .sh-btn:hover { background: rgba(255, 255, 255, 0.095); border-color: var(--solas-border-hi); }
     .sh-btn:active { transform: translateY(0.5px); }
     .sh-btn:focus-visible { outline: 2px solid var(--solas-accent, #ededf0); outline-offset: 2px; }
-    .sh-btn-sm { height: 26px; padding: 0 9px; font-size: 11px; }
-    .sh-btn-xs { height: 22px; padding: 0 7px; font-size: 10.5px; }
+    .sh-btn-sm { height: 26px !important; padding: 0 9px !important; font-size: 11px !important; }
+    .sh-btn-xs { height: 23px !important; padding: 0 7px !important; font-size: 10.5px !important; }
     .sh-btn-gold {
       background: var(--solas-accent, #ededf0);
       border-color: var(--solas-accent, #ededf0);
@@ -19395,6 +19422,7 @@ window.SolasThemes = (function () {
       transform: translateY(-1px);
     }
     #sh-hint-pill b { color: var(--solas-accent, #ededf0); font-weight: 700 !important; }
+    #sh-feedback-btn span, #sh-hint-pill span, #sh-hint-pill b { font-size: inherit !important; line-height: inherit !important; }
     #sh-feedback-modal, #sh-profile-modal {
       position: fixed; inset: 0; z-index: 2147483645;
       display: none; align-items: center; justify-content: center; padding: 16px;
