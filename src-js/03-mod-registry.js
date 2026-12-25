@@ -23,8 +23,12 @@ window.ShellHelperRegistry = (function () {
 
   function loadConfig() {
     const raw = window.__shLSJson(CONFIG_KEY, null);
-    if (raw && typeof raw === "object" && raw.mods) return raw;
-    return { mods: {}, ui: { showHintPill: true, activeHud: true } };
+    if (raw && typeof raw === "object" && raw.mods) {
+      raw.ui = Object.assign({ showHintPill: true, activeHud: true, pinnedMods: [] }, raw.ui || {});
+      if (!Array.isArray(raw.ui.pinnedMods)) raw.ui.pinnedMods = [];
+      return raw;
+    }
+    return { mods: {}, ui: { showHintPill: true, activeHud: true, pinnedMods: [] } };
   }
 
   function saveConfig() {
@@ -136,6 +140,53 @@ window.ShellHelperRegistry = (function () {
     return true;
   }
 
+  function getPinnedIds() {
+    config.ui = config.ui || {};
+    if (!Array.isArray(config.ui.pinnedMods)) config.ui.pinnedMods = [];
+    return config.ui.pinnedMods.slice();
+  }
+
+  function isPinned(id) {
+    return getPinnedIds().includes(id);
+  }
+
+  function togglePin(id) {
+    if (!byId.has(id)) return false;
+    config.ui = config.ui || {};
+    const list = Array.isArray(config.ui.pinnedMods) ? config.ui.pinnedMods : (config.ui.pinnedMods = []);
+    const idx = list.indexOf(id);
+    let pinned = false;
+    if (idx >= 0) {
+      list.splice(idx, 1);
+    } else {
+      list.push(id);
+      pinned = true;
+    }
+    saveConfig();
+    document.dispatchEvent(new Event("sh:mods-changed"));
+    return pinned;
+  }
+
+  function resetMod(id) {
+    const mod = byId.get(id);
+    if (!mod) return false;
+    const st = ensureModState(mod);
+    st.bind = mod.defaultBind || "";
+    if (Array.isArray(mod.settings)) {
+      for (const s of mod.settings) {
+        st.values[s.key] = s.def;
+        try {
+          if (typeof mod.onSettingChange === "function") mod.onSettingChange(s.key, s.def, st.values, mod);
+        } catch (e) {
+          window.__shErr("mod.reset." + id + "." + s.key, e);
+        }
+      }
+    }
+    saveConfig();
+    document.dispatchEvent(new Event("sh:mods-changed"));
+    return true;
+  }
+
   function formatKeyCode(code) {
     if (!code) return "Unbound";
     return String(code)
@@ -215,7 +266,7 @@ window.ShellHelperRegistry = (function () {
     }
   }, true);
 
-  // Active Mods HUD ArrayList (top-left subtle live pill)
+  // Active Mods HUD ArrayList (top-left tactical frosted pill list)
   let hudEl = null;
   function renderActiveHud() {
     if (!document.body) return;
@@ -227,15 +278,18 @@ window.ShellHelperRegistry = (function () {
     if (!hudEl || !hudEl.isConnected) {
       hudEl = document.createElement("div");
       hudEl.id = "sh-active-arraylist";
-      hudEl.style.cssText = "position:fixed;top:10px;left:10px;z-index:2147483000;display:flex;flex-direction:column;gap:3px;pointer-events:none;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;";
+      hudEl.style.cssText = "position:fixed;top:12px;left:12px;z-index:2147483000;display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;";
       document.body.appendChild(hudEl);
     }
-    const active = mods.filter((m) => m.enabled && m.kind !== "action" && m.showInArray !== false);
+    const active = mods
+      .filter((m) => m.enabled && m.kind !== "action" && m.showInArray !== false)
+      .sort((a, b) => b.name.length - a.name.length);
     hudEl.style.display = document.pointerLockElement && active.length ? "flex" : "none";
     if (hudEl.style.display === "none") return;
-    hudEl.innerHTML = active.slice(0, 10).map((m) =>
-      `<div style="background:var(--solas-bg,rgba(11,11,13,0.78));border-left:2px solid var(--solas-accent,#ededf0);color:var(--solas-text,#ededf0);padding:2px 8px;border-radius:0 4px 4px 0;font-size:11px;font-weight:600;letter-spacing:.2px;backdrop-filter:blur(8px);width:fit-content;">${m.name}</div>`
-    ).join("");
+    hudEl.innerHTML = active.slice(0, 12).map((m) => {
+      const bindTag = m.bind ? `<span style="margin-left:6px;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,0.07);color:var(--solas-muted,#9a9aa6);font-family:'JetBrains Mono',Consolas,monospace;font-size:9.5px;font-weight:500;">${formatKeyCode(m.bind)}</span>` : "";
+      return `<div style="display:inline-flex;align-items:center;background:var(--solas-bg,rgba(10,11,15,0.82));border:1px solid var(--solas-border,rgba(255,255,255,0.09));border-left:2.5px solid var(--solas-accent,#ededf0);color:var(--solas-text,#ededf0);padding:3px 9px 3px 8px;border-radius:3px 7px 7px 3px;font-size:11px;font-weight:600;letter-spacing:0.01em;box-shadow:0 6px 18px rgba(0,0,0,0.34);backdrop-filter:blur(10px);width:fit-content;"><span>${m.name}</span>${bindTag}</div>`;
+    }).join("");
   }
 
   document.addEventListener("pointerlockchange", renderActiveHud);
@@ -253,6 +307,10 @@ window.ShellHelperRegistry = (function () {
     setValue,
     getValue,
     setBind,
+    isPinned,
+    togglePin,
+    getPinnedIds,
+    resetMod,
     formatKeyCode,
     startBindCapture: (cb) => { recordingBindCallback = cb; },
     cancelBindCapture: () => { recordingBindCallback = null; },

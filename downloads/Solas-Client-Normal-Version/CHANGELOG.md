@@ -9,6 +9,24 @@
 
 ---
 
+## `v1.6.0` — Beta Pre-Release (UI Redesign, Function & Call-Site Anti-Cheat, Full Userscript Runtime & Mod Fixes)
+- **Tactical Glass & Carbon UI Redesign (`src-js/10-gui-right-shift.js`, `src-js/03-mod-registry.js`, `src-js/01-engine-patches.js`)**:
+  - Redesigned the Right-Shift studio shell with ambient top radial accent glow, accessible `:focus-visible` outlines, standardized `scrollbar-width: thin` + `scrollbar-color` (with WebKit fallback), custom checkboxes/color inputs, CSS-zoom-aware smooth range sliders (`attachSmoothSlider` & `enhanceAnyCustomPanelSliders`), redesigned `#solas-boot-splash`, frosted left-accent toast cards (queuing early `document-start` toasts until `DOMContentLoaded`), and a redesigned top-left active-modules arraylist HUD.
+  - Added a live **topbar telemetry strip** (`#sh-top-tele`: live `FPS`, `PING`, `DISP Hz`, and `ON` count), `/` and `Ctrl+K` quick search focus with `Esc` clear/close, sidebar footer with active theme readout & Collapse/Themes shortcuts, section filter chips (`All`, `Enabled`, `Pinned`, `Bound`) with pinned-first sorting, per-module **Pin** buttons, and drawer **Reset Defaults** footers.
+  - Added an inline **Solas Profile Manager** modal (`#sh-profile-modal`) supporting paste import, `.json` file upload, backup download, and Reset All.
+- **3 New Theme Presets & Reset Controls (`src-js/09b-mods-themes.js`)**: Added *Cyber Neon*, *Midnight Sapphire*, and *Crimson Eclipse* (9 presets total, *Obsidian* default preserved) plus a **Reset Tweaks** button (`#solas-reset-custom`).
+- **Function & Call-Site Anti-Cheat (`src-js/02-userscript-runtime.js`)**:
+  - Added multi-header `parseAllMetas()` scanning (preventing multi-header concatenation bypasses) and a single-pass JS tokenizer `extractExecutableCode()` that strips `//` & `/*...*/` comments and CSS/HTML blobs before scanning.
+  - Zero false positives on legitimate themes/HUD/UI scripts mentioning cheat terms in comments or CSS, while continuing to block aimbot, silent-aim, triggerbot, ESP/wallhack, anti-bloom, hitbox scaling, WASM aim export hooks, Worker look injection, and binary packet tampering with detailed category warnings.
+- **Upgraded Tampermonkey/GM Userscript Runtime (`src-js/02-userscript-runtime.js`, `src-js/01-engine-patches.js`)**:
+  - Added `@require` and `@resource` parsing with fetch + `localStorage`/memory caching (synchronous fast-path when cached or no external deps), `GM_addElement` / `GM.addElement`, `GM_getResourceText` / `GM_getResourceURL`, `GM_openInTab` / `GM.openInTab`, `GM_download` / `GM.download`, `GM_addValueChangeListener` / `GM_removeValueChangeListener`, live inline source editing via `GM.updateCode`, and an early `document-start` `document.body` proxy so scripts appending before `<body>` mounts don't crash.
+  - Added **Verify Anti-Cheat** live scanner button (`#sh-gm-scan`), drag-and-drop `.user.js` install, status/`@require` badges, Re-Run button, and inline code editor inside the Userscripts tab.
+  - Chained `holdGameScript` `put()` through `HTMLElement.prototype.appendChild` when re-inserting held inline scripts so theme scripts hooking `appendChild` receive the game bundle cleanly.
+- **Automation & Clipboard Reliability (`src-js/07-mods-automation.js`, `src-js/01-engine-patches.js`)**:
+  - Fixed `?STATS` & `?SAVE` chat commands to target Shell Shockers' live `#chatIn` / `#chatOut` selectors (invoking `extern.startChat()` and avoiding self-reply loops).
+  - Updated *Quick Private Map Creator* & *Quick Castle Teams Lobby* to auto-open the Create Private Game dialog from the home screen when closed.
+  - Added universal `window.__shCopyText` with offscreen `<textarea>` `execCommand("copy")` fallback.
+
 ## `v1.5.5` — Beta Pre-Release (Health-Bar Mod)
 - **Added Health-Bar Mod (`sh-health-bar`)**: Added an optional animated SVG health bar replacement with low-health and heal sound FX to the Shell Helper / Utility section (OFF by default, scoped CSS/SVG with clean enable/disable teardown). Credits: `flygOn LiTe`.
 

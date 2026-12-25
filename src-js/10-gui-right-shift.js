@@ -635,7 +635,8 @@
           lines.push(`- ${n}: Avg ${fmtTelemetryTime(m.avgMs)} (${m.sessions} match(es), Total ${fmtTelemetryTime(m.totalMs)})`);
         });
         const txt = lines.join("\n");
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {});
+        if (window.__shCopyText) window.__shCopyText(txt);
+        else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {});
         if (window.__shToast) window.__shToast("Telemetry report copied to clipboard.", { type: "ok" });
       };
 
@@ -1115,13 +1116,13 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 2. Monochrome 1.5px Stroke SVG Icon Dictionary (Zero Emojis)
+  // 2. Monochrome 1.65px Stroke SVG Icon Dictionary (Zero Emojis, Self-Closing Children)
   // ---------------------------------------------------------------------------
   const svgIcon = (inner, size = 14) =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 
   const SOLAS_ICONS = {
-    logo: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
+    logo: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/></svg>`,
     combat: svgIcon('<circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>'),
     world: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><ellipse cx="12" cy="12" rx="4" ry="9"/>'),
     hud_stats: svgIcon('<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>'),
@@ -1139,23 +1140,33 @@
     upload: svgIcon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>', 16),
     download: svgIcon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>', 13),
     close: svgIcon('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>', 13),
-    feedback: svgIcon('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>', 12)
+    feedback: svgIcon('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>', 12),
+    pin: svgIcon('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>', 12),
+    edit: svgIcon('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>', 12),
+    play: svgIcon('<polygon points="6 4 20 12 6 20 6 4"/>', 11),
+    shield: svgIcon('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>', 12),
+    reset: svgIcon('<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>', 11)
   };
 
   // ---------------------------------------------------------------------------
-  // 3. Sleek Solas Client Right-Shift GUI Overlay
+  // 3. Solas Studio v1.6 — Redesigned Right-Shift GUI Overlay
   // ---------------------------------------------------------------------------
   let guiOpen = false;
   let activeSection = "combat";
   let searchQuery = "";
+  let activeFilter = "all"; // "all" | "enabled" | "pinned" | "bound"
   const expandedCards = new Set();
   const editingCssIds = new Set();
+  const editingScriptIds = new Set();
   let lastAnticheatWarning = null;
+  let lastScanCleanVerdict = null;
   let rootEl = null;
   let pillEl = null;
   let styleEl = null;
+  let profileModalEl = null;
+  let topTeleTimer = null;
 
-  // Smooth pointer-driven range slider helper (works cleanly inside zoomed/scaled WebView2 containers)
+  // Smooth zoom-safe pointer-driven range slider helper
   function updateRangeFill(rng) {
     const min = Number(rng.min);
     const max = Number(rng.max);
@@ -1167,6 +1178,11 @@
   }
 
   function attachSmoothSlider(rng, onLive, onCommit) {
+    if (!rng || rng.__solasSmoothAttached) {
+      if (rng) updateRangeFill(rng);
+      return;
+    }
+    rng.__solasSmoothAttached = true;
     rng.classList.add("sh-range");
     updateRangeFill(rng);
     let dragging = false;
@@ -1176,10 +1192,15 @@
     function computeFromClientX(clientX) {
       const rect = rng.getBoundingClientRect ? rng.getBoundingClientRect() : null;
       if (!rect || !rect.width) return null;
+      const shell = document.getElementById("sh-client-shell");
+      const z = shell && shell.style ? (parseFloat(shell.style.zoom) || 1) : 1;
+      const ow = Number(rng.offsetWidth) || rect.width;
+      const rectIsScaled = z === 1 || Math.abs(rect.width - ow * z) <= Math.abs(rect.width - ow);
+      const effX = rectIsScaled ? clientX : clientX / z;
       const min = Number.isFinite(Number(rng.min)) ? Number(rng.min) : 0;
       const max = Number.isFinite(Number(rng.max)) ? Number(rng.max) : 100;
       const step = Number(rng.step) > 0 ? Number(rng.step) : 1;
-      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const ratio = Math.max(0, Math.min(1, (effX - rect.left) / rect.width));
       let next = min + ratio * (max - min);
       next = Math.round((next - min) / step) * step + min;
       next = Math.max(min, Math.min(max, next));
@@ -1255,21 +1276,49 @@
     };
   }
 
+  function enhanceAnyCustomPanelSliders(root) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll("input").forEach((inp) => {
+      if (inp.type === "range" && !inp.__solasSmoothAttached) {
+        const prevInput = inp.oninput;
+        const prevChange = inp.onchange;
+        attachSmoothSlider(
+          inp,
+          () => {
+            if (typeof prevInput === "function") prevInput.call(inp);
+            inp.dispatchEvent(new Event("input"));
+          },
+          () => {
+            if (typeof prevChange === "function") prevChange.call(inp);
+            inp.dispatchEvent(new Event("change"));
+          }
+        );
+      }
+    });
+  }
+
   const CSS = `
     #sh-client-root {
       position: fixed; inset: 0; z-index: 2147483640;
       display: none; align-items: center; justify-content: center;
-      background: rgba(5, 6, 10, 0.62);
+      background: radial-gradient(circle at 50% 35%, rgba(8, 11, 18, 0.56) 0%, rgba(4, 5, 9, 0.74) 100%);
       backdrop-filter: blur(var(--solas-blur, 18px));
+      color-scheme: dark;
+      accent-color: var(--solas-accent, #ededf0);
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif !important;
-      font-size: 13px !important; line-height: 1.35 !important; letter-spacing: normal !important;
+      font-size: 13px !important; line-height: 1.38 !important; letter-spacing: normal !important;
       text-transform: none !important; text-align: left !important;
       color: var(--solas-text, #ededf0);
       -webkit-font-smoothing: antialiased;
+      overscroll-behavior: contain;
     }
     @keyframes solasShellIn {
-      from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.985); }
+      from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.982); }
       to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    @keyframes solasPulseBind {
+      0%, 100% { box-shadow: 0 0 0 0 var(--solas-accent-soft, rgba(255, 255, 255, 0.18)); }
+      50% { box-shadow: 0 0 0 3px var(--solas-accent-soft, rgba(255, 255, 255, 0.28)); }
     }
     #sh-client-root *, #sh-client-root :is(div, span, p, h1, h2, h3, button, input, select, textarea, label, aside, section, code) {
       box-sizing: border-box !important;
@@ -1278,24 +1327,30 @@
       text-shadow: none !important;
       text-transform: none;
     }
-    #sh-client-root :is(.sh-badge, .sh-status-dot, .sh-group-lbl, .sh-tab-cnt, .sh-bind, code, #sh-res-readout, #sh-fps-diag-out) {
+    #sh-client-root :is(.sh-badge, .sh-status-dot, .sh-tele-pill, .sh-group-lbl, .sh-tab-cnt, .sh-bind, .sh-kbd-hint, code, #sh-res-readout, #sh-fps-diag-out) {
       font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace !important;
     }
     #sh-client-shell {
       position: relative;
-      width: min(1060px, 94vw);
-      height: min(700px, 90vh);
+      width: min(1090px, 94vw);
+      height: min(720px, 90vh);
       max-width: 96vw;
       max-height: 94vh;
-      border-radius: var(--solas-radius, 10px);
-      border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.11));
-      background: var(--solas-bg, #0d0e12);
+      border-radius: var(--solas-radius, 11px);
+      border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.14));
+      background: var(--solas-bg, #0b0b0d);
       backdrop-filter: blur(var(--solas-blur, 18px));
-      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      box-shadow: 0 32px 96px rgba(0, 0, 0, 0.76), 0 0 0 1px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
       display: flex; flex-direction: column; overflow: hidden;
       contain: layout style;
       will-change: transform, opacity;
-      animation: solasShellIn 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      animation: solasShellIn 165ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #sh-client-shell::before {
+      content: "";
+      position: absolute; top: 0; left: 0; right: 0; height: 140px;
+      pointer-events: none; z-index: 0;
+      background: radial-gradient(62% 110px at 22% 0%, var(--solas-accent-soft, rgba(255, 255, 255, 0.08)), transparent 78%);
     }
     @supports not (zoom: 1) {
       #sh-client-shell {
@@ -1308,342 +1363,559 @@
       background-size: cover; background-position: center;
       display: none;
     }
-    #sh-client-shell.solas-has-wallpaper .sh-sidebar { background: rgba(10, 12, 16, 0.56); }
-    #sh-client-shell.solas-has-wallpaper .sh-card { background: rgba(16, 18, 24, 0.62); }
+    #sh-client-shell.solas-has-wallpaper .sh-sidebar { background: rgba(9, 11, 16, 0.58); }
+    #sh-client-shell.solas-has-wallpaper .sh-card { background: rgba(15, 18, 25, 0.64); }
     #sh-client-shell.solas-has-wallpaper .sh-subpanel,
-    #sh-client-shell.solas-has-wallpaper .solas-preset-btn { background: rgba(14, 16, 22, 0.58); }
+    #sh-client-shell.solas-has-wallpaper .solas-preset-btn { background: rgba(12, 15, 21, 0.60); }
     .sh-topbar, .sh-main { position: relative; z-index: 1; }
+
+    /* Top Command Bar */
     .sh-topbar {
-      height: 48px; flex: none;
-      display: flex; align-items: center; gap: 10px;
-      padding: 0 14px;
-      background: rgba(255, 255, 255, 0.015);
+      height: 52px; flex: none;
+      display: flex; align-items: center; gap: 8px;
+      padding: 0 15px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0.008) 100%);
       border-bottom: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
     }
     .sh-brand {
       display: flex; align-items: center; gap: 8px;
       color: var(--solas-text, #ededf0);
-      font-size: 12.5px !important; font-weight: 600 !important; line-height: 1.2 !important;
-      letter-spacing: 0.16em !important; text-transform: uppercase !important;
+      font-size: 13px !important; font-weight: 700 !important; line-height: 1.2 !important;
+      letter-spacing: 0.17em !important; text-transform: uppercase !important;
       white-space: nowrap !important;
     }
-    .sh-brand svg { color: var(--solas-accent, #ededf0); }
+    .sh-brand-mark {
+      width: 26px; height: 26px; border-radius: 7px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--solas-accent-soft, rgba(255, 255, 255, 0.09));
+      border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.18));
+      color: var(--solas-accent, #ededf0);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
     .sh-badge {
-      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
-      font-size: 10px; font-weight: 500; letter-spacing: 0.02em;
+      font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
       padding: 2px 6px; border-radius: 5px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
       color: var(--solas-muted, #9a9aa6);
       text-transform: none;
     }
     .sh-status-dot {
       display: inline-flex; align-items: center; gap: 5px;
-      font-family: "JetBrains Mono", Consolas, monospace;
+      padding: 3px 8px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
       font-size: 10px; color: var(--solas-muted, #9a9aa6);
+      white-space: nowrap;
     }
     .sh-status-dot::before {
       content: ""; width: 6px; height: 6px; border-radius: 50%;
-      background: var(--solas-accent, #ededf0);
+      background: #34d399;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+    }
+    .sh-tele-strip {
+      display: inline-flex; align-items: center; gap: 5px;
+      margin-left: 2px;
+    }
+    .sh-tele-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 24px; padding: 0 7px; border-radius: 6px;
+      background: rgba(0, 0, 0, 0.26);
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.07));
+      font-size: 10px; color: var(--solas-muted, #9a9aa6);
+      white-space: nowrap;
+    }
+    .sh-tele-pill b {
+      color: var(--solas-accent, #ededf0);
+      font-weight: 700;
     }
     .sh-search-wrap {
-      position: relative; flex: 1; max-width: 260px; margin-left: auto;
+      position: relative; flex: 1; max-width: 248px; margin-left: auto;
       display: flex; align-items: center;
     }
-    .sh-search-wrap svg {
+    .sh-search-wrap > svg {
       position: absolute; left: 9px; color: var(--solas-dim, #5e5e69); pointer-events: none;
     }
     .sh-search {
-      width: 100%; height: 28px;
-      background: rgba(0, 0, 0, 0.28);
-      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
-      border-radius: calc(var(--solas-radius, 10px) * 0.6); padding: 0 10px 0 28px;
+      width: 100%; height: 30px;
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.09));
+      border-radius: calc(var(--solas-radius, 10px) * 0.65); padding: 0 32px 0 28px;
       color: var(--solas-text, #ededf0); font-size: 12px; outline: none;
-      transition: border-color 0.14s ease;
+      transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
     }
     .sh-search::placeholder { color: var(--solas-dim, #5e5e69); }
-    .sh-search:focus { border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.2)); }
+    .sh-search:focus {
+      background: rgba(0, 0, 0, 0.5);
+      border-color: var(--solas-accent, rgba(255, 255, 255, 0.35));
+      box-shadow: 0 0 0 2px var(--solas-accent-soft, rgba(255, 255, 255, 0.1));
+    }
+    .sh-kbd-hint {
+      position: absolute; right: 7px;
+      padding: 1px 5px; border-radius: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.09));
+      color: var(--solas-dim, #5e5e69);
+      font-size: 9.5px; pointer-events: none;
+    }
+    .sh-search:focus + .sh-kbd-hint { display: none; }
+
+    /* Main Split Layout & Modern Scrollbars */
     .sh-main { flex: 1; display: flex; min-height: 0; }
+    .sh-sidebar, .sh-content {
+      --solas-sb-thumb: rgba(255, 255, 255, 0.2);
+      --solas-sb-track: transparent;
+      scrollbar-width: thin;
+      scrollbar-color: var(--solas-sb-thumb) var(--solas-sb-track);
+    }
+    @supports not (scrollbar-color: auto) {
+      .sh-sidebar, .sh-content { scrollbar-width: auto; }
+      .sh-content::-webkit-scrollbar, .sh-sidebar::-webkit-scrollbar { width: 6px; height: 6px; }
+      .sh-content::-webkit-scrollbar-thumb, .sh-sidebar::-webkit-scrollbar-thumb { background: var(--solas-sb-thumb); border-radius: 999px; }
+      .sh-content::-webkit-scrollbar-track, .sh-sidebar::-webkit-scrollbar-track { background: var(--solas-sb-track); }
+    }
+
+    /* Sidebar Navigation */
     .sh-sidebar {
-      width: 192px; flex: none; padding: 10px 8px;
+      width: 202px; flex: none; padding: 10px 9px;
       border-right: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
       background: var(--solas-sidebar, #0e0e11);
       display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
     }
     .sh-group-lbl {
-      padding: 8px 10px 4px !important; margin: 0 !important;
-      font-family: "JetBrains Mono", Consolas, monospace !important;
-      font-size: 9.5px !important; font-weight: 600 !important; line-height: 1.2 !important;
-      letter-spacing: 0.09em !important;
+      padding: 10px 10px 4px !important; margin: 0 !important;
+      font-size: 9.5px !important; font-weight: 700 !important; line-height: 1.2 !important;
+      letter-spacing: 0.11em !important;
       color: var(--solas-dim, #5e5e69); text-transform: uppercase !important;
     }
     .sh-group-lbl:first-child { padding-top: 2px !important; }
     .sh-tab {
       position: relative; display: flex !important; align-items: center !important; gap: 9px !important;
-      height: 32px !important; min-height: 32px !important; padding: 0 10px !important; margin: 0 !important;
-      border-radius: calc(var(--solas-radius, 10px) * 0.6) !important; border: 1px solid transparent !important;
+      height: 33px !important; min-height: 33px !important; padding: 0 10px !important; margin: 0 !important;
+      border-radius: calc(var(--solas-radius, 10px) * 0.65) !important; border: 1px solid transparent !important;
       background: transparent; color: var(--solas-muted, #9a9aa6);
       font-size: 12.5px !important; font-weight: 500 !important; line-height: 1.2 !important;
       cursor: pointer; text-align: left !important; white-space: nowrap !important;
       width: 100% !important; min-width: 0 !important; box-shadow: none !important;
-      transition: background 0.12s ease, color 0.12s ease;
+      transition: background 0.13s ease, color 0.13s ease, border-color 0.13s ease;
     }
     .sh-tab > span {
       font-size: 12.5px !important; line-height: 1.2 !important;
       white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
     }
-    .sh-tab:hover { background: rgba(255, 255, 255, 0.035); color: var(--solas-text, #ededf0); }
+    .sh-tab:hover { background: rgba(255, 255, 255, 0.042); color: var(--solas-text, #ededf0); }
+    .sh-tab:focus-visible { outline: 2px solid var(--solas-accent, #ededf0); outline-offset: -2px; }
     .sh-tab.active {
-      background: var(--solas-accent-soft, rgba(255, 255, 255, 0.08));
+      background: var(--solas-accent-soft, rgba(255, 255, 255, 0.09));
+      border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.16)) !important;
       color: var(--solas-text, #ededf0); font-weight: 600 !important;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22) !important;
     }
     .sh-tab.active::before {
-      content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px;
-      border-radius: 2px; background: var(--solas-accent, #ededf0);
+      content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2.5px;
+      border-radius: 3px; background: var(--solas-accent, #ededf0);
+      box-shadow: 0 0 8px var(--solas-accent, #ededf0);
     }
     .sh-tab.active svg { color: var(--solas-accent, #ededf0); }
     .sh-tab-cnt {
       margin-left: auto !important; flex: none !important;
-      font-family: "JetBrains Mono", Consolas, monospace !important;
-      font-size: 10px !important; line-height: 1 !important; color: var(--solas-dim, #5e5e69);
+      padding: 1px 6px !important; border-radius: 999px !important;
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 10px !important; line-height: 1.25 !important; color: var(--solas-dim, #5e5e69);
     }
-    .sh-tab.active .sh-tab-cnt { color: var(--solas-muted, #9a9aa6); }
+    .sh-tab.active .sh-tab-cnt {
+      background: var(--solas-accent-soft, rgba(255, 255, 255, 0.14));
+      color: var(--solas-accent, #ededf0);
+      font-weight: 600 !important;
+    }
+    .sh-sidebar-foot {
+      margin-top: auto; padding: 10px 6px 2px;
+      border-top: 1px solid var(--solas-border, rgba(255, 255, 255, 0.07));
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .sh-sidebar-meta {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 10.5px; color: var(--solas-muted, #9a9aa6); padding: 0 4px;
+    }
+
+    /* Content Area, Header & Filter Chips */
     .sh-content {
-      flex: 1; padding: 16px 20px; overflow-y: auto;
+      flex: 1; padding: 16px 20px 20px; overflow-y: auto;
       display: flex; flex-direction: column; gap: 12px;
       overscroll-behavior: contain;
     }
     .sh-sec-head {
-      display: flex; align-items: baseline; justify-content: space-between;
-      padding-bottom: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding-bottom: 11px;
       border-bottom: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
     }
-    .sh-sec-head h2 { margin: 0 !important; padding: 0 !important; font-size: 15px !important; font-weight: 600 !important; line-height: 1.25 !important; letter-spacing: -0.01em !important; color: var(--solas-text, #ededf0); text-transform: none !important; }
-    .sh-sec-head span { font-size: 11.5px !important; line-height: 1.3 !important; color: var(--solas-muted, #9a9aa6); }
+    .sh-sec-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .sh-sec-head h2 { margin: 0 !important; padding: 0 !important; font-size: 16px !important; font-weight: 700 !important; line-height: 1.25 !important; letter-spacing: -0.015em !important; color: var(--solas-text, #ededf0); text-transform: none !important; }
+    .sh-sec-head span { font-size: 11.5px !important; line-height: 1.35 !important; color: var(--solas-muted, #9a9aa6); }
+    .sh-filter-bar {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px; border-radius: calc(var(--solas-radius, 10px) * 0.7);
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
+    }
+    .sh-chip {
+      height: 23px; padding: 0 9px; border-radius: calc(var(--solas-radius, 10px) * 0.5);
+      border: 1px solid transparent; background: transparent;
+      color: var(--solas-muted, #9a9aa6); font-size: 11px; font-weight: 500;
+      cursor: pointer; transition: background 0.12s, color 0.12s;
+    }
+    .sh-chip:hover { color: var(--solas-text, #ededf0); background: rgba(255, 255, 255, 0.04); }
+    .sh-chip.active {
+      background: var(--solas-accent-soft, rgba(255, 255, 255, 0.12));
+      border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.2));
+      color: var(--solas-text, #ededf0); font-weight: 600;
+    }
+
+    /* Module Grid & Elevated Cards */
     .sh-grid {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 9px; align-content: start;
+      gap: 10px; align-content: start;
     }
     .sh-card {
-      border-radius: max(0px, calc(var(--solas-radius, 10px) - 2px));
-      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.07));
+      position: relative;
+      border-radius: max(0px, calc(var(--solas-radius, 10px) - 1px));
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.075));
       background: var(--solas-surface, #14151a);
-      padding: 11px 13px;
-      transition: border-color 110ms ease, background 110ms ease;
+      padding: 12px 14px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+      transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
       contain: layout style;
     }
-    .sh-card:hover { background: var(--solas-surface-hover, #191b22); border-color: rgba(255, 255, 255, 0.13); }
+    .sh-card:hover {
+      background: var(--solas-surface-hover, #191b22);
+      border-color: rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
+    }
     .sh-card.on {
       background: var(--solas-surface-on, #181a21);
-      border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.18));
+      border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.2));
+      box-shadow: inset 2.5px 0 0 var(--solas-accent, #ededf0), 0 6px 20px rgba(0, 0, 0, 0.24);
     }
+    .sh-card.pinned {
+      border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.22));
+    }
+
+    /* Brand-Consistent Range Sliders, Checkboxes & Form Inputs */
     #sh-client-root input[type="range"] {
       -webkit-appearance: none !important; appearance: none !important;
-      width: 148px; height: 18px; margin: 0; padding: 0;
+      width: 152px; height: 22px; margin: 0; padding: 0;
       background: transparent !important; border: none !important; outline: none !important;
       cursor: pointer !important; touch-action: none !important; user-select: none !important;
       --solas-pct: 50%;
     }
+    #sh-client-root input[type="range"]:focus-visible {
+      outline: 2px solid var(--solas-accent, #ededf0) !important;
+      outline-offset: 3px !important;
+      border-radius: 6px;
+    }
     #sh-client-root input[type="range"]::-webkit-slider-runnable-track {
-      height: 5px; border-radius: 999px;
-      background: linear-gradient(90deg, var(--solas-accent, #f59e0b) var(--solas-pct), rgba(255,255,255,0.16) var(--solas-pct));
+      height: 6px; border-radius: 999px;
+      background: linear-gradient(to right, var(--solas-accent, #f59e0b) var(--solas-pct), rgba(255, 255, 255, 0.16) var(--solas-pct));
     }
     #sh-client-root input[type="range"]::-webkit-slider-thumb {
       -webkit-appearance: none !important; appearance: none !important;
-      width: 14px; height: 14px; margin-top: -4.5px; border-radius: 50%;
-      background: #ffffff; border: 2px solid var(--solas-accent, #f59e0b);
-      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
-      transition: transform 90ms ease;
+      width: 15px; height: 15px; margin-top: -4.5px; border-radius: 50%;
+      background: #ffffff; border: 2.5px solid var(--solas-accent, #f59e0b);
+      box-shadow: 0 2px 7px rgba(0, 0, 0, 0.6);
+      transition: transform 100ms ease, box-shadow 100ms ease;
     }
     #sh-client-root input[type="range"]:hover::-webkit-slider-thumb,
     #sh-client-root input[type="range"]:active::-webkit-slider-thumb {
-      transform: scale(1.16);
+      transform: scale(1.18);
+      box-shadow: 0 0 0 4px var(--solas-accent-soft, rgba(255, 255, 255, 0.16)), 0 2px 8px rgba(0, 0, 0, 0.7);
     }
     #sh-client-root input[type="range"]::-moz-range-track {
-      height: 5px; border-radius: 999px; background: rgba(255,255,255,0.16);
+      height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.16);
+    }
+    #sh-client-root input[type="range"]::-moz-range-progress {
+      height: 6px; border-radius: 999px; background: var(--solas-accent, #f59e0b);
     }
     #sh-client-root input[type="range"]::-moz-range-thumb {
-      width: 14px; height: 14px; border-radius: 50%;
-      background: #ffffff; border: 2px solid var(--solas-accent, #f59e0b);
-      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+      width: 15px; height: 15px; border-radius: 50%;
+      background: #ffffff; border: 2.5px solid var(--solas-accent, #f59e0b);
+      box-shadow: 0 2px 7px rgba(0, 0, 0, 0.6);
     }
+    #sh-client-root input[type="checkbox"]:not(.sh-sw-inp) {
+      -webkit-appearance: none !important; appearance: none !important;
+      width: 17px; height: 17px; margin: 0; border-radius: 5px;
+      border: 1.5px solid var(--solas-border-hi, rgba(255, 255, 255, 0.24));
+      background: rgba(0, 0, 0, 0.35); cursor: pointer;
+      display: inline-grid; place-content: center; flex: none;
+      transition: background 0.13s ease, border-color 0.13s ease;
+    }
+    #sh-client-root input[type="checkbox"]:not(.sh-sw-inp)::before {
+      content: ""; width: 9px; height: 5px;
+      border-left: 2px solid var(--solas-accent-ink, #09090b);
+      border-bottom: 2px solid var(--solas-accent-ink, #09090b);
+      transform: rotate(-45deg) scale(0);
+      transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #sh-client-root input[type="checkbox"]:not(.sh-sw-inp):checked {
+      background: var(--solas-accent, #ededf0);
+      border-color: var(--solas-accent, #ededf0);
+    }
+    #sh-client-root input[type="checkbox"]:not(.sh-sw-inp):checked::before {
+      transform: rotate(-45deg) scale(1);
+    }
+    #sh-client-root input[type="checkbox"]:not(.sh-sw-inp):focus-visible {
+      outline: 2px solid var(--solas-accent, #ededf0); outline-offset: 2px;
+    }
+    #sh-client-root input[type="color"] {
+      -webkit-appearance: none !important; appearance: none !important;
+      width: 34px; height: 24px; padding: 2px; border-radius: 6px;
+      border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.2));
+      background: rgba(0, 0, 0, 0.35); cursor: pointer;
+    }
+    #sh-client-root input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    #sh-client-root input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
+
+    /* Alerts & Verdicts */
     .sh-anticheat-alert {
-      border-radius: 8px;
-      border: 1px solid rgba(248, 113, 113, 0.65);
-      background: rgba(153, 27, 27, 0.24);
+      border-radius: calc(var(--solas-radius, 10px) * 0.85);
+      border: 1px solid rgba(248, 113, 113, 0.6);
+      border-left: 3px solid #f87171;
+      background: rgba(127, 29, 29, 0.24);
       color: #fecaca;
-      padding: 10px 12px;
+      padding: 11px 13px;
       font-size: 12px; line-height: 1.45;
     }
     .sh-anticheat-alert b { color: #fca5a5; }
+    .sh-anticheat-ok {
+      border-radius: calc(var(--solas-radius, 10px) * 0.85);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      border-left: 3px solid #34d399;
+      background: rgba(6, 78, 59, 0.22);
+      color: #d1fae5;
+      padding: 10px 13px;
+      font-size: 12px; line-height: 1.45;
+    }
+
+    /* Card Controls */
     .sh-card.span-2 { grid-column: 1 / -1; }
-    .sh-card-row { display: flex; align-items: center; gap: 8px; }
+    .sh-card-row { display: flex; align-items: center; gap: 7px; }
     .sh-card-info { flex: 1; min-width: 0; }
-    .sh-card-title { font-size: 13px !important; font-weight: 600 !important; line-height: 1.3 !important; color: var(--solas-text, #ededf0); letter-spacing: -0.01em !important; }
-    .sh-card-desc { font-size: 11px !important; line-height: 1.38 !important; color: var(--solas-muted, #9a9aa6); margin-top: 2px !important; }
+    .sh-card-title { font-size: 13px !important; font-weight: 600 !important; line-height: 1.3 !important; color: var(--solas-text, #ededf0); letter-spacing: -0.01em !important; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .sh-card-desc { font-size: 11.2px !important; line-height: 1.4 !important; color: var(--solas-muted, #9a9aa6); margin-top: 2px !important; }
     .sh-bind {
-      height: 22px; min-width: 34px; padding: 0 7px; border-radius: 5px;
+      height: 23px; min-width: 36px; padding: 0 7px; border-radius: 5px;
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
-      background: rgba(255, 255, 255, 0.025);
+      background: rgba(0, 0, 0, 0.26);
       color: var(--solas-muted, #9a9aa6);
-      font-family: "JetBrains Mono", Consolas, monospace;
-      font-size: 10px; font-weight: 500; cursor: pointer;
+      font-size: 10px; font-weight: 600; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
-      transition: border-color 0.12s, color 0.12s;
+      transition: border-color 0.12s, color 0.12s, background 0.12s;
     }
-    .sh-bind:hover { border-color: var(--solas-border-hi); color: var(--solas-text); }
-    .sh-bind.recording { border-color: var(--solas-accent); color: var(--solas-accent); }
-    .sh-gear {
-      width: 24px; height: 24px; border-radius: 5px;
+    .sh-bind:hover { border-color: var(--solas-border-hi); color: var(--solas-text); background: rgba(255, 255, 255, 0.05); }
+    .sh-bind.bound { color: var(--solas-accent, #ededf0); border-color: var(--solas-border-hi); }
+    .sh-bind.recording { border-color: var(--solas-accent); color: var(--solas-accent); animation: solasPulseBind 1s infinite; }
+    .sh-gear, .sh-pin {
+      width: 25px; height: 25px; border-radius: 6px;
       border: 1px solid transparent; background: transparent;
-      color: var(--solas-muted, #9a9aa6); cursor: pointer;
+      color: var(--solas-dim, #5e5e69); cursor: pointer; flex: none;
       display: inline-flex; align-items: center; justify-content: center;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .sh-gear:hover { background: rgba(255, 255, 255, 0.06); color: var(--solas-text, #ededf0); border-color: var(--solas-border); }
-    .sh-switch { position: relative; width: 32px; height: 18px; flex: none; }
+    .sh-gear { color: var(--solas-muted, #9a9aa6); }
+    .sh-gear:hover, .sh-pin:hover { background: rgba(255, 255, 255, 0.065); color: var(--solas-text, #ededf0); border-color: var(--solas-border); }
+    .sh-gear.open, .sh-pin.active {
+      background: var(--solas-accent-soft, rgba(255, 255, 255, 0.12));
+      color: var(--solas-accent, #ededf0);
+      border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.2));
+    }
+    .sh-pin.active svg { fill: currentColor; }
+
+    /* Accessible Switch */
+    .sh-switch { position: relative; width: 34px; height: 19px; flex: none; }
     .sh-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
     .sh-slider {
       position: absolute; inset: 0; border-radius: 999px;
       background: rgba(255, 255, 255, 0.08);
-      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.12));
       cursor: pointer; transition: background 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.16s;
     }
     .sh-slider::before {
-      content: ""; position: absolute; width: 12px; height: 12px; left: 2px; top: 2px;
+      content: ""; position: absolute; width: 13px; height: 13px; left: 2px; top: 2px;
       border-radius: 50%; background: var(--solas-muted, #9a9aa6);
       transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), background 0.16s;
+    }
+    .sh-switch input:focus-visible + .sh-slider {
+      outline: 2px solid var(--solas-accent, #ededf0);
+      outline-offset: 2px;
     }
     .sh-switch input:checked + .sh-slider {
       background: var(--solas-accent, #ededf0);
       border-color: var(--solas-accent, #ededf0);
     }
     .sh-switch input:checked + .sh-slider::before {
-      transform: translateX(14px);
+      transform: translateX(15px);
       background: var(--solas-accent-ink, #09090b);
     }
+
+    /* Drawers, Inputs, Buttons & Subpanels */
     .sh-drawer {
-      margin-top: 10px; padding-top: 10px;
+      margin-top: 11px; padding-top: 11px;
       border-top: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
       display: flex; flex-direction: column; gap: 8px;
     }
-    .sh-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--solas-muted, #9a9aa6); }
-    .sh-input {
-      background: rgba(0, 0, 0, 0.32);
-      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
-      border-radius: calc(var(--solas-radius, 10px) * 0.6); padding: 5px 8px;
-      color: var(--solas-text, #ededf0); font-size: 12px; outline: none;
+    .sh-drawer-foot {
+      display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+      padding-top: 4px;
     }
-    .sh-input:focus { border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.25)); }
+    .sh-setting-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 12px; color: var(--solas-muted, #9a9aa6);
+      padding: 2px 0;
+    }
+    .sh-val-pill {
+      min-width: 42px; padding: 2px 6px; border-radius: 5px;
+      background: rgba(0, 0, 0, 0.32);
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
+      text-align: center; font-family: "JetBrains Mono", Consolas, monospace !important;
+      font-size: 10.5px; font-weight: 600; color: var(--solas-accent, #ededf0);
+    }
+    .sh-input {
+      background: rgba(0, 0, 0, 0.36);
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.11));
+      border-radius: calc(var(--solas-radius, 10px) * 0.6); padding: 5px 9px;
+      color: var(--solas-text, #ededf0); font-size: 12px; outline: none;
+      transition: border-color 0.13s ease, box-shadow 0.13s ease;
+    }
+    .sh-input:focus {
+      border-color: var(--solas-accent, rgba(255, 255, 255, 0.32));
+      box-shadow: 0 0 0 2px var(--solas-accent-soft, rgba(255, 255, 255, 0.1));
+    }
     .sh-btn {
       height: 28px; padding: 0 11px; border-radius: calc(var(--solas-radius, 10px) * 0.6);
-      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
-      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.11));
+      background: rgba(255, 255, 255, 0.045);
       color: var(--solas-text, #ededf0);
-      font-size: 11.5px; font-weight: 500; cursor: pointer;
+      font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap;
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      transition: background 0.12s, border-color 0.12s;
+      transition: background 0.12s, border-color 0.12s, transform 0.08s;
     }
-    .sh-btn:hover { background: rgba(255, 255, 255, 0.09); border-color: var(--solas-border-hi); }
-    .sh-btn-sm { height: 25px; padding: 0 9px; font-size: 11px; }
+    .sh-btn:hover { background: rgba(255, 255, 255, 0.095); border-color: var(--solas-border-hi); }
+    .sh-btn:active { transform: translateY(0.5px); }
+    .sh-btn:focus-visible { outline: 2px solid var(--solas-accent, #ededf0); outline-offset: 2px; }
+    .sh-btn-sm { height: 26px; padding: 0 9px; font-size: 11px; }
     .sh-btn-xs { height: 22px; padding: 0 7px; font-size: 10.5px; }
     .sh-btn-gold {
       background: var(--solas-accent, #ededf0);
       border-color: var(--solas-accent, #ededf0);
       color: var(--solas-accent-ink, #09090b);
       font-weight: 600;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
     }
-    .sh-btn-gold:hover { filter: brightness(0.92); background: var(--solas-accent, #ededf0); }
+    .sh-btn-gold:hover { filter: brightness(0.93); background: var(--solas-accent, #ededf0); }
     .sh-subpanel {
-      background: rgba(0, 0, 0, 0.24);
+      background: rgba(0, 0, 0, 0.26);
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
-      border-radius: max(0px, calc(var(--solas-radius, 10px) - 3px)); padding: 10px;
+      border-radius: max(0px, calc(var(--solas-radius, 10px) - 2px)); padding: 11px;
     }
+
+    /* Theme Studio Cards */
     .solas-preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .solas-preset-btn {
-      display: flex; align-items: center; gap: 9px; padding: 9px 10px;
-      border-radius: max(0px, calc(var(--solas-radius, 10px) - 3px)); border: 1px solid var(--solas-border);
+      display: flex; align-items: center; gap: 10px; padding: 9px 11px;
+      border-radius: max(0px, calc(var(--solas-radius, 10px) - 2px)); border: 1px solid var(--solas-border);
       background: var(--solas-surface); color: var(--solas-text);
       font-size: 12px; font-weight: 500; cursor: pointer; text-align: left;
+      transition: border-color 0.12s, background 0.12s, transform 0.1s;
     }
-    .solas-preset-btn:hover { background: var(--solas-surface-hover); }
-    .solas-preset-btn.active { border-color: var(--solas-accent); background: var(--solas-accent-soft); }
-    .solas-swatch { width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.2); flex: none; }
+    .solas-preset-btn:hover { background: var(--solas-surface-hover); border-color: rgba(255, 255, 255, 0.16); }
+    .solas-preset-btn.active {
+      border-color: var(--solas-accent);
+      background: var(--solas-accent-soft);
+      box-shadow: inset 0 0 0 1px var(--solas-accent);
+    }
+    .solas-swatch { width: 20px; height: 20px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.22); flex: none; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
     .solas-dropzone {
-      border: 1px dashed var(--solas-border-hi, rgba(255,255,255,0.2));
-      border-radius: max(0px, calc(var(--solas-radius, 10px) - 3px)); padding: 16px; text-align: center; cursor: pointer;
-      background: rgba(255,255,255,0.015); color: var(--solas-muted);
+      border: 1.5px dashed var(--solas-border-hi, rgba(255, 255, 255, 0.22));
+      border-radius: max(0px, calc(var(--solas-radius, 10px) - 2px)); padding: 18px; text-align: center; cursor: pointer;
+      background: rgba(255, 255, 255, 0.018); color: var(--solas-muted);
       font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px;
       transition: border-color 0.14s, background 0.14s;
     }
     .solas-dropzone:hover, .solas-dropzone.drag {
       border-color: var(--solas-accent); background: var(--solas-accent-soft); color: var(--solas-text);
     }
+
+    /* Corner Dock & Modals */
     #sh-corner-dock {
       position: fixed; bottom: 12px; right: 12px; z-index: 2147483000;
       display: flex; align-items: center; gap: 6px;
     }
     #sh-feedback-btn, #sh-hint-pill {
-      height: 26px !important; padding: 0 10px !important; border-radius: 999px !important;
-      background: var(--solas-bg, rgba(11, 11, 13, 0.88)) !important;
-      border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.14)) !important;
+      height: 28px !important; padding: 0 11px !important; border-radius: 999px !important;
+      background: var(--solas-bg, rgba(10, 11, 15, 0.9)) !important;
+      border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.16)) !important;
       color: var(--solas-muted, #9a9aa6) !important;
       font-family: "JetBrains Mono", Consolas, monospace !important;
-      font-size: 10.5px !important; font-weight: 500 !important; letter-spacing: 0.05em !important;
+      font-size: 10.5px !important; font-weight: 600 !important; letter-spacing: 0.05em !important;
       line-height: 1 !important; text-transform: uppercase !important;
       display: inline-flex !important; align-items: center !important; gap: 6px !important;
-      cursor: pointer; backdrop-filter: blur(var(--solas-blur, 10px));
-      transition: color 0.12s, border-color 0.12s;
+      cursor: pointer; backdrop-filter: blur(var(--solas-blur, 12px));
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
+      transition: color 0.14s, border-color 0.14s, transform 0.1s;
     }
     #sh-feedback-btn:hover, #sh-hint-pill:hover {
       color: var(--solas-text, #ededf0) !important;
       border-color: var(--solas-accent, #ededf0) !important;
+      transform: translateY(-1px);
     }
-    #sh-hint-pill b { color: var(--solas-accent, #ededf0); font-weight: 600 !important; }
-    #sh-feedback-modal {
+    #sh-hint-pill b { color: var(--solas-accent, #ededf0); font-weight: 700 !important; }
+    #sh-feedback-modal, #sh-profile-modal {
       position: fixed; inset: 0; z-index: 2147483645;
       display: none; align-items: center; justify-content: center; padding: 16px;
-      background: rgba(4, 4, 7, 0.62); backdrop-filter: blur(var(--solas-blur, 6px));
+      background: rgba(4, 5, 9, 0.68); backdrop-filter: blur(var(--solas-blur, 12px));
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif !important;
+      overscroll-behavior: contain;
     }
-    #sh-feedback-modal *, #sh-feedback-modal :is(div, span, h3, label, input, select, textarea, button) {
+    #sh-feedback-modal *, #sh-feedback-modal :is(div, span, h3, label, input, select, textarea, button),
+    #sh-profile-modal *, #sh-profile-modal :is(div, span, h3, label, input, select, textarea, button) {
       box-sizing: border-box !important;
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif !important;
       letter-spacing: normal; text-shadow: none !important; text-transform: none;
     }
     .sh-fb-panel {
-      width: min(440px, 94vw);
+      width: min(460px, 94vw);
       background: var(--solas-bg, #0b0b0d);
-      border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.16));
-      border-radius: var(--solas-radius, 10px);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+      border: 1px solid var(--solas-border-hi, rgba(255, 255, 255, 0.18));
+      border-radius: var(--solas-radius, 11px);
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       color: var(--solas-text, #ededf0);
-      padding: 16px; display: flex; flex-direction: column; gap: 10px;
+      padding: 18px; display: flex; flex-direction: column; gap: 11px;
     }
     .sh-fb-head {
       display: flex; align-items: center; justify-content: space-between;
-      padding-bottom: 8px; border-bottom: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
+      padding-bottom: 10px; border-bottom: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
     }
-    .sh-fb-head h3 { margin: 0 !important; font-size: 14px !important; font-weight: 600 !important; color: var(--solas-text, #ededf0); }
+    .sh-fb-head h3 { margin: 0 !important; font-size: 14.5px !important; font-weight: 600 !important; color: var(--solas-text, #ededf0); }
     .sh-fb-lbl { font-size: 11.5px !important; font-weight: 500 !important; color: var(--solas-muted, #9a9aa6); margin-bottom: 4px; display: block; }
     .sh-fb-status { font-size: 11.5px !important; min-height: 16px; color: var(--solas-muted, #9a9aa6); }
     .sh-fb-status.err { color: #f87171 !important; }
     .sh-fb-status.ok { color: #4ade80 !important; }
-    .sh-content::-webkit-scrollbar, .sh-sidebar::-webkit-scrollbar { width: 5px; }
-    .sh-content::-webkit-scrollbar-thumb, .sh-sidebar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 999px; }
     .solas-color-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 10px; }
     .solas-slider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 
-    #sh-client-shell.sh-wide .sh-sidebar { width: 208px; }
+    /* Responsive Breakpoints */
+    #sh-client-shell.sh-wide .sh-sidebar { width: 214px; }
     #sh-client-shell.sh-wide .sh-content { padding: 18px 22px; }
     #sh-client-shell.sh-ultrawide .sh-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
     #sh-client-shell.sh-compact .sh-grid { grid-template-columns: 1fr; }
-    #sh-client-shell.sh-compact .sh-sidebar { width: 152px; padding: 8px 6px; }
+    #sh-client-shell.sh-compact .sh-sidebar { width: 156px; padding: 8px 6px; }
     #sh-client-shell.sh-compact .solas-preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    #sh-client-shell.sh-compact .sh-search-wrap { max-width: 190px; }
+    #sh-client-shell.sh-compact .sh-search-wrap { max-width: 185px; }
+    #sh-client-shell.sh-compact .sh-tele-strip { display: none; }
 
     #sh-client-shell.sh-mini .sh-topbar { height: 42px; padding: 0 10px; gap: 6px; }
     #sh-client-shell.sh-mini .sh-status-dot,
+    #sh-client-shell.sh-mini .sh-tele-strip,
     #sh-client-shell.sh-mini .sh-sec-head span { display: none; }
     #sh-client-shell.sh-mini .sh-sidebar { width: 122px; }
     #sh-client-shell.sh-mini .sh-tab { font-size: 11.5px; padding: 0 7px; gap: 6px; }
@@ -1651,15 +1923,18 @@
     #sh-client-shell.sh-mini .sh-content { padding: 10px 12px; }
     #sh-client-shell.sh-mini .solas-preset-grid { grid-template-columns: 1fr; }
 
-    #sh-client-shell.sh-short .sh-topbar { height: 40px; }
-    #sh-client-shell.sh-short .sh-tab { height: 27px; }
+    #sh-client-shell.sh-short .sh-topbar { height: 42px; }
+    #sh-client-shell.sh-short .sh-tab { height: 28px !important; min-height: 28px !important; }
     #sh-client-shell.sh-short .sh-content { padding: 10px 14px; gap: 8px; }
 
+    @media (max-width: 920px) {
+      #sh-client-shell .sh-tele-strip { display: none; }
+    }
     @media (max-width: 860px) {
       #sh-client-shell .sh-grid { grid-template-columns: 1fr; }
-      #sh-client-shell .sh-sidebar { width: 152px; padding: 8px 6px; }
+      #sh-client-shell .sh-sidebar { width: 156px; padding: 8px 6px; }
       #sh-client-shell .solas-preset-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      #sh-client-shell .sh-search-wrap { max-width: 190px; }
+      #sh-client-shell .sh-search-wrap { max-width: 185px; }
     }
     @media (max-width: 640px) {
       #sh-client-shell .sh-topbar { height: 42px; padding: 0 10px; gap: 6px; }
@@ -1673,8 +1948,8 @@
     }
     @media (max-height: 600px) {
       #sh-client-shell { height: 94vh; }
-      #sh-client-shell .sh-topbar { height: 40px; }
-      #sh-client-shell .sh-tab { height: 27px; }
+      #sh-client-shell .sh-topbar { height: 42px; }
+      #sh-client-shell .sh-tab { height: 28px !important; min-height: 28px !important; }
       #sh-client-shell .sh-content { padding: 10px 14px; gap: 8px; }
     }
   `;
@@ -1689,14 +1964,52 @@
     p.appendChild(styleEl);
   }
 
+  function updateTopTelemetryStrip() {
+    if (!rootEl || !guiOpen) return;
+    const strip = rootEl.querySelector("#sh-top-tele");
+    if (!strip) return;
+    const now = Date.now();
+    const fpsRaw = sampleLiveFps(now);
+    const { inGame } = detectActiveMatchAndMap();
+    const pingRaw = sampleLivePing(inGame);
+    const hzRaw = window.__shEffectiveMonitorHz ? window.__shEffectiveMonitorHz() : 0;
+    const activeCount = R.getMods().filter((m) => m.enabled && m.kind !== "action").length;
+    const fpsTxt = fpsRaw > 0 ? Math.round(fpsRaw) : "--";
+    const pingTxt = pingRaw > 0 ? Math.round(pingRaw) + "ms" : "--";
+    const hzTxt = hzRaw >= 30 ? hzRaw + "Hz" : "VSync";
+    strip.innerHTML = `
+      <span class="sh-tele-pill">FPS <b>${fpsTxt}</b></span>
+      <span class="sh-tele-pill">PING <b>${pingTxt}</b></span>
+      <span class="sh-tele-pill">DISP <b>${hzTxt}</b></span>
+      <span class="sh-tele-pill">ON <b>${activeCount}</b></span>
+    `;
+  }
+
+  function modMatchesFilter(mod) {
+    if (activeFilter === "enabled") return !!mod.enabled && mod.kind !== "action";
+    if (activeFilter === "pinned") return !!(R.isPinned && R.isPinned(mod.id));
+    if (activeFilter === "bound") return !!mod.bind;
+    return true;
+  }
+
+  function sortModsWithPinnedFirst(list) {
+    if (!R.isPinned) return list;
+    return list.slice().sort((a, b) => {
+      const pa = R.isPinned(a.id) ? 1 : 0;
+      const pb = R.isPinned(b.id) ? 1 : 0;
+      return pb - pa;
+    });
+  }
+
   function renderModCard(mod) {
     const card = document.createElement("div");
     const hasDrawer = (Array.isArray(mod.settings) && mod.settings.length > 0) || typeof mod.renderCustomPanel === "function";
     const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "friends" && !searchQuery) || (mod.section === "spotify" && !searchQuery && mod.id === "spotify-player") || (mod.section === "fun" && mod.id === "troll-redeemer");
     const isExpanded = expandedCards.has(mod.id) || autoExpand;
     const spanFull = isExpanded || mod.section === "shell_helper" || mod.section === "friends" || mod.section === "spotify" || mod.id === "troll-redeemer";
+    const pinned = !!(R.isPinned && R.isPinned(mod.id));
 
-    card.className = "sh-card" + (mod.enabled ? " on" : "") + (spanFull ? " span-2" : "");
+    card.className = "sh-card" + (mod.enabled ? " on" : "") + (spanFull ? " span-2" : "") + (pinned ? " pinned" : "");
     card.setAttribute("data-mod-id", mod.id);
 
     const row = document.createElement("div");
@@ -1704,12 +2017,26 @@
 
     const info = document.createElement("div");
     info.className = "sh-card-info";
-    info.innerHTML = `<div class="sh-card-title">${mod.name}</div><div class="sh-card-desc">${mod.description}</div>`;
+    const pinBadge = pinned ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">PINNED</span>` : "";
+    info.innerHTML = `<div class="sh-card-title"><span>${mod.name}</span>${pinBadge}</div><div class="sh-card-desc">${mod.description}</div>`;
     row.appendChild(info);
+
+    if (typeof R.togglePin === "function") {
+      const pinBtn = document.createElement("button");
+      pinBtn.type = "button";
+      pinBtn.className = "sh-pin" + (pinned ? " active" : "");
+      pinBtn.innerHTML = SOLAS_ICONS.pin;
+      pinBtn.title = pinned ? "Unpin module" : "Pin module to top";
+      pinBtn.onclick = () => {
+        R.togglePin(mod.id);
+        renderContent();
+      };
+      row.appendChild(pinBtn);
+    }
 
     const bindBtn = document.createElement("button");
     bindBtn.type = "button";
-    bindBtn.className = "sh-bind";
+    bindBtn.className = "sh-bind" + (mod.bind ? " bound" : "");
     bindBtn.textContent = mod.bind ? R.formatKeyCode(mod.bind) : "—";
     bindBtn.title = "Click to bind hotkey (Esc/Backspace to clear)";
     bindBtn.onclick = () => {
@@ -1725,7 +2052,7 @@
     if (hasDrawer) {
       const gear = document.createElement("button");
       gear.type = "button";
-      gear.className = "sh-gear";
+      gear.className = "sh-gear" + (isExpanded ? " open" : "");
       gear.innerHTML = SOLAS_ICONS.sliders;
       gear.title = "Configure settings";
       gear.onclick = () => {
@@ -1740,17 +2067,18 @@
       const actBtn = document.createElement("button");
       actBtn.type = "button";
       actBtn.className = "sh-btn sh-btn-xs sh-btn-gold";
-      actBtn.textContent = "Run";
+      actBtn.innerHTML = `${SOLAS_ICONS.play} <span>Run</span>`;
       actBtn.onclick = () => R.setEnabled(mod.id, true);
       row.appendChild(actBtn);
     } else {
       const sw = document.createElement("label");
       sw.className = "sh-switch";
-      sw.innerHTML = `<input type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
+      sw.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
       sw.querySelector("input").onchange = (e) => {
         const next = e.target.checked;
         card.classList.toggle("on", next);
         R.setEnabled(mod.id, next, true);
+        updateTopTelemetryStrip();
       };
       row.appendChild(sw);
     }
@@ -1778,7 +2106,7 @@
           rng.type = "range";
           rng.min = s.min; rng.max = s.max; rng.step = s.step; rng.value = val;
           const lbl = document.createElement("span");
-          lbl.style.cssText = "min-width:38px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--solas-accent);";
+          lbl.className = "sh-val-pill";
           lbl.textContent = String(val);
           attachSmoothSlider(
             rng,
@@ -1791,6 +2119,7 @@
           const inp = document.createElement("input");
           inp.type = "color";
           inp.value = val;
+          inp.oninput = () => R.setValue(mod.id, s.key, inp.value);
           inp.onchange = () => R.setValue(mod.id, s.key, inp.value);
           sr.appendChild(inp);
         } else if (s.type === "select") {
@@ -1812,7 +2141,27 @@
         drawer.appendChild(sr);
       });
       if (typeof mod.renderCustomPanel === "function") {
-        try { mod.renderCustomPanel(drawer, mod); } catch (e) { window.__shErr("gui.panel." + mod.id, e); }
+        try {
+          mod.renderCustomPanel(drawer, mod);
+          enhanceAnyCustomPanelSliders(drawer);
+        } catch (e) {
+          window.__shErr("gui.panel." + mod.id, e);
+        }
+      }
+      if (Array.isArray(mod.settings) && mod.settings.length > 0 && typeof R.resetMod === "function") {
+        const foot = document.createElement("div");
+        foot.className = "sh-drawer-foot";
+        const rstBtn = document.createElement("button");
+        rstBtn.type = "button";
+        rstBtn.className = "sh-btn sh-btn-xs";
+        rstBtn.innerHTML = `${SOLAS_ICONS.reset} <span>Reset Defaults</span>`;
+        rstBtn.onclick = () => {
+          R.resetMod(mod.id);
+          renderContent();
+          if (window.__shToast) window.__shToast(`Reset ${mod.name} to defaults.`, { type: "ok" });
+        };
+        foot.appendChild(rstBtn);
+        drawer.appendChild(foot);
       }
       card.appendChild(drawer);
     }
@@ -1824,15 +2173,18 @@
     if (!T) return;
     const st = T.getState();
 
-    // 1. Minimalist Presets
+    // 1. Designer Presets
     const presetCard = document.createElement("div");
     presetCard.className = "sh-card span-2";
     presetCard.innerHTML = `
-      <div class="sh-card-title" style="margin-bottom:8px;">Client Presets</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;gap:8px;flex-wrap:wrap;">
+        <div class="sh-card-title">Studio Theme Presets <span class="sh-badge">${Object.keys(T.PRESETS).length} palettes</span></div>
+        <span style="font-size:11px;color:var(--solas-muted);">Active: <b style="color:var(--solas-accent);">${(T.PRESETS[st.preset] && T.PRESETS[st.preset].name) || st.preset}</b></span>
+      </div>
       <div class="solas-preset-grid">
         ${Object.entries(T.PRESETS).map(([id, p]) => `
           <button type="button" class="solas-preset-btn ${st.preset === id ? "active" : ""}" data-preset="${id}">
-            <span class="solas-swatch" style="background:linear-gradient(135deg, ${p.vars.bg} 50%, ${p.vars.accent} 50%);"></span>
+            <span class="solas-swatch" style="background:linear-gradient(135deg, ${p.vars.bg} 48%, ${p.vars.accent} 52%);"></span>
             <span>${p.name}</span>
           </button>
         `).join("")}
@@ -1841,6 +2193,7 @@
     presetCard.querySelectorAll("[data-preset]").forEach((btn) => {
       btn.onclick = () => {
         T.applyPreset(btn.dataset.preset);
+        renderSidebar();
         renderContent();
       };
     });
@@ -1862,8 +2215,8 @@
         <button type="button" class="sh-btn" id="solas-url-btn">Fetch URL</button>
       </div>
       <div style="margin-top:10px;">
-        <div style="display:flex;gap:6px;margin-bottom:6px;">
-          <input id="solas-raw-name" class="sh-input" placeholder="Custom CSS Theme Name" style="width:200px;">
+        <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+          <input id="solas-raw-name" class="sh-input" placeholder="Custom CSS Theme Name" style="width:210px;">
           <button type="button" class="sh-btn sh-btn-gold" id="solas-raw-add">Add CSS Theme</button>
         </div>
         <textarea id="solas-raw-css" class="sh-input" rows="3" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;" placeholder="/* Paste custom CSS stylesheet here */"></textarea>
@@ -1900,6 +2253,7 @@
               T.addCssTheme(name.replace(/\.css$/i, ""), text, true);
               if (window.__shToast) window.__shToast(`Uploaded & enabled CSS: ${name}`, { type: "ok" });
             }
+            renderSidebar();
             renderContent();
           };
           reader.readAsText(file);
@@ -1931,7 +2285,8 @@
           T.addCssTheme(seg.replace(/\.css$/i, ""), text, true);
         }
         uploadCard.querySelector("#solas-url-inp").value = "";
-        if (window.__shToast) window.__shToast(`Loaded theme from URL`, { type: "ok" });
+        if (window.__shToast) window.__shToast("Loaded theme from URL", { type: "ok" });
+        renderSidebar();
         renderContent();
       } catch (err) {
         if (window.__shToast) window.__shToast(`Failed to fetch theme: ${err.message}`, { type: "err" });
@@ -1946,10 +2301,11 @@
       uploadCard.querySelector("#solas-raw-css").value = "";
       uploadCard.querySelector("#solas-raw-name").value = "";
       if (window.__shToast) window.__shToast(`Added theme: ${name}`, { type: "ok" });
+      renderSidebar();
       renderContent();
     };
 
-    // 3. Live Customizer, Wallpaper Controls & Export
+    // 3. Live Customizer, Wallpaper Controls, Reset & Export
     const customCard = document.createElement("div");
     customCard.className = "sh-card span-2";
     const parsePx = (raw, fb) => { const n = parseInt(raw, 10); return Number.isFinite(n) ? n : fb; };
@@ -1958,9 +2314,12 @@
     const bgOpPct = Math.round((Number.isFinite(Number(st.bgOpacity)) ? Number(st.bgOpacity) : 1) * 100);
     const wpPct = Math.round((Number.isFinite(Number(st.wallpaperOpacity)) ? Number(st.wallpaperOpacity) : 0.35) * 100);
     customCard.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
         <div class="sh-card-title">Live Customizer & Wallpaper</div>
-        <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="solas-export-theme">${SOLAS_ICONS.download} Export .solas.json</button>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="sh-btn sh-btn-sm" id="solas-reset-custom">${SOLAS_ICONS.reset} Reset Tweaks</button>
+          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="solas-export-theme">${SOLAS_ICONS.download} Export .solas.json</button>
+        </div>
       </div>
       <div class="solas-color-grid">
         <label class="sh-setting-row"><span>Accent</span><input type="color" data-cvar="accent" value="${/^#/.test(st.vars.accent) ? st.vars.accent : "#ededf0"}"></label>
@@ -2008,6 +2367,12 @@
     customCard.querySelector("#solas-wp-home").onchange = function () { T.setWallpaperOpts({ homeWallpaper: this.checked }); };
     const clrBtn = customCard.querySelector("#solas-wp-clear");
     if (clrBtn) clrBtn.onclick = () => { T.setWallpaper(""); renderContent(); };
+    customCard.querySelector("#solas-reset-custom").onclick = () => {
+      if (typeof T.resetCustomVars === "function") T.resetCustomVars();
+      else T.applyPreset(st.preset);
+      renderContent();
+      if (window.__shToast) window.__shToast("Reset theme tweaks to active preset.", { type: "ok" });
+    };
     customCard.querySelector("#solas-export-theme").onclick = () => {
       const data = T.exportThemePackage();
       const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
@@ -2029,13 +2394,13 @@
         row.className = "sh-card-row";
         row.innerHTML = `
           <div class="sh-card-info">
-            <div class="sh-card-title">${item.name} <span class="sh-badge" style="margin-left:4px;">CSS</span></div>
-            <div class="sh-card-desc">${item.css.length} chars</div>
+            <div class="sh-card-title"><span>${String(item.name).replace(/</g, "&lt;")}</span><span class="sh-badge">CSS</span></div>
+            <div class="sh-card-desc">${item.css.length.toLocaleString()} chars</div>
           </div>
         `;
         const editBtn = document.createElement("button");
         editBtn.type = "button";
-        editBtn.className = "sh-gear";
+        editBtn.className = "sh-gear" + (editingCssIds.has(item.id) ? " open" : "");
         editBtn.innerHTML = SOLAS_ICONS.sliders;
         editBtn.title = "Edit CSS";
         editBtn.onclick = () => {
@@ -2062,12 +2427,12 @@
         delBtn.className = "sh-gear";
         delBtn.innerHTML = SOLAS_ICONS.trash;
         delBtn.title = "Delete theme";
-        delBtn.onclick = () => { T.removeCssTheme(item.id); renderContent(); };
+        delBtn.onclick = () => { T.removeCssTheme(item.id); renderSidebar(); renderContent(); };
 
         const sw = document.createElement("label");
         sw.className = "sh-switch";
-        sw.innerHTML = `<input type="checkbox" ${item.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
-        sw.querySelector("input").onchange = (e) => { T.toggleCssTheme(item.id, e.target.checked); renderContent(); };
+        sw.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${item.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
+        sw.querySelector("input").onchange = (e) => { T.toggleCssTheme(item.id, e.target.checked); renderSidebar(); renderContent(); };
 
         row.append(editBtn, dlBtn, delBtn, sw);
         card.appendChild(row);
@@ -2105,7 +2470,7 @@
       alertCard.innerHTML = `
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
           <div>
-            <b>Solas Anti-Cheat Warning</b> — The following script(s) cannot be added because cheat/exploit signatures were detected:
+            <b>Solas Function Anti-Cheat Warning</b> — Script blocked due to cheat function / hook calls:
             <ul style="margin:6px 0 0 18px;padding:0;">
               ${items.map((it) => `<li><b>${String(it.name).replace(/</g, "&lt;")}</b> — ${String((it.reasons || []).join("; ")).replace(/</g, "&lt;")}</li>`).join("")}
             </ul>
@@ -2116,16 +2481,31 @@
       const disBtn = alertCard.querySelector("#sh-ac-dismiss");
       if (disBtn) disBtn.onclick = () => { lastAnticheatWarning = null; renderContent(); };
       container.appendChild(alertCard);
+    } else if (lastScanCleanVerdict) {
+      const okCard = document.createElement("div");
+      okCard.className = "sh-card span-2 sh-anticheat-ok";
+      okCard.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div><b>Verified Clean: ${String(lastScanCleanVerdict.name).replace(/</g, "&lt;")}</b> — 0 Aimbot, ESP, Wallhack, or Exploit function calls detected (${lastScanCleanVerdict.summary}).</div>
+          <button type="button" class="sh-btn sh-btn-xs" id="sh-ac-ok-dismiss">Dismiss</button>
+        </div>
+      `;
+      okCard.querySelector("#sh-ac-ok-dismiss").onclick = () => { lastScanCleanVerdict = null; renderContent(); };
+      container.appendChild(okCard);
     }
 
     const installer = document.createElement("div");
     installer.className = "sh-card span-2 on";
     installer.innerHTML = `
-      <div class="sh-card-title" style="margin-bottom:4px;">Tampermonkey Core Runtime (GM_* Engine)</div>
-      <div class="sh-card-desc" style="margin-bottom:8px;">Paste any <code>==UserScript==</code> below, upload a <code>.user.js</code> file, or drop files in <code>userscripts/</code>. Protected by <b>Solas Anti-Cheat</b> (blocks aimbots, ESP, wallhacks, anti-bloom, and packet/WASM cheats).</div>
-      <textarea id="sh-gm-code" class="sh-input" rows="5" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;margin-bottom:8px;" placeholder="// ==UserScript==&#10;// @name Custom Script&#10;// @match *://*.shellshock.io/*&#10;// ==/UserScript=="></textarea>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+        <div class="sh-card-title">Userscript Studio (Full GM_* + @require Runtime)</div>
+        <span class="sh-badge" style="color:var(--solas-accent);">${SOLAS_ICONS.shield} Function Anti-Cheat Active</span>
+      </div>
+      <div class="sh-card-desc" style="margin-bottom:9px;">Paste or drag-and-drop any <code>==UserScript==</code> below, upload a <code>.user.js</code> file, or drop scripts into <code>userscripts/</code>. Supports <code>@require</code>, <code>@resource</code>, <code>GM_xmlhttpRequest</code>, <code>GM_addElement</code>, <code>GM_openInTab</code>, and early <code>document-start</code> hooks. Only scripts calling ESP, Aimbot, Silent-Aim, or exploit functions are blocked.</div>
+      <textarea id="sh-gm-code" class="sh-input" rows="5" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;margin-bottom:9px;" placeholder="// ==UserScript==&#10;// @name Custom Theme or HUD Script&#10;// @match *://*.shellshock.io/*&#10;// ==/UserScript=="></textarea>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-install">Install & Run Script</button>
+        <button type="button" class="sh-btn" id="sh-gm-scan">${SOLAS_ICONS.shield} Verify Anti-Cheat</button>
         <button type="button" class="sh-btn" id="sh-gm-upload">Upload .user.js</button>
         <input type="file" id="sh-gm-file" accept=".js,.user.js,text/javascript" style="display:none;">
         <button type="button" class="sh-btn" id="sh-gm-sample">Load Sample Script</button>
@@ -2133,8 +2513,11 @@
     `;
     container.appendChild(installer);
 
+    const codeArea = installer.querySelector("#sh-gm-code");
+
     function handleInstall(code, filename) {
       if (!code || !code.trim()) return;
+      lastScanCleanVerdict = null;
       const res = GM.install(code, { saveToDisk: !!window.__SH_NATIVE_CLIENT__, filename });
       if (res && res.blocked) {
         lastAnticheatWarning = { name: res.name, reasons: res.reasons };
@@ -2142,18 +2525,52 @@
         return;
       }
       lastAnticheatWarning = null;
-      installer.querySelector("#sh-gm-code").value = "";
+      codeArea.value = "";
       if (window.__shToast) window.__shToast(`Installed userscript: ${res.meta.name}`, { type: "ok" });
+      renderSidebar();
       renderContent();
     }
 
+    installer.querySelector("#sh-gm-scan").onclick = () => {
+      const raw = codeArea.value || "";
+      if (!raw.trim()) {
+        if (window.__shToast) window.__shToast("Paste a userscript first to verify it.", { type: "warn" });
+        return;
+      }
+      const meta = GM.parseMeta(raw);
+      const scan = GM.scanScript(raw, meta);
+      if (scan.blocked) {
+        lastScanCleanVerdict = null;
+        lastAnticheatWarning = { name: scan.name, reasons: scan.reasons };
+      } else {
+        lastAnticheatWarning = null;
+        const reqCnt = Array.isArray(meta.requires) ? meta.requires.length : 0;
+        lastScanCleanVerdict = {
+          name: scan.name,
+          summary: `@run-at ${meta.runAt}${reqCnt ? `, ${reqCnt} @require lib(s)` : ""}`
+        };
+      }
+      renderContent();
+      const restored = rootEl && rootEl.querySelector("#sh-gm-code");
+      if (restored) restored.value = raw;
+    };
+
     installer.querySelector("#sh-gm-sample").onclick = () => {
-      installer.querySelector("#sh-gm-code").value =
+      codeArea.value =
         `// ==UserScript==\n// @name         Solas Demo Script\n// @version      1.0\n// @description  Verifies GM_addStyle, GM_setValue, and GM_registerMenuCommand.\n// @match        *://*.shellshock.io/*\n// ==/UserScript==\nconst n = (GM_getValue("runs", 0) || 0) + 1;\nGM_setValue("runs", n);\nGM_addStyle("#sh-demo-badge{position:fixed;bottom:14px;left:14px;z-index:99999;background:#0b0b0d;color:#ededf0;padding:5px 10px;border-radius:6px;font:500 11px monospace;border:1px solid rgba(255,255,255,0.16);}");\nGM_registerMenuCommand("Ping Demo Script", () => GM_notification("Demo ran " + n + " time(s)"));`;
     };
     installer.querySelector("#sh-gm-install").onclick = () => {
-      handleInstall(installer.querySelector("#sh-gm-code").value);
+      handleInstall(codeArea.value);
     };
+    codeArea.addEventListener("dragover", (e) => { e.preventDefault(); });
+    codeArea.addEventListener("drop", (e) => {
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!f) return;
+      e.preventDefault();
+      const reader = new FileReader();
+      reader.onload = () => handleInstall(String(reader.result || ""), f.name);
+      reader.readAsText(f);
+    });
     const fileInp = installer.querySelector("#sh-gm-file");
     installer.querySelector("#sh-gm-upload").onclick = () => fileInp.click();
     fileInp.onchange = () => {
@@ -2169,7 +2586,7 @@
     if (!scripts.length) {
       const empty = document.createElement("div");
       empty.className = "sh-card span-2";
-      empty.innerHTML = `<div class="sh-card-desc">No custom userscripts installed yet.</div>`;
+      empty.innerHTML = `<div class="sh-card-desc">No custom userscripts installed yet. Paste a script or drop a <code>.user.js</code> file above to run it immediately.</div>`;
       container.appendChild(empty);
       return;
     }
@@ -2179,35 +2596,104 @@
       card.className = "sh-card span-2" + (s.enabled ? " on" : "");
       const row = document.createElement("div");
       row.className = "sh-card-row";
+      const running = GM.isRunning(s.id);
+      const loading = typeof GM.isLoading === "function" && GM.isLoading(s.id);
+      const reqCount = s.meta && Array.isArray(s.meta.requires) ? s.meta.requires.length : 0;
+      const statusBadge = s.lastError
+        ? `<span class="sh-badge" style="color:#f87171;border-color:rgba(248,113,113,0.4);">Error</span>`
+        : loading
+        ? `<span class="sh-badge" style="color:#fbbf24;">Loading @require...</span>`
+        : running
+        ? `<span class="sh-badge" style="color:#34d399;border-color:rgba(52,211,153,0.35);">Running</span>`
+        : `<span class="sh-badge">Idle</span>`;
+      const reqBadge = reqCount > 0 ? `<span class="sh-badge">${reqCount} @require</span>` : "";
+
       row.innerHTML = `
         <div class="sh-card-info">
-          <div class="sh-card-title">${s.meta.name} <span class="sh-badge" style="margin-left:4px;">v${s.meta.version}</span></div>
-          <div class="sh-card-desc">${s.meta.description || s.filename}</div>
+          <div class="sh-card-title">
+            <span>${String((s.meta && s.meta.name) || s.filename).replace(/</g, "&lt;")}</span>
+            <span class="sh-badge">v${String((s.meta && s.meta.version) || "1.0").replace(/</g, "&lt;")}</span>
+            ${statusBadge}
+            ${reqBadge}
+          </div>
+          <div class="sh-card-desc">${String((s.meta && s.meta.description) || s.filename).replace(/</g, "&lt;")}</div>
+          ${s.lastError ? `<div style="margin-top:4px;font-size:11px;color:#f87171;font-family:'JetBrains Mono',Consolas,monospace;">Error: ${String(s.lastError).replace(/</g, "&lt;")}</div>` : ""}
         </div>
       `;
+
+      const runBtn = document.createElement("button");
+      runBtn.type = "button";
+      runBtn.className = "sh-gear";
+      runBtn.innerHTML = SOLAS_ICONS.play;
+      runBtn.title = "Re-run script now";
+      runBtn.onclick = () => {
+        if (!s.enabled) GM.setEnabled(s.id, true);
+        else GM.runNow(s.id);
+        renderContent();
+      };
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "sh-gear" + (editingScriptIds.has(s.id) ? " open" : "");
+      editBtn.innerHTML = SOLAS_ICONS.edit;
+      editBtn.title = "Edit userscript source";
+      editBtn.onclick = () => {
+        if (editingScriptIds.has(s.id)) editingScriptIds.delete(s.id);
+        else editingScriptIds.add(s.id);
+        renderContent();
+      };
+
       const bindBtn = document.createElement("button");
       bindBtn.type = "button";
-      bindBtn.className = "sh-bind";
+      bindBtn.className = "sh-bind" + (s.bind ? " bound" : "");
       bindBtn.textContent = s.bind ? R.formatKeyCode(s.bind) : "—";
       bindBtn.onclick = () => {
         bindBtn.textContent = "...";
         bindBtn.classList.add("recording");
         R.startBindCapture((code) => { GM.setBind(s.id, code); renderContent(); });
       };
+
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "sh-gear";
       delBtn.innerHTML = SOLAS_ICONS.trash;
       delBtn.title = "Uninstall userscript";
-      delBtn.onclick = () => { GM.remove(s.id); renderContent(); };
+      delBtn.onclick = () => { editingScriptIds.delete(s.id); GM.remove(s.id); renderSidebar(); renderContent(); };
 
       const sw = document.createElement("label");
       sw.className = "sh-switch";
-      sw.innerHTML = `<input type="checkbox" ${s.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
-      sw.querySelector("input").onchange = (e) => { GM.setEnabled(s.id, e.target.checked); renderContent(); };
+      sw.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${s.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
+      sw.querySelector("input").onchange = (e) => { GM.setEnabled(s.id, e.target.checked); renderSidebar(); renderContent(); };
 
-      row.append(bindBtn, delBtn, sw);
+      row.append(runBtn, editBtn, bindBtn, delBtn, sw);
       card.appendChild(row);
+
+      if (editingScriptIds.has(s.id) && typeof GM.updateCode === "function") {
+        const edDrawer = document.createElement("div");
+        edDrawer.className = "sh-drawer";
+        edDrawer.innerHTML = `
+          <textarea class="sh-input sh-usr-edit-ta" rows="7" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;"></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:6px;">
+            <button type="button" class="sh-btn sh-btn-sm sh-usr-cancel">Close</button>
+            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold sh-usr-save">Save & Re-Run</button>
+          </div>
+        `;
+        const ta = edDrawer.querySelector(".sh-usr-edit-ta");
+        ta.value = s.code || "";
+        edDrawer.querySelector(".sh-usr-cancel").onclick = () => { editingScriptIds.delete(s.id); renderContent(); };
+        edDrawer.querySelector(".sh-usr-save").onclick = () => {
+          const updated = GM.updateCode(s.id, ta.value);
+          if (updated && updated.blocked) {
+            lastAnticheatWarning = { name: updated.name, reasons: updated.reasons };
+            renderContent();
+            return;
+          }
+          editingScriptIds.delete(s.id);
+          if (window.__shToast) window.__shToast(`Saved & reloaded ${s.meta.name}`, { type: "ok" });
+          renderContent();
+        };
+        card.appendChild(edDrawer);
+      }
 
       const cmds = GM.getMenuCommands(s.id);
       if (cmds.length) {
@@ -2264,6 +2750,52 @@
       };
       sb.appendChild(btn);
     });
+
+    const foot = document.createElement("div");
+    foot.className = "sh-sidebar-foot";
+    const presetName = T && T.PRESETS && T.getState() ? ((T.PRESETS[T.getState().preset] && T.PRESETS[T.getState().preset].name) || "Custom") : "Obsidian";
+    foot.innerHTML = `
+      <div class="sh-sidebar-meta"><span>Theme</span><strong style="color:var(--solas-accent);font-weight:600;">${presetName}</strong></div>
+      <div style="display:flex;gap:5px;">
+        <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-collapse" style="flex:1;" title="Collapse expanded setting drawers">Collapse</button>
+        <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-themes" style="flex:1;" title="Open Theme Studio">Themes</button>
+      </div>
+    `;
+    foot.querySelector("#sh-sb-collapse").onclick = () => {
+      expandedCards.clear();
+      renderContent();
+    };
+    foot.querySelector("#sh-sb-themes").onclick = () => {
+      activeSection = "themes";
+      searchQuery = "";
+      const sInp = rootEl.querySelector(".sh-search");
+      if (sInp) sInp.value = "";
+      renderSidebar();
+      renderContent();
+    };
+    sb.appendChild(foot);
+  }
+
+  function buildFilterBar() {
+    const bar = document.createElement("div");
+    bar.className = "sh-filter-bar";
+    [
+      ["all", "All"],
+      ["enabled", "Enabled"],
+      ["pinned", "Pinned"],
+      ["bound", "Bound"]
+    ].forEach(([id, lbl]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sh-chip" + (activeFilter === id ? " active" : "");
+      b.textContent = lbl;
+      b.onclick = () => {
+        activeFilter = id;
+        renderContent();
+      };
+      bar.appendChild(b);
+    });
+    return bar;
   }
 
   function renderContent() {
@@ -2272,18 +2804,31 @@
     if (!ct) return;
     const prevScroll = ct.scrollTop || 0;
     ct.innerHTML = "";
+    updateTopTelemetryStrip();
 
     const q = searchQuery.trim().toLowerCase();
     if (q) {
+      const matches = sortModsWithPinnedFirst(
+        R.getMods().filter((m) => (`${m.name} ${m.description} ${m.section}`).toLowerCase().includes(q) && modMatchesFilter(m))
+      );
       const head = document.createElement("div");
       head.className = "sh-sec-head";
-      head.innerHTML = `<h2>Search</h2><span>Matching "${searchQuery}"</span>`;
+      const titles = document.createElement("div");
+      titles.className = "sh-sec-titles";
+      titles.innerHTML = `<h2>Search Results</h2><span>${matches.length} module${matches.length === 1 ? "" : "s"} matching "${String(searchQuery).replace(/</g, "&lt;")}"</span>`;
+      head.append(titles, buildFilterBar());
       ct.appendChild(head);
+
       const grid = document.createElement("div");
       grid.className = "sh-grid";
-      R.getMods()
-        .filter((m) => (`${m.name} ${m.description} ${m.section}`).toLowerCase().includes(q))
-        .forEach((m) => grid.appendChild(renderModCard(m)));
+      if (!matches.length) {
+        const empty = document.createElement("div");
+        empty.className = "sh-card span-2";
+        empty.innerHTML = `<div class="sh-card-desc">No modules match your current search and filter.</div>`;
+        grid.appendChild(empty);
+      } else {
+        matches.forEach((m) => grid.appendChild(renderModCard(m)));
+      }
       ct.appendChild(grid);
       ct.scrollTop = prevScroll;
       return;
@@ -2292,7 +2837,13 @@
     const sec = R.SECTIONS.find((s) => s.id === activeSection) || R.SECTIONS[0];
     const head = document.createElement("div");
     head.className = "sh-sec-head";
-    head.innerHTML = `<h2>${sec.label}</h2><span>${sec.desc}</span>`;
+    const titles = document.createElement("div");
+    titles.className = "sh-sec-titles";
+    titles.innerHTML = `<h2>${sec.label}</h2><span>${sec.desc}</span>`;
+    head.appendChild(titles);
+
+    const showFilterChips = !["themes", "userscripts", "friends", "spotify", "shell_helper"].includes(sec.id);
+    if (showFilterChips) head.appendChild(buildFilterBar());
     ct.appendChild(head);
 
     const grid = document.createElement("div");
@@ -2310,8 +2861,103 @@
       return;
     }
 
-    R.getBySection(sec.id).forEach((m) => grid.appendChild(renderModCard(m)));
+    const rawMods = R.getBySection(sec.id);
+    const filtered = showFilterChips
+      ? sortModsWithPinnedFirst(rawMods.filter(modMatchesFilter))
+      : sortModsWithPinnedFirst(rawMods);
+    if (!filtered.length) {
+      const empty = document.createElement("div");
+      empty.className = "sh-card span-2";
+      empty.innerHTML = `<div class="sh-card-desc">No modules in ${sec.label} match the "${activeFilter}" filter.</div>`;
+      grid.appendChild(empty);
+    } else {
+      filtered.forEach((m) => grid.appendChild(renderModCard(m)));
+    }
     ct.scrollTop = prevScroll;
+  }
+
+  function openProfileModal() {
+    if (!document.body) return;
+    ensureGuiStyles();
+    if (!profileModalEl || !profileModalEl.isConnected) {
+      profileModalEl = document.createElement("div");
+      profileModalEl.id = "sh-profile-modal";
+      profileModalEl.innerHTML = `
+        <div class="sh-fb-panel">
+          <div class="sh-fb-head">
+            <h3>Solas Profile Manager</h3>
+            <button type="button" class="sh-btn sh-btn-xs" id="sh-prof-close">${SOLAS_ICONS.close}</button>
+          </div>
+          <div style="font-size:11.5px;color:var(--solas-muted);">Paste an exported Solas profile JSON below, upload a <code>.json</code> backup file, or download your current configuration.</div>
+          <textarea id="sh-prof-json" class="sh-input" rows="6" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;" placeholder='{"mods": ...}'></textarea>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-file-btn">Load .json File</button>
+              <input type="file" id="sh-prof-file" accept=".json,application/json" style="display:none;">
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-dl-btn">${SOLAS_ICONS.download} Download Backup</button>
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-reset-btn">${SOLAS_ICONS.reset} Reset All</button>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-cancel">Cancel</button>
+              <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-prof-apply">Import Profile</button>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(profileModalEl);
+      const close = () => { profileModalEl.style.display = "none"; };
+      profileModalEl.addEventListener("mousedown", (e) => { if (e.target === profileModalEl) close(); });
+      profileModalEl.querySelector("#sh-prof-close").onclick = close;
+      profileModalEl.querySelector("#sh-prof-cancel").onclick = close;
+      ["keydown", "keyup", "keypress"].forEach((evName) => {
+        profileModalEl.addEventListener(evName, (e) => {
+          if (evName === "keydown" && e.key === "Escape") { close(); return; }
+          e.stopPropagation();
+        });
+      });
+      const fInp = profileModalEl.querySelector("#sh-prof-file");
+      profileModalEl.querySelector("#sh-prof-file-btn").onclick = () => fInp.click();
+      fInp.onchange = () => {
+        const f = fInp.files && fInp.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = () => { profileModalEl.querySelector("#sh-prof-json").value = String(r.result || ""); };
+        r.readAsText(f);
+        fInp.value = "";
+      };
+      profileModalEl.querySelector("#sh-prof-dl-btn").onclick = () => {
+        const data = R.exportJson();
+        const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `solas-profile-v${window.SH_VERSION || "1.6.0"}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (window.__shToast) window.__shToast("Downloaded Solas profile backup.", { type: "ok" });
+      };
+      profileModalEl.querySelector("#sh-prof-reset-btn").onclick = () => {
+        R.resetAll();
+        renderSidebar();
+        renderContent();
+        close();
+        if (window.__shToast) window.__shToast("All modules reset to factory defaults.", { type: "ok" });
+      };
+      profileModalEl.querySelector("#sh-prof-apply").onclick = () => {
+        const txt = (profileModalEl.querySelector("#sh-prof-json").value || "").trim();
+        if (!txt) return;
+        try {
+          R.importJson(txt);
+          renderSidebar();
+          renderContent();
+          close();
+          if (window.__shToast) window.__shToast("Profile imported.", { type: "ok" });
+        } catch (err) {
+          if (window.__shToast) window.__shToast("Invalid profile JSON: " + err.message, { type: "err" });
+        }
+      };
+    }
+    profileModalEl.querySelector("#sh-prof-json").value = R.exportJson();
+    profileModalEl.style.display = "flex";
   }
 
   function ensureGuiMounted() {
@@ -2325,11 +2971,13 @@
         <div id="sh-client-shell">
           <div id="solas-shell-wallpaper"></div>
           <div class="sh-topbar">
-            <div class="sh-brand">${SOLAS_ICONS.logo} SOLAS <span class="sh-badge">v${window.SH_VERSION || "1.0"}</span></div>
+            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "1.6.0"}</span></div>
             <span class="sh-status-dot">${nativeLabel}</span>
+            <div class="sh-tele-strip" id="sh-top-tele"></div>
             <div class="sh-search-wrap">
               ${SOLAS_ICONS.search}
-              <input class="sh-search" type="search" placeholder="Filter modules...">
+              <input class="sh-search" type="search" placeholder="Search modules...">
+              <span class="sh-kbd-hint">/</span>
             </div>
             <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-top-update-btn" style="display:none;">Update</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-top-fb-btn">${SOLAS_ICONS.feedback} Feedback</button>
@@ -2370,27 +3018,33 @@
         setGuiOpen(false);
         openFeedbackModal();
       };
-      rootEl.querySelector(".sh-search").addEventListener("input", (e) => {
+      const searchInp = rootEl.querySelector(".sh-search");
+      searchInp.addEventListener("input", (e) => {
         searchQuery = e.target.value;
         renderSidebar();
         renderContent();
       });
+      searchInp.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          if (searchInp.value) {
+            searchInp.value = "";
+            searchQuery = "";
+            renderSidebar();
+            renderContent();
+          } else {
+            setGuiOpen(false);
+          }
+        }
+      });
       rootEl.querySelector("#sh-export-btn").onclick = () => {
         const json = R.exportJson();
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(json).catch(() => {});
+        if (window.__shCopyText) window.__shCopyText(json);
+        else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(json).catch(() => {});
         if (window.__shToast) window.__shToast("Solas profile copied to clipboard.", { type: "ok" });
       };
       rootEl.querySelector("#sh-import-btn").onclick = () => {
-        const txt = prompt("Paste exported Solas JSON profile:");
-        if (!txt) return;
-        try {
-          R.importJson(txt);
-          renderSidebar();
-          renderContent();
-          if (window.__shToast) window.__shToast("Profile imported.", { type: "ok" });
-        } catch (err) {
-          if (window.__shToast) window.__shToast("Invalid profile JSON: " + err.message, { type: "err" });
-        }
+        openProfileModal();
       };
     }
 
@@ -2415,6 +3069,32 @@
     }
     applyGuiResolution();
   }
+
+  // Keyboard shortcuts while Solas Studio GUI is open (/, Ctrl+K focus search; Escape closes)
+  document.addEventListener("keydown", (e) => {
+    if (!guiOpen || !rootEl) return;
+    const ae = document.activeElement;
+    const inField = ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.isContentEditable);
+    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) {
+      e.preventDefault();
+      e.stopPropagation();
+      const sInp = rootEl.querySelector(".sh-search");
+      if (sInp && typeof sInp.focus === "function") sInp.focus();
+      return;
+    }
+    if (!inField && e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      const sInp = rootEl.querySelector(".sh-search");
+      if (sInp && typeof sInp.focus === "function") sInp.focus();
+      return;
+    }
+    if (!inField && e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setGuiOpen(false);
+    }
+  });
 
   // ---------------------------------------------------------------------------
   // 4. Discord Feedback Widget & Multi-Layer Slur Filter
@@ -2466,7 +3146,6 @@
       .replace(/[7+]/g, "t")
       .replace(/8/g, "b")
       .replace(/[1|!]/g, oneChar);
-    // Collapse separated single-letter evasions like "n.i.g..." or "f a g"
     s = s.replace(/\b(?:[a-z][\s._\-*]+){2,}[a-z]\b/g, (m) => m.replace(/[\s._\-*]+/g, ""));
     return s;
   }
@@ -2689,11 +3368,18 @@
     }
     rootEl.style.display = guiOpen ? "flex" : "none";
     syncDockVisibility();
+    if (topTeleTimer) {
+      clearInterval(topTeleTimer);
+      topTeleTimer = null;
+    }
     if (guiOpen) {
       applyGuiResolution();
       syncUpdaterUi();
       renderSidebar();
       renderContent();
+      if (!window.__SH_VERIFY_MODE__) {
+        topTeleTimer = setInterval(updateTopTelemetryStrip, 1000);
+      }
     } else {
       R.cancelBindCapture();
     }

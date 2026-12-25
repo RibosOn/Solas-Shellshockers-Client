@@ -120,7 +120,7 @@ The `.exe` is **not code-signed** (code-signing certificates cost money), so Win
 Yes. Those are static files (audio, images) fetched from public hosts listed in section 2. The kill-sound files come from a commit **pinned by hash**, so the files cannot be silently swapped later.
 
 **"Does it have cheats? Could it get my account banned?"**
-It has none. The build includes an automated check that fails if code like inventory-bypass or aimbot strings is added. Solas v1.5.0 also includes a runtime Userscript Anti-Cheat scanner that blocks cheat scripts (aimbot, ESP, wallhack, anti-bloom, packet exploits) from being added or run. Any client that modifies the page carries some risk under a game's terms of service, and that risk is yours to weigh. It is separate from account theft.
+It has none. The build includes an automated check that fails if code like inventory-bypass or aimbot strings is added. Solas v1.6.0 also includes a function & call-site runtime Userscript Anti-Cheat scanner (stripping comments and CSS first to prevent false positives) that blocks cheat scripts (aimbot, ESP, wallhack, anti-bloom, hitbox scaling, WASM/Worker aim hooks, packet exploits) from being added or run. Any client that modifies the page carries some risk under a game's terms of service, and that risk is yours to weigh. It is separate from account theft.
 
 ---
 

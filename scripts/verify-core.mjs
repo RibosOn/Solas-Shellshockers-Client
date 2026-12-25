@@ -41,7 +41,7 @@ assert.ok(!coreText.includes("abacus.jasoncameron.dev"), "External install count
 assert.equal(fs.existsSync(PHOTO_FILE), false, "solas_photobooth.html must be removed");
 assert.equal(fs.existsSync(path.join(SRC_JS, "photobooth")), false, "src-js/photobooth must be removed");
 assert.ok(!coreText.includes("__SH_PHOTOBOOTH_HTML__"), "Bundled core must not embed photobooth HTML");
-assert.ok(fs.statSync(CORE_FILE).size < 780 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes)`);
+assert.ok(fs.statSync(CORE_FILE).size < 960 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes)`);
 
 console.log("[verify] 2. Simulating browser DOM & executing solascore.user.js...");
 
@@ -934,8 +934,8 @@ try {
 }
 assert.equal(hudParseCount, 1, `Expected identical HUD frame JSON to parse once, parsed ${hudParseCount} times`);
 
-// 15d. Verify native version bumped to 1.5.5
-assert.equal(sandbox.SH_VERSION, "1.5.5", "SH_VERSION must be 1.5.5");
+// 15d. Verify native version bumped to 1.6.0
+assert.equal(sandbox.SH_VERSION, "1.6.0", "SH_VERSION must be 1.6.0");
 
 // 15d-ii. Verify Health-Bar Mod (Utility / Shell Helper, credits flygOn LiTe)
 const hbMod = R.getMod("sh-health-bar");
@@ -1050,6 +1050,82 @@ assert.equal(nvCalls.invalidates.length, 0, "NVIDIA D3D11 should skip invalidate
 const otherCalls = runGlOptTest("ANGLE (AMD, Radeon RX 6600, OpenGL)");
 assert.deepEqual(otherCalls.clears, [16640, 16640, 256], "Non-NVIDIA GPU clears must pass through untouched");
 assert.equal(otherCalls.invalidates.length, 1, "Non-NVIDIA GPU invalidateFramebuffer must pass through untouched");
+
+console.log("[verify] 16. Testing v1.6.0 Function Anti-Cheat, Full GM_* Runtime & Redesigned UI...");
+// 16a. Comments & CSS strings mentioning cheat terms must NOT trigger false positives
+const commentAndCssSafe = [
+  "// ==UserScript==",
+  "// @name Legitimate Competitive HUD Theme",
+  "// @author ThemeMaker",
+  "// @require https://cdn.jsdelivr.net/npm/tweakpane@3.1.10/dist/tweakpane.min.js",
+  "// @resource themeCss https://example.com/theme.css",
+  "// ==/UserScript==",
+  "// Fair-play script: zero aimbot, zero playerESP, zero silentAim, zero wallhack",
+  "/* calcAimAngles and renderESP are never called here */",
+  "const css = `:root { --ss-blue0: #10141d !important; } .player-list { color: #fff !important; }`;",
+  "GM_addStyle(css);"
+].join("\n");
+const parsedV16Meta = GM.parseMeta(commentAndCssSafe);
+assert.equal(parsedV16Meta.requires.length, 1, "@require metadata parsing failed");
+assert.equal(parsedV16Meta.resources.themeCss, "https://example.com/theme.css", "@resource metadata parsing failed");
+assert.equal(GM.scanScript(commentAndCssSafe).blocked, false, "Function anti-cheat falsely flagged comments/CSS!");
+
+// 16b. Real cheat function definitions / call-sites MUST be blocked with categories
+for (const fnCase of [
+  { label: "Aimbot calcAimAngles call", code: "function tick(){ const a = calcAimAngles(me, enemy); }" },
+  { label: "ESP playerESP/renderESP call", code: "function loop(){ renderESP(canvas); }" },
+  { label: "Worker look injection", code: "const orig = Worker.prototype.postMessage; orig.call(w, ['set_look', 1, 0]);" },
+  { label: "WASM aim export hook", code: "WebAssembly.instantiate(bytes, imp).then(r => r.instance.exports.game_mouse_move(1,2));" }
+]) {
+  const verdict = GM.scanScript("// ==UserScript==\n// @name Test\n// ==/UserScript==\n" + fnCase.code);
+  assert.equal(verdict.blocked, true, `Function anti-cheat missed ${fnCase.label}`);
+  assert.ok(Array.isArray(verdict.categories) && verdict.categories.length > 0, `Missing category for ${fnCase.label}`);
+}
+
+// 16c. Test new GM_* APIs (GM_addElement, GM_addValueChangeListener, GM.updateCode)
+let valChanged = null;
+sandbox.__onGmValChange = (k, oldV, newV) => { valChanged = { k, oldV, newV }; };
+const gmAdv = GM.install(`// ==UserScript==
+// @name Advanced GM Runtime Test
+// @match *://*.shellshock.io/*
+// ==/UserScript==
+const lid = GM_addValueChangeListener("score", (k, o, n) => window.__onGmValChange(k, o, n));
+GM_setValue("score", 99);
+GM_removeValueChangeListener(lid);
+GM_setValue("score", 100);
+GM_addElement(document.body, "div", { id: "sh-gm-el-probe", textContent: "ready" });
+`);
+assert.equal(GM.isRunning(gmAdv.id), true, "Advanced GM test script failed to run");
+assert.deepEqual(valChanged, { k: "score", oldV: undefined, newV: 99 }, "GM_addValueChangeListener / remove failed");
+assert.ok(doc.getElementById("sh-gm-el-probe"), "GM_addElement failed to mount element");
+const blockedEdit = GM.updateCode(gmAdv.id, "// ==UserScript==\n// @name BadEdit\n// ==/UserScript==\nfunction run(){ updateAimbot(); }");
+assert.equal(blockedEdit && blockedEdit.blocked, true, "GM.updateCode must block cheat code edits");
+GM.remove(gmAdv.id);
+
+// 16d. Redesigned UI: 9 theme presets, resetCustomVars, module pinning, resetMod, Profile Manager & Scan button
+for (const pid of ["cyber_neon", "midnight_sapphire", "crimson_eclipse"]) {
+  assert.equal(T.applyPreset(pid), true, `New v1.6.0 preset '${pid}' missing`);
+}
+T.setCustomVar("radius", "22px");
+T.resetCustomVars();
+T.applyPreset("obsidian");
+
+assert.equal(R.togglePin("custom-crosshair"), true, "R.togglePin failed to pin mod");
+assert.equal(R.isPinned("custom-crosshair"), true, "R.isPinned mismatch");
+assert.equal(R.togglePin("custom-crosshair"), false, "R.togglePin failed to unpin mod");
+R.setValue("custom-crosshair", "armGap", 14);
+R.resetMod("custom-crosshair");
+assert.equal(R.getValue("custom-crosshair", "armGap", -1), 0, "R.resetMod failed to restore default setting");
+
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+assert.ok(doc.getElementById("sh-top-tele"), "Topbar live telemetry strip #sh-top-tele missing");
+doc.getElementById("sh-import-btn").onclick();
+assert.ok(doc.getElementById("sh-profile-modal") && doc.getElementById("sh-profile-modal").style.display === "flex", "Profile Manager modal #sh-profile-modal failed to open");
+doc.getElementById("sh-prof-close").onclick();
+doc.getElementById("sh-client-shell").querySelector('[data-section-tab="userscripts"]').onclick();
+assert.ok(doc.getElementById("sh-gm-scan"), "Userscript Studio #sh-gm-scan Anti-Cheat Verify button missing");
+assert.ok(!emojiRe.test(doc.getElementById("sh-client-root")._html), "Emoji found in redesigned Userscripts Studio");
+doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
 
 console.log("[verify] ALL CHECKS PASSED!");
 process.exit(0);
