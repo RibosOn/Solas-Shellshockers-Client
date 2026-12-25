@@ -8,7 +8,7 @@ window.ShellHelperRegistry = (function () {
     { id: "hud_stats", group: "GAMEPLAY", label: "HUD & Stats", desc: "Lanrad Stats v3.0, Discord sync, PNG reports & HUD" },
     { id: "automation", group: "GAMEPLAY", label: "Automation", desc: "Fair-play QoL: auto server pick, ?STATS, quick maps" },
     { id: "fun", group: "GAMEPLAY", label: "Fun", desc: "Item Popup Redeemer, rare sets & comic kill popups" },
-    { id: "shell_helper", group: "STUDIO", label: "Shell Helper", desc: "Item Organizer, Loadout Saver, Account Switcher & Population Info" },
+    { id: "shell_helper", group: "UTILITY", label: "Shell Helper", desc: "Item Organizer, Loadout Saver, Account Switcher & Population Info" },
     { id: "friends", group: "SOCIAL", label: "Friends", desc: "Direct friend chat & messaging — credits to saad" },
     { id: "spotify", group: "STUDIO", label: "Spotify", desc: "Link Spotify playlists/tracks, in-game mini-player & media keys" },
     { id: "themes", group: "STUDIO", label: "Themes", desc: "Minimal presets, custom .css/.json themes & wallpapers" },
