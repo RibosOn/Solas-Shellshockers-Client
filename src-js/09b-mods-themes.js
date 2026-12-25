@@ -6,8 +6,8 @@ window.SolasThemes = (function () {
   const WP_KEY = "solas-theme-wallpaper-v1";
 
   const PRESETS = {
-    lunar_midnight: {
-      name: "Lunar Midnight",
+    solas_midnight: {
+      name: "Solas Midnight",
       vars: {
         bg: "rgba(10, 14, 22, 0.92)",
         sidebar: "rgba(8, 11, 18, 0.90)",
@@ -26,8 +26,8 @@ window.SolasThemes = (function () {
         blur: "22px"
       }
     },
-    lunar_frost: {
-      name: "Lunar Frost",
+    solas_frost: {
+      name: "Solas Frost",
       vars: {
         bg: "rgba(11, 17, 28, 0.88)",
         sidebar: "rgba(9, 14, 24, 0.86)",
@@ -46,8 +46,8 @@ window.SolasThemes = (function () {
         blur: "24px"
       }
     },
-    lunar_eclipse: {
-      name: "Lunar Eclipse",
+    solas_eclipse: {
+      name: "Solas Eclipse",
       vars: {
         bg: "rgba(12, 10, 22, 0.92)",
         sidebar: "rgba(9, 8, 18, 0.90)",
@@ -270,7 +270,7 @@ window.SolasThemes = (function () {
 
   function defaultState() {
     return {
-      preset: "lunar_midnight",
+      preset: "solas_midnight",
       customVars: {},
       bgOpacity: 1,
       wallpaperOpacity: 0.35,
@@ -344,7 +344,7 @@ window.SolasThemes = (function () {
   }
 
   function effectiveVars() {
-    const base = (PRESETS[state.preset] || PRESETS.lunar_midnight || PRESETS.obsidian).vars;
+    const base = (PRESETS[state.preset] || PRESETS.solas_midnight || PRESETS.obsidian).vars;
     return Object.assign({}, base, state.customVars || {});
   }
 

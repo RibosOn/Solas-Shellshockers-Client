@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.7.0
+// @version      1.7.1
 // @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine with Anti-Cheat, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Loadout Saver, Friends Chat, Motion Blur, Skin Visualizer, Item Organizer, Account Switcher, and Fun Tools.
 // @author       Lanrad
 // @license      MIT
@@ -94,7 +94,7 @@ const __SOLAS_SUN_ICON__ = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAA
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "1.7.0";
+const SH_CORE_VER = "1.7.1";
 window.SH_VERSION = SH_CORE_VER;
 
 window.__shCopyText = function (text) {
@@ -319,7 +319,7 @@ window.__shSkinVisualizer = false;
   } catch (_) {}
 })();
 
-// Lunar-style Loading Splash + Required Attribution
+// Solas Loading Splash + Required Attribution
 (function initBootSplash() {
   if (typeof document === "undefined" || !document.documentElement) return;
   if (document.getElementById("solas-boot-splash")) return;
@@ -335,15 +335,15 @@ window.__shSkinVisualizer = false;
     "transition:opacity 0.28s cubic-bezier(0.16,1,0.3,1)", "opacity:1", "pointer-events:auto"
   ].join(";");
 
-  const lunarCrescent = `<svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="rgba(56,189,248,0.28)" stroke-width="1.5"/><path d="M29.8 11.4A13.6 13.6 0 1 0 36.6 31.2A10.8 10.8 0 1 1 29.8 11.4Z" fill="#38bdf8"/><path d="M31.5 14.5L32.8 18.2L36.5 19.5L32.8 20.8L31.5 24.5L30.2 20.8L26.5 19.5L30.2 18.2L31.5 14.5Z" fill="#e0f2fe"/></svg>`;
+  const solasEmblem = `<svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="rgba(56,189,248,0.28)" stroke-width="1.5"/><path d="M29.8 11.4A13.6 13.6 0 1 0 36.6 31.2A10.8 10.8 0 1 1 29.8 11.4Z" fill="#38bdf8"/><path d="M31.5 14.5L32.8 18.2L36.5 19.5L32.8 20.8L31.5 24.5L30.2 20.8L26.5 19.5L30.2 18.2L31.5 14.5Z" fill="#e0f2fe"/></svg>`;
   splash.innerHTML = `
     <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 40px;border-radius:18px;background:rgba(12,16,26,0.78);border:1px solid rgba(148,163,184,0.16);box-shadow:0 32px 90px rgba(0,0,0,0.75),0 0 40px rgba(56,189,248,0.10),inset 0 1px 0 rgba(255,255,255,0.08);backdrop-filter:blur(20px);">
-      <div style="width:68px;height:68px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%, rgba(56,189,248,0.22), rgba(15,23,42,0.85));border:1px solid rgba(56,189,248,0.38);box-shadow:0 12px 32px rgba(56,189,248,0.18);">${lunarCrescent}</div>
+      <div style="width:68px;height:68px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%, rgba(56,189,248,0.22), rgba(15,23,42,0.85));border:1px solid rgba(56,189,248,0.38);box-shadow:0 12px 32px rgba(56,189,248,0.18);">${solasEmblem}</div>
       <div style="display:flex;align-items:center;gap:9px;">
         <span style="font-size:20px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;color:#f8fafc;">SOLAS CLIENT</span>
         <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.40);color:#7dd3fc;font-family:'JetBrains Mono',Consolas,monospace;">v${SH_CORE_VER}</span>
       </div>
-      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing Rust/WASM Engine, Laptop Frame Pacer &amp; Lunar UI...</div>
+      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing Rust/WASM Engine, Laptop Frame Pacer &amp; Solas UI...</div>
       <div style="width:min(310px,74vw);height:5px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden;">
         <div id="solas-splash-bar" style="width:36%;height:100%;border-radius:999px;background:linear-gradient(90deg,#0284c7,#38bdf8,#bae6fd);transition:width 0.35s cubic-bezier(0.16,1,0.3,1);"></div>
       </div>
@@ -12922,22 +12922,22 @@ copies or substantial portions of the Software.
   }
 })();
 
-// ===== 08c-mods-lunar-pack.js =====
-// 08c-mods-lunar-pack.js — Lunar Client Inspired PvP HUD, Combat Clarity, Utility & Laptop QoL Mod Pack
+// ===== 08c-mods-hud-pack.js =====
+// 08c-mods-hud-pack.js — Solas PvP HUD, Combat Clarity, Utility & Laptop QoL Mod Pack
 
 (function () {
   "use strict";
   const R = window.ShellHelperRegistry;
   if (!R) return;
 
-  const POS_KEY = "solas-lunar-hud-pos-v1";
+  const POS_KEY = "solas-hud-pos-v1";
   let savedPositions = window.__shLSJson ? (window.__shLSJson(POS_KEY, {}) || {}) : {};
   const widgets = new Map(); // id -> { el, defPos }
   let hudEditMode = false;
   let sharedCssEl = null;
 
   function savePositions() {
-    if (window.__shLSWrite) window.__shLSWrite(POS_KEY, JSON.stringify(savedPositions), "lunar.hud.pos");
+    if (window.__shLSWrite) window.__shLSWrite(POS_KEY, JSON.stringify(savedPositions), "solas.hud.pos");
   }
 
   function isEditable(el) {
@@ -12967,9 +12967,9 @@ copies or substantial portions of the Software.
     const p = document.head || document.documentElement;
     if (!p) return;
     sharedCssEl = document.createElement("style");
-    sharedCssEl.id = "solas-lunar-hud-css";
+    sharedCssEl.id = "solas-hud-pack-css";
     sharedCssEl.textContent = `
-      @keyframes solasLunarChroma {
+      @keyframes solasHudChroma {
         0% { color: #38bdf8; border-color: rgba(56, 189, 248, 0.55); }
         33% { color: #a78bfa; border-color: rgba(167, 139, 250, 0.55); }
         66% { color: #34d399; border-color: rgba(52, 211, 153, 0.55); }
@@ -13002,7 +13002,7 @@ copies or substantial portions of the Software.
       }
       .solas-lhud:active { cursor: grabbing; }
       .solas-lhud.chroma {
-        animation: solasLunarChroma 5s linear infinite;
+        animation: solasHudChroma 5s linear infinite;
       }
       @media (prefers-reduced-motion: reduce) {
         .solas-lhud.chroma { animation: none; }
@@ -13071,7 +13071,7 @@ copies or substantial portions of the Software.
         background: currentColor;
         opacity: 0.85;
       }
-      #solas-lunar-edit-bar {
+      #solas-hud-edit-bar {
         position: fixed;
         top: 14px;
         left: 50%;
@@ -13091,7 +13091,7 @@ copies or substantial portions of the Software.
         box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
         backdrop-filter: blur(16px);
       }
-      #solas-lunar-edit-bar button {
+      #solas-hud-edit-bar button {
         height: 24px;
         padding: 0 10px;
         border-radius: 999px;
@@ -13102,7 +13102,7 @@ copies or substantial portions of the Software.
         font-weight: 600;
         cursor: pointer;
       }
-      #solas-lunar-edit-bar button.primary {
+      #solas-hud-edit-bar button.primary {
         background: var(--solas-accent, #38bdf8);
         border-color: var(--solas-accent, #38bdf8);
         color: var(--solas-accent-ink, #04131c);
@@ -13184,20 +13184,20 @@ copies or substantial portions of the Software.
     widgets.forEach(({ el }) => {
       if (el && el.classList) el.classList.toggle("edit-highlight", hudEditMode);
     });
-    let bar = document.getElementById("solas-lunar-edit-bar");
+    let bar = document.getElementById("solas-hud-edit-bar");
     if (hudEditMode && document.body) {
       ensureSharedHudCss();
       if (typeof window.__shCloseGui === "function") window.__shCloseGui();
       if (!bar) {
         bar = document.createElement("div");
-        bar.id = "solas-lunar-edit-bar";
-        bar.innerHTML = `<span>LUNAR HUD EDITOR — Drag any Solas HUD widget to reposition</span><button type="button" id="solas-lhud-reset-all">Reset Positions</button><button type="button" class="primary" id="solas-lhud-done">Done</button>`;
+        bar.id = "solas-hud-edit-bar";
+        bar.innerHTML = `<span>SOLAS HUD EDITOR — Drag any Solas HUD widget to reposition</span><button type="button" id="solas-lhud-reset-all">Reset Positions</button><button type="button" class="primary" id="solas-lhud-done">Done</button>`;
         document.body.appendChild(bar);
         bar.querySelector("#solas-lhud-reset-all").onclick = () => {
           savedPositions = {};
           savePositions();
           widgets.forEach(({ el, defPos }, wid) => applyWidgetPosition(wid, el, defPos));
-          if (window.__shToast) window.__shToast("Reset all Lunar HUD widget positions.", { type: "ok" });
+          if (window.__shToast) window.__shToast("Reset all Solas HUD widget positions.", { type: "ok" });
         };
         bar.querySelector("#solas-lhud-done").onclick = () => {
           setHudEditMode(false);
@@ -13209,7 +13209,7 @@ copies or substantial portions of the Software.
     }
   }
 
-  window.SolasLunarHud = {
+  window.SolasHudPack = {
     isEditMode: () => hudEditMode,
     setEditMode: setHudEditMode,
     resetPositions() {
@@ -13255,7 +13255,7 @@ copies or substantial portions of the Software.
   }, true);
 
   // ===========================================================================
-  // 1. Lunar Keystrokes HUD (hud_stats)
+  // 1. Keystrokes HUD (hud_stats)
   // ===========================================================================
   let ksEl = null;
   let ksTimer = null;
@@ -13263,7 +13263,7 @@ copies or substantial portions of the Software.
 
   function syncKeystrokesVisual() {
     if (!ksEl) return;
-    const mod = R.getMod("lunar-keystrokes");
+    const mod = R.getMod("solas-keystrokes");
     if (!mod) return;
     const v = mod.values || {};
     ksEl.style.setProperty("--lhud-bg-op", String(Number(v.bgOpacity ?? 0.78)));
@@ -13313,15 +13313,15 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-keystrokes",
+    id: "solas-keystrokes",
     section: "hud_stats",
-    name: "Lunar Keystrokes HUD",
-    description: "Classic Lunar Client draggable WASD, LMB/RMB (with live CPS), and Spacebar press display.",
+    name: "Keystrokes HUD",
+    description: "Draggable WASD, LMB/RMB (with live CPS), and Spacebar press display.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
       { key: "showCps", label: "Show Live CPS on LMB / RMB", type: "bool", def: true },
-      { key: "chroma", label: "Lunar Chroma Accent Cycle", type: "bool", def: false },
+      { key: "chroma", label: "Chroma Accent Cycle", type: "bool", def: false },
       { key: "scale", label: "Widget Scale", type: "range", min: 0.7, max: 1.5, step: 0.05, def: 1 },
       { key: "bgOpacity", label: "Background Opacity", type: "range", min: 0.2, max: 1, step: 0.05, def: 0.78 }
     ],
@@ -13369,7 +13369,7 @@ copies or substantial portions of the Software.
 
   function renderCpsHud() {
     if (!cpsEl) return;
-    const mod = R.getMod("lunar-cps-counter");
+    const mod = R.getMod("solas-cps-counter");
     const v = (mod && mod.values) || {};
     const c = currentCps();
     cpsEl.style.setProperty("--lhud-bg-op", String(Number(v.bgOpacity ?? 0.78)));
@@ -13379,10 +13379,10 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-cps-counter",
+    id: "solas-cps-counter",
     section: "hud_stats",
     name: "CPS Counter HUD",
-    description: "Draggable Lunar-style Left & Right click-per-second counter with session peak tracker.",
+    description: "Draggable Left & Right click-per-second counter with session peak tracker.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
@@ -13413,7 +13413,7 @@ copies or substantial portions of the Software.
 
   function renderFpsGraph() {
     if (!fgEl) return;
-    const mod = R.getMod("lunar-fps-graph");
+    const mod = R.getMod("solas-fps-graph");
     const v = (mod && mod.values) || {};
     fgEl.style.setProperty("--lhud-bg-op", String(Number(v.bgOpacity ?? 0.8)));
     const fm = window.__shFrameMetrics;
@@ -13452,10 +13452,10 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-fps-graph",
+    id: "solas-fps-graph",
     section: "hud_stats",
     name: "FPS & Frametime Graph",
-    description: "Real-time Lunar sparkline showing live FPS, 1% Low FPS, and frametime stability (ms) for tuning laptop uncapping.",
+    description: "Real-time sparkline showing live FPS, 1% Low FPS, and frametime stability (ms) for tuning laptop uncapping.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
@@ -13524,7 +13524,7 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-multikill-feed",
+    id: "solas-multikill-feed",
     section: "hud_stats",
     name: "Multi-Kill & Life Counter",
     description: "Displays rapid multi-kill callout banners (Double to Godlike) plus a draggable Current Life Kills & KPM pill.",
@@ -13540,7 +13540,7 @@ copies or substantial portions of the Software.
       updateMkPill();
       if (!mkOffKill && typeof window.__shOnKillEvent === "function") {
         mkOffKill = window.__shOnKillEvent((killer, victim) => {
-          const mod = R.getMod("lunar-multikill-feed");
+          const mod = R.getMod("solas-multikill-feed");
           if (!mod || !mod.enabled) return;
           if (victim && victim.isMe) {
             mkLifeKills = 0;
@@ -13581,7 +13581,7 @@ copies or substantial portions of the Software.
 
   function renderClockHud() {
     if (!clkEl) return;
-    const mod = R.getMod("lunar-clock-hud");
+    const mod = R.getMod("solas-clock-hud");
     const v = (mod && mod.values) || {};
     const d = new Date();
     let h = d.getHours();
@@ -13603,10 +13603,10 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-clock-hud",
+    id: "solas-clock-hud",
     section: "hud_stats",
     name: "Clock & Session Timer",
-    description: "Classic Lunar Client draggable real-time clock with optional seconds and play-session elapsed timer.",
+    description: "Draggable real-time clock with optional seconds and play-session elapsed timer.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
@@ -13649,10 +13649,10 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-memory-hud",
+    id: "solas-memory-hud",
     section: "hud_stats",
     name: "Memory & Battery HUD",
-    description: "Classic Lunar Client memory usage pill paired with display Hz and laptop AC/Battery power state.",
+    description: "Compact memory usage pill paired with display Hz and laptop AC/Battery power state.",
     defaultEnabled: false,
     defaultBind: "",
     onEnable() {
@@ -13706,10 +13706,10 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-server-hud",
+    id: "solas-server-hud",
     section: "hud_stats",
     name: "Server, Map & Lobby Pill",
-    description: "Classic Lunar Client Server Address widget showing active Map, Mirror, Player Count, and 1-click Copy Lobby Code.",
+    description: "Server Address widget showing active Map, Mirror, Player Count, and 1-click Copy Lobby Code.",
     defaultEnabled: false,
     defaultBind: "",
     onEnable() {
@@ -13734,7 +13734,7 @@ copies or substantial portions of the Software.
 
   function renderAmmoBar() {
     if (!ammoWrap) return;
-    const mod = R.getMod("lunar-ammo-bar");
+    const mod = R.getMod("solas-ammo-bar");
     const v = (mod && mod.values) || {};
     const ammoEl = document.getElementById("ammo");
     const inMatch = !!(document.pointerLockElement || (window.__shState && window.__shState.inPlay));
@@ -13763,7 +13763,7 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-ammo-bar",
+    id: "solas-ammo-bar",
     section: "hud_stats",
     name: "Crosshair Ammo Bar",
     description: "Sleek centered ammo progress bar beneath your crosshair that turns amber on low magazine and crimson when empty.",
@@ -13806,7 +13806,7 @@ copies or substantial portions of the Software.
   let hmHideTimer = null;
 
   function flashHitMarker(isKill) {
-    const mod = R.getMod("lunar-hitmarker");
+    const mod = R.getMod("solas-hitmarker");
     if (!mod || !mod.enabled || !document.body) return;
     const v = mod.values || {};
     const sz = Number(v.size) || 22;
@@ -13814,7 +13814,7 @@ copies or substantial portions of the Software.
     const col = isKill ? (v.killColor || "#f43f5e") : (v.hitColor || "#38bdf8");
     if (!hmEl || !hmEl.isConnected) {
       hmEl = document.createElement("div");
-      hmEl.id = "solas-lunar-hitmarker";
+      hmEl.id = "solas-hitmarker";
       hmEl.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483050;pointer-events:none;opacity:0;transition:opacity 90ms ease,transform 90ms ease;";
       document.body.appendChild(hmEl);
     }
@@ -13833,7 +13833,7 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-hitmarker",
+    id: "solas-hitmarker",
     section: "combat",
     name: "Custom Kill & Hit Marker",
     description: "Crisp center-screen SVG X marker flashing on eliminations with customizable color, size, thickness, and duration.",
@@ -13869,7 +13869,7 @@ copies or substantial portions of the Software.
   });
 
   // ===========================================================================
-  // 10. Toggle ADS / Auto-Run (combat — classic Lunar ToggleSprint comfort mod)
+  // 10. Toggle ADS / Auto-Run (combat comfort mod)
   // ===========================================================================
   let tsEl = null;
   let tsAutoRun = false;
@@ -13885,7 +13885,7 @@ copies or substantial portions of the Software.
 
   function renderToggleSprintHud() {
     if (!tsEl) return;
-    const mod = R.getMod("lunar-toggle-sprint");
+    const mod = R.getMod("solas-toggle-sprint");
     const v = (mod && mod.values) || {};
     const status = tsAutoRun ? "Auto-Run: ON" : "Auto-Run: Standby";
     const keyLbl = R.formatKeyCode(v.runKey || "KeyR");
@@ -13893,7 +13893,7 @@ copies or substantial portions of the Software.
   }
 
   function onTsKeyDown(e) {
-    const mod = R.getMod("lunar-toggle-sprint");
+    const mod = R.getMod("solas-toggle-sprint");
     if (!mod || !mod.enabled) return;
     if (e.repeat || isEditable(e.target) || (window.__shIsGuiOpen && window.__shIsGuiOpen())) return;
     if (e.code === "Escape" || e.code === "KeyS") {
@@ -13911,10 +13911,10 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-toggle-sprint",
+    id: "solas-toggle-sprint",
     section: "combat",
-    name: "Toggle Auto-Run (Lunar)",
-    description: "Classic Lunar Client ToggleSprint comfort mod: press a hotkey once to hold forward movement (W); auto-releases on S, Esc, or menu.",
+    name: "Toggle Auto-Run",
+    description: "Comfort movement mod: press a hotkey once to hold forward movement (W); auto-releases on S, Esc, or menu.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
@@ -13969,7 +13969,7 @@ copies or substantial portions of the Software.
 
   function tickLowHp() {
     if (!lowHpEl) return;
-    const mod = R.getMod("lunar-low-hp-alert");
+    const mod = R.getMod("solas-low-hp-alert");
     if (!mod || !mod.enabled) return;
     const v = mod.values || {};
     const hpNode = document.getElementById("healthHp");
@@ -13989,7 +13989,7 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-low-hp-alert",
+    id: "solas-low-hp-alert",
     section: "combat",
     name: "Low-HP Screen Vignette",
     description: "Subtle crimson peripheral edge glow and optional gentle pulse cue when your egg drops below your HP threshold.",
@@ -14057,7 +14057,7 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-sens-calc",
+    id: "solas-sens-calc",
     section: "combat",
     name: "Sensitivity & DPI Converter",
     description: "Convert your Valorant, CS2, Apex, Overwatch, or Fortnite mouse sensitivity into cm/360 and apply it to Shell Shockers.",
@@ -14109,12 +14109,12 @@ copies or substantial portions of the Software.
   });
 
   // ===========================================================================
-  // 13. Fullbright & Map Clarity (world — classic Lunar Fullbright)
+  // 13. Fullbright & Map Clarity (world)
   // ===========================================================================
   function applyFullbright() {
-    const mod = R.getMod("lunar-fullbright");
+    const mod = R.getMod("solas-fullbright");
     if (!mod || !mod.enabled) {
-      setScopedStyle("solas-lunar-fullbright-css", "");
+      setScopedStyle("solas-fullbright-css", "");
       return;
     }
     const v = mod.values || {};
@@ -14123,14 +14123,14 @@ copies or substantial portions of the Software.
     const s = Number(v.saturate) || 1.12;
     const warm = Number(v.warmth) || 0;
     const filter = `brightness(${b}) contrast(${c}) saturate(${s})` + (warm > 0 ? ` sepia(${(warm / 100).toFixed(2)})` : "");
-    setScopedStyle("solas-lunar-fullbright-css", `#rustCanvas, #canvas { filter: ${filter} !important; }`);
+    setScopedStyle("solas-fullbright-css", `#rustCanvas, #canvas { filter: ${filter} !important; }`);
   }
 
   R.registerMod({
-    id: "lunar-fullbright",
+    id: "solas-fullbright",
     section: "world",
     name: "Fullbright & Map Clarity",
-    description: "Classic Lunar Client Fullbright: lifts dark corners and boosts map color clarity with zero FPS penalty.",
+    description: "Lifts dark corners and boosts map color clarity with zero FPS penalty.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
@@ -14140,11 +14140,11 @@ copies or substantial portions of the Software.
       { key: "warmth", label: "Eye-Care Warm Tint (%)", type: "range", min: 0, max: 35, step: 1, def: 0 }
     ],
     onEnable: applyFullbright,
-    onDisable: () => setScopedStyle("solas-lunar-fullbright-css", ""),
+    onDisable: () => setScopedStyle("solas-fullbright-css", ""),
     onSettingChange: applyFullbright,
     renderCustomPanel(container, mod) {
       const presets = [
-        ["Lunar Clear", { brightness: 1.22, contrast: 1.06, saturate: 1.12, warmth: 0 }],
+        ["Solas Clear", { brightness: 1.22, contrast: 1.06, saturate: 1.12, warmth: 0 }],
         ["Competitive Vibrance", { brightness: 1.12, contrast: 1.12, saturate: 1.42, warmth: 0 }],
         ["High Contrast", { brightness: 1.16, contrast: 1.24, saturate: 1.16, warmth: 0 }],
         ["Eye-Care Warm", { brightness: 1.04, contrast: 1.02, saturate: 1.0, warmth: 18 }]
@@ -14167,7 +14167,7 @@ copies or substantial portions of the Software.
   });
 
   // ===========================================================================
-  // 14. Auto-GG & Quick Chat Macros (automation — classic Lunar AutoGG)
+  // 14. Auto-GG & Quick Chat Macros (automation)
   // ===========================================================================
   let lastMacroSentAt = 0;
 
@@ -14192,7 +14192,7 @@ copies or substantial portions of the Software.
   }
 
   function onMacroKeyDown(e) {
-    const mod = R.getMod("lunar-auto-gg");
+    const mod = R.getMod("solas-auto-gg");
     if (!mod || !mod.enabled || e.repeat || isEditable(e.target) || (window.__shIsGuiOpen && window.__shIsGuiOpen())) return;
     const v = mod.values || {};
     if (e.code === "Numpad1" || (e.altKey && e.code === "Digit1")) { e.preventDefault(); sendQuickChatMessage(v.macro1 || "GG!"); }
@@ -14202,10 +14202,10 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-auto-gg",
+    id: "solas-auto-gg",
     section: "automation",
     name: "Auto-GG & Quick Chat Macros",
-    description: "Classic Lunar Client AutoGG & fair-play Quick Chat macros (Alt+1..4 or Numpad 1..4) with built-in anti-spam cooldown.",
+    description: "Automatic end-of-match GG & fair-play Quick Chat macros (Alt+1..4 or Numpad 1..4) with built-in anti-spam cooldown.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
@@ -14236,12 +14236,12 @@ copies or substantial portions of the Software.
   });
 
   // ===========================================================================
-  // 15. Nick Hider / Streamer Privacy (hud_stats — classic Lunar Nick Hider)
+  // 15. Nick Hider / Streamer Privacy (hud_stats)
   // ===========================================================================
   let nickTimer = null;
 
   function applyNickHider() {
-    const mod = R.getMod("lunar-nick-hider");
+    const mod = R.getMod("solas-nick-hider");
     if (!mod || !mod.enabled) return;
     const realName = (window.__shState && window.__shState.myName) || "";
     const alias = String((mod.values && mod.values.alias) || "SolasPlayer").trim() || "SolasPlayer";
@@ -14270,10 +14270,10 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-nick-hider",
+    id: "solas-nick-hider",
     section: "hud_stats",
     name: "Nick Hider (Streamer Privacy)",
-    description: "Classic Lunar Client Nick Hider: masks your own username across menus, leaderboard, and chat with a custom alias.",
+    description: "Streamer privacy mode: masks your own username across menus, leaderboard, and chat with a custom alias.",
     defaultEnabled: false,
     defaultBind: "",
     settings: [
@@ -14300,7 +14300,7 @@ copies or substantial portions of the Software.
   let mixerSavedVol = null;
 
   function applyAudioMixerVolume() {
-    const mod = R.getMod("lunar-audio-mixer");
+    const mod = R.getMod("solas-audio-mixer");
     if (!mod || !mod.enabled) return;
     const B = window.BAWK;
     if (!B) return;
@@ -14319,7 +14319,7 @@ copies or substantial portions of the Software.
   }
 
   R.registerMod({
-    id: "lunar-audio-mixer",
+    id: "solas-audio-mixer",
     section: "shell_helper",
     name: "Audio Focus & Quick Mute",
     description: "Quick master mute toggle, automatic mute when alt-tabbed/minimized, and smooth live master audio slider.",
@@ -14364,7 +14364,7 @@ copies or substantial portions of the Software.
   });
 
   // ===========================================================================
-  // 17. Lobby & Mirror Bookmarks (shell_helper — Lunar Waypoints style)
+  // 17. Lobby & Mirror Bookmarks (shell_helper)
   // ===========================================================================
   const BM_KEY = "solas-lobby-bookmarks-v1";
   function loadBookmarks() {
@@ -14372,11 +14372,11 @@ copies or substantial portions of the Software.
     return Array.isArray(arr) ? arr : [];
   }
   function saveBookmarks(arr) {
-    if (window.__shLSWrite) window.__shLSWrite(BM_KEY, JSON.stringify(arr), "lunar.bookmarks");
+    if (window.__shLSWrite) window.__shLSWrite(BM_KEY, JSON.stringify(arr), "solas.bookmarks");
   }
 
   R.registerMod({
-    id: "lunar-lobby-bookmarks",
+    id: "solas-lobby-bookmarks",
     section: "shell_helper",
     name: "Lobby & Mirror Bookmarks",
     description: "Save favorite private lobby codes and Shell Shockers mirrors with custom names for 1-click joining and copying.",
@@ -15590,8 +15590,8 @@ window.SolasThemes = (function () {
   const WP_KEY = "solas-theme-wallpaper-v1";
 
   const PRESETS = {
-    lunar_midnight: {
-      name: "Lunar Midnight",
+    solas_midnight: {
+      name: "Solas Midnight",
       vars: {
         bg: "rgba(10, 14, 22, 0.92)",
         sidebar: "rgba(8, 11, 18, 0.90)",
@@ -15610,8 +15610,8 @@ window.SolasThemes = (function () {
         blur: "22px"
       }
     },
-    lunar_frost: {
-      name: "Lunar Frost",
+    solas_frost: {
+      name: "Solas Frost",
       vars: {
         bg: "rgba(11, 17, 28, 0.88)",
         sidebar: "rgba(9, 14, 24, 0.86)",
@@ -15630,8 +15630,8 @@ window.SolasThemes = (function () {
         blur: "24px"
       }
     },
-    lunar_eclipse: {
-      name: "Lunar Eclipse",
+    solas_eclipse: {
+      name: "Solas Eclipse",
       vars: {
         bg: "rgba(12, 10, 22, 0.92)",
         sidebar: "rgba(9, 8, 18, 0.90)",
@@ -15854,7 +15854,7 @@ window.SolasThemes = (function () {
 
   function defaultState() {
     return {
-      preset: "lunar_midnight",
+      preset: "solas_midnight",
       customVars: {},
       bgOpacity: 1,
       wallpaperOpacity: 0.35,
@@ -15928,7 +15928,7 @@ window.SolasThemes = (function () {
   }
 
   function effectiveVars() {
-    const base = (PRESETS[state.preset] || PRESETS.lunar_midnight || PRESETS.obsidian).vars;
+    const base = (PRESETS[state.preset] || PRESETS.solas_midnight || PRESETS.obsidian).vars;
     return Object.assign({}, base, state.customVars || {});
   }
 
@@ -19194,7 +19194,7 @@ window.SolasThemes = (function () {
       color: var(--solas-text, #ededf0); font-weight: 600;
     }
 
-    /* Lunar Client 3-Column Mod Grid & Elevated Tiles */
+    /* Solas 3-Column Mod Grid & Elevated Tiles */
     .sh-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
@@ -19237,10 +19237,10 @@ window.SolasThemes = (function () {
     .sh-card.pinned {
       border-color: var(--solas-border-hi, rgba(56, 189, 248, 0.48));
     }
-    .sh-lunar-top {
+    .sh-tile-top {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
     }
-    .sh-lunar-emblem {
+    .sh-tile-emblem {
       width: 34px; height: 34px; border-radius: 9px; flex: none;
       display: inline-flex; align-items: center; justify-content: center;
       background: rgba(0, 0, 0, 0.32);
@@ -19248,28 +19248,28 @@ window.SolasThemes = (function () {
       color: var(--solas-muted, #94a3b8);
       transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
     }
-    .sh-card.on .sh-lunar-emblem {
+    .sh-card.on .sh-tile-emblem {
       background: var(--solas-accent-soft, rgba(56, 189, 248, 0.18));
       border-color: var(--solas-accent, #38bdf8);
       color: var(--solas-accent, #38bdf8);
       box-shadow: 0 0 16px var(--solas-accent-soft, rgba(56, 189, 248, 0.25));
     }
-    .sh-lunar-tools {
+    .sh-tile-tools {
       display: inline-flex; align-items: center; gap: 4px;
     }
-    .sh-lunar-body {
+    .sh-tile-body {
       flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px;
     }
     .sh-card:not(.span-2) .sh-card-desc {
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
       line-clamp: 2; overflow: clip;
     }
-    .sh-lunar-actions {
+    .sh-tile-actions {
       display: flex !important; align-items: center !important; gap: 7px !important;
       width: 100% !important; min-width: 0 !important;
       margin-top: auto; padding-top: 2px;
     }
-    #sh-client-root .sh-lunar-toggle {
+    #sh-client-root .sh-tile-toggle {
       position: relative; flex: 1 1 0 !important; min-width: 0 !important;
       width: auto !important; height: 30px !important; padding: 0 10px !important; margin: 0 !important;
       border-radius: 7px !important;
@@ -19284,27 +19284,27 @@ window.SolasThemes = (function () {
       cursor: pointer; user-select: none;
       transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
     }
-    #sh-client-root .sh-lunar-toggle:hover {
+    #sh-client-root .sh-tile-toggle:hover {
       background: rgba(153, 27, 27, 0.36) !important;
       border-color: rgba(248, 113, 113, 0.50) !important;
     }
-    #sh-client-root .sh-lunar-toggle input {
+    #sh-client-root .sh-tile-toggle input {
       position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none;
     }
-    #sh-client-root .sh-lunar-toggle:has(input:focus-visible) {
+    #sh-client-root .sh-tile-toggle:has(input:focus-visible) {
       outline: 2px solid var(--solas-accent, #38bdf8); outline-offset: 2px;
     }
-    #sh-client-root .sh-lunar-toggle.is-on {
+    #sh-client-root .sh-tile-toggle.is-on {
       background: rgba(16, 185, 129, 0.20) !important;
       border-color: rgba(52, 211, 153, 0.52) !important;
       color: #6ee7b7 !important;
       box-shadow: 0 0 14px rgba(16, 185, 129, 0.16);
     }
-    #sh-client-root .sh-lunar-toggle.is-on:hover {
+    #sh-client-root .sh-tile-toggle.is-on:hover {
       background: rgba(16, 185, 129, 0.30) !important;
       border-color: rgba(52, 211, 153, 0.72) !important;
     }
-    #sh-client-root .sh-lunar-opt-btn {
+    #sh-client-root .sh-tile-opt-btn {
       width: auto !important; min-width: 0 !important; height: 30px !important;
       padding: 0 10px !important; margin: 0 !important; border-radius: 7px !important;
       border: 1px solid var(--solas-border, rgba(148, 163, 184, 0.20)) !important;
@@ -19318,7 +19318,7 @@ window.SolasThemes = (function () {
       cursor: pointer; flex: none !important;
       transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
     }
-    #sh-client-root .sh-lunar-opt-btn:hover, #sh-client-root .sh-lunar-opt-btn.open {
+    #sh-client-root .sh-tile-opt-btn:hover, #sh-client-root .sh-tile-opt-btn.open {
       background: var(--solas-accent-soft, rgba(56, 189, 248, 0.16)) !important;
       border-color: var(--solas-border-hi, rgba(56, 189, 248, 0.44)) !important;
       color: var(--solas-accent, #38bdf8) !important;
@@ -19437,16 +19437,16 @@ window.SolasThemes = (function () {
     .sh-bind:hover { border-color: var(--solas-border-hi); color: var(--solas-text); background: rgba(255, 255, 255, 0.05); }
     .sh-bind.bound { color: var(--solas-accent, #ededf0); border-color: var(--solas-border-hi); }
     .sh-bind.recording { border-color: var(--solas-accent); color: var(--solas-accent); animation: solasPulseBind 1s infinite; }
-    .sh-gear:not(.sh-lunar-opt-btn), .sh-pin {
+    .sh-gear:not(.sh-tile-opt-btn), .sh-pin {
       width: 25px !important; height: 25px !important; padding: 0 !important; border-radius: 6px;
       border: 1px solid transparent; background: transparent;
       color: var(--solas-dim, #5e5e69); cursor: pointer; flex: none;
       display: inline-flex; align-items: center; justify-content: center;
       transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .sh-gear:not(.sh-lunar-opt-btn) { color: var(--solas-muted, #9a9aa6); }
-    .sh-gear:not(.sh-lunar-opt-btn):hover, .sh-pin:hover { background: rgba(255, 255, 255, 0.065); color: var(--solas-text, #ededf0); border-color: var(--solas-border); }
-    .sh-gear:not(.sh-lunar-opt-btn).open, .sh-pin.active {
+    .sh-gear:not(.sh-tile-opt-btn) { color: var(--solas-muted, #9a9aa6); }
+    .sh-gear:not(.sh-tile-opt-btn):hover, .sh-pin:hover { background: rgba(255, 255, 255, 0.065); color: var(--solas-text, #ededf0); border-color: var(--solas-border); }
+    .sh-gear:not(.sh-tile-opt-btn).open, .sh-pin.active {
       background: var(--solas-accent-soft, rgba(255, 255, 255, 0.12));
       color: var(--solas-accent, #ededf0);
       border-color: var(--solas-border-hi, rgba(255, 255, 255, 0.2));
@@ -19738,7 +19738,7 @@ window.SolasThemes = (function () {
     card.setAttribute("data-mod-id", mod.id);
 
     const emblem = document.createElement("div");
-    emblem.className = "sh-lunar-emblem";
+    emblem.className = "sh-tile-emblem";
     emblem.innerHTML = SOLAS_ICONS[mod.section] || SOLAS_ICONS.logo;
 
     const pinBtn = typeof R.togglePin === "function" ? document.createElement("button") : null;
@@ -19771,7 +19771,7 @@ window.SolasThemes = (function () {
     if (hasDrawer) {
       gearBtn = document.createElement("button");
       gearBtn.type = "button";
-      gearBtn.className = "sh-gear sh-lunar-opt-btn" + (isExpanded ? " open" : "");
+      gearBtn.className = "sh-gear sh-tile-opt-btn" + (isExpanded ? " open" : "");
       gearBtn.innerHTML = `${SOLAS_ICONS.sliders}<span>${isExpanded ? "DONE" : "OPTIONS"}</span>`;
       gearBtn.title = isExpanded ? "Collapse settings" : "Configure mod options";
       gearBtn.onclick = () => {
@@ -19784,7 +19784,7 @@ window.SolasThemes = (function () {
     const pinBadge = pinned ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">PINNED</span>` : "";
 
     if (spanFull) {
-      // Lunar Expanded Options Header Layout
+      // Expanded Options Header Layout
       const row = document.createElement("div");
       row.className = "sh-card-row";
       row.appendChild(emblem);
@@ -19819,21 +19819,21 @@ window.SolasThemes = (function () {
       }
       card.appendChild(row);
     } else {
-      // Iconic Lunar Client Square Mod Tile Layout
+      // Solas Mod Tile Layout
       const top = document.createElement("div");
-      top.className = "sh-lunar-top";
+      top.className = "sh-tile-top";
       const tools = document.createElement("div");
-      tools.className = "sh-lunar-tools";
+      tools.className = "sh-tile-tools";
       if (pinBtn) tools.appendChild(pinBtn);
       tools.appendChild(bindBtn);
       top.append(emblem, tools);
 
       const body = document.createElement("div");
-      body.className = "sh-lunar-body";
+      body.className = "sh-tile-body";
       body.innerHTML = `<div class="sh-card-title"><span>${mod.name}</span>${pinBadge}</div><div class="sh-card-desc">${mod.description}</div>`;
 
       const actions = document.createElement("div");
-      actions.className = "sh-lunar-actions";
+      actions.className = "sh-tile-actions";
       if (mod.kind === "action") {
         const actBtn = document.createElement("button");
         actBtn.type = "button";
@@ -19844,10 +19844,10 @@ window.SolasThemes = (function () {
         actions.appendChild(actBtn);
       } else {
         const tog = document.createElement("label");
-        tog.className = "sh-lunar-toggle" + (mod.enabled ? " is-on" : "");
-        tog.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-lunar-tog-lbl">${mod.enabled ? "ENABLED" : "DISABLED"}</span>`;
+        tog.className = "sh-tile-toggle" + (mod.enabled ? " is-on" : "");
+        tog.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-tile-tog-lbl">${mod.enabled ? "ENABLED" : "DISABLED"}</span>`;
         const inp = tog.querySelector("input");
-        const lbl = tog.querySelector(".sh-lunar-tog-lbl");
+        const lbl = tog.querySelector(".sh-tile-tog-lbl");
         inp.onchange = (e) => {
           const next = e.target.checked;
           card.classList.toggle("on", next);
@@ -20530,18 +20530,18 @@ window.SolasThemes = (function () {
 
     const foot = document.createElement("div");
     foot.className = "sh-sidebar-foot";
-    const presetName = T && T.PRESETS && T.getState() ? ((T.PRESETS[T.getState().preset] && T.PRESETS[T.getState().preset].name) || "Custom") : "Lunar Midnight";
+    const presetName = T && T.PRESETS && T.getState() ? ((T.PRESETS[T.getState().preset] && T.PRESETS[T.getState().preset].name) || "Custom") : "Solas Midnight";
     foot.innerHTML = `
       <div class="sh-sidebar-meta"><span>Theme</span><strong style="color:var(--solas-accent);font-weight:600;">${presetName}</strong></div>
       <div style="display:flex;gap:5px;">
-        <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-sb-hud" style="flex:1;" title="Drag Lunar HUD overlays live">HUD Edit</button>
+        <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-sb-hud" style="flex:1;" title="Drag Solas HUD overlays live">HUD Edit</button>
         <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-themes" style="flex:1;" title="Open Theme Studio">Themes</button>
       </div>
       <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-collapse" style="width:100%;" title="Collapse expanded setting drawers">Collapse Open Options</button>
     `;
     foot.querySelector("#sh-sb-hud").onclick = () => {
-      if (window.SolasLunarHud && window.SolasLunarHud.getMountedIds().length > 0) {
-        window.SolasLunarHud.setEditMode(true);
+      if (window.SolasHudPack && window.SolasHudPack.getMountedIds().length > 0) {
+        window.SolasHudPack.setEditMode(true);
       } else {
         activeSection = "hud_stats";
         expandedCards.add("hud-customizer");
@@ -20676,7 +20676,7 @@ window.SolasThemes = (function () {
             <h3>Solas Profile Manager</h3>
             <button type="button" class="sh-btn sh-btn-xs" id="sh-prof-close">${SOLAS_ICONS.close}</button>
           </div>
-          <div style="font-size:11px;color:var(--solas-muted);">1-Click Hardware &amp; Lunar Quick Profiles:</div>
+          <div style="font-size:11px;color:var(--solas-muted);">1-Click Hardware &amp; Performance Quick Profiles:</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;" id="sh-prof-quick-row">
             <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" data-qp="laptop_smooth">Laptop Smooth Uncap</button>
             <button type="button" class="sh-btn sh-btn-xs" data-qp="laptop_battery">Laptop Quiet / Battery</button>
@@ -20735,7 +20735,7 @@ window.SolasThemes = (function () {
         const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
         const a = document.createElement("a");
         a.href = url;
-        a.download = `solas-profile-v${window.SH_VERSION || "1.6.0"}.json`;
+        a.download = `solas-profile-v${window.SH_VERSION || "1.7.1"}.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         if (window.__shToast) window.__shToast("Downloaded Solas profile backup.", { type: "ok" });
@@ -20778,7 +20778,7 @@ window.SolasThemes = (function () {
         <div id="sh-client-shell">
           <div id="solas-shell-wallpaper"></div>
           <div class="sh-topbar">
-            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "1.7.0"}</span></div>
+            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "1.7.1"}</span></div>
             <span class="sh-status-dot">${nativeLabel}</span>
             <div class="sh-tele-strip" id="sh-top-tele"></div>
             <div class="sh-search-wrap">
@@ -20787,7 +20787,7 @@ window.SolasThemes = (function () {
               <span class="sh-kbd-hint">/</span>
             </div>
             <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-top-update-btn" style="display:none;">Update</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-hud-btn" title="Edit Lunar & Game HUD Layout">${SOLAS_ICONS.hudEdit} HUD</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-hud-btn" title="Edit Solas & Game HUD Layout">${SOLAS_ICONS.hudEdit} HUD</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-top-fb-btn">${SOLAS_ICONS.feedback} Feedback</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-export-btn">Export</button>
             <button type="button" class="sh-btn sh-btn-sm" id="sh-import-btn">Profiles</button>
@@ -20823,8 +20823,8 @@ window.SolasThemes = (function () {
         }
       };
       rootEl.querySelector("#sh-top-hud-btn").onclick = () => {
-        if (window.SolasLunarHud && window.SolasLunarHud.getMountedIds().length > 0) {
-          window.SolasLunarHud.setEditMode(true);
+        if (window.SolasHudPack && window.SolasHudPack.getMountedIds().length > 0) {
+          window.SolasHudPack.setEditMode(true);
         } else {
           activeSection = "hud_stats";
           expandedCards.add("hud-customizer");

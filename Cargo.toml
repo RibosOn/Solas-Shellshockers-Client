@@ -1,6 +1,6 @@
 [package]
 name = "solasclient"
-version = "1.7.0"
+version = "1.7.1"
 edition = "2021"
 authors = ["Lanrad"]
 description = "Native Rust WebView2 launcher and fair-play mod client for Shell Shockers (Solas Client)"
