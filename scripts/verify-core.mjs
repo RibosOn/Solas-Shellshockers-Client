@@ -923,8 +923,8 @@ try {
 }
 assert.equal(hudParseCount, 1, `Expected identical HUD frame JSON to parse once, parsed ${hudParseCount} times`);
 
-// 15d. Verify native version bumped to 1.7.1
-assert.equal(sandbox.SH_VERSION, "1.7.1", "SH_VERSION must be 1.7.1");
+// 15d. Verify native version bumped to 1.7.2
+assert.equal(sandbox.SH_VERSION, "1.7.2", "SH_VERSION must be 1.7.2");
 
 // 15d-ii. Verify Health-Bar Mod (Utility / Shell Helper, credits flygOn LiTe)
 const hbMod = R.getMod("sh-health-bar");
@@ -1171,6 +1171,64 @@ const modTile = doc.getElementById("sh-client-shell").querySelector('[data-mod-i
 assert.ok(modTile && modTile.querySelector(".sh-tile-toggle") && modTile.querySelector(".sh-tile-emblem"), "Mod tile chrome (.sh-tile-toggle / .sh-tile-emblem) missing");
 assert.ok(!emojiRe.test(doc.getElementById("sh-client-root")._html), "Emoji found in Solas Client GUI!");
 doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+
+console.log("[verify] 18. Testing Browser Auto-Launcher mod (OFF by default, ON/OFF toggle, browser banner & native IPC)...");
+const bhMod = R.getMod("browser-app-launcher");
+assert.ok(bhMod, "Missing browser-app-launcher mod");
+assert.equal(bhMod.section, "automation", "browser-app-launcher must be in automation section");
+assert.equal(bhMod.defaultEnabled, false, "browser-app-launcher MUST be OFF by default");
+assert.equal(bhMod.enabled, false, "browser-app-launcher must start disabled");
+assert.ok(sandbox.SolasBrowserBridge, "window.SolasBrowserBridge missing");
+assert.equal(
+  sandbox.SolasBrowserBridge.buildProtocolUrl("https://shellshock.io/#room1"),
+  "solasclient://open?url=https%3A%2F%2Fshellshock.io%2F%23room1",
+  "buildProtocolUrl must encode valid HTTPS shellshock URL"
+);
+assert.equal(
+  sandbox.SolasBrowserBridge.buildProtocolUrl("javascript:alert(1)"),
+  "solasclient://open",
+  "buildProtocolUrl must reject non-HTTPS schemes"
+);
+
+const prevNativeBh = sandbox.__SH_NATIVE_CLIENT__;
+const prevIpcBh = sandbox.ipc;
+sandbox.__SH_NATIVE_CLIENT__ = null;
+R.setEnabled("browser-app-launcher", true, true);
+assert.ok(doc.getElementById("solas-browser-handoff"), "#solas-browser-handoff did not mount in browser mode");
+assert.ok(doc.getElementById("solas-browser-handoff-css"), "#solas-browser-handoff-css missing");
+R.setEnabled("browser-app-launcher", false, true);
+assert.equal(doc.getElementById("solas-browser-handoff"), null, "#solas-browser-handoff not cleaned up on disable");
+assert.equal(doc.getElementById("solas-browser-handoff-css"), null, "#solas-browser-handoff-css not cleaned up on disable");
+
+const bhIpcLog = [];
+sandbox.__SH_NATIVE_CLIENT__ = { version: "1.7.1", edition: "normal", platform: "windows-rust" };
+sandbox.ipc = { postMessage(m) { bhIpcLog.push(JSON.parse(m)); } };
+R.setEnabled("browser-app-launcher", true, true);
+assert.equal(doc.getElementById("solas-browser-handoff"), null, "Banner must not mount inside native desktop client");
+assert.ok(bhIpcLog.some((x) => x.cmd === "set_browser_detector" && x.enabled === true && x.autoLaunch === false && x.startup === false), "Missing ON IPC for browser-app-launcher");
+R.setValue("browser-app-launcher", "autoLaunch", true);
+assert.ok(bhIpcLog.some((x) => x.cmd === "set_browser_detector" && x.enabled === true && x.autoLaunch === true), "Missing setting-change IPC for autoLaunch");
+R.setEnabled("browser-app-launcher", false, true);
+assert.ok(bhIpcLog.some((x) => x.cmd === "set_browser_detector" && x.enabled === false && x.startup === false), "Missing OFF IPC for browser-app-launcher");
+R.setValue("browser-app-launcher", "autoLaunch", false);
+sandbox.__SH_NATIVE_CLIENT__ = prevNativeBh;
+sandbox.ipc = prevIpcBh;
+
+const mainRsText = fs.readFileSync(path.join(ROOT, "src", "main.rs"), "utf8");
+assert.ok(!mainRsText.includes("msSmartScreenProtection"), "msSmartScreenProtection must NOT be disabled in WebView2!");
+assert.ok(!mainRsText.includes("-WindowStyle") && !/WindowStyle.*Hidden/i.test(mainRsText), "Hidden PowerShell window flags must NOT exist in src/main.rs!");
+assert.ok(mainRsText.includes("Get-FileHash") && mainRsText.includes("SHA256SUMS.txt"), "Updater must verify SHA-256 checksums before extracting!");
+const fakeDigest = "a".repeat(64);
+const pickedWithSha = sandbox.SolasUpdater.pickReleaseAsset([{
+  tag_name: "v9.9.9",
+  html_url: "https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v9.9.9",
+  assets: [{
+    name: "Solas-Client-v9.9.9-Normal-Version.zip",
+    browser_download_url: "https://github.com/RibosOn/Solas-Shellshockers-Client/releases/download/v9.9.9/Solas-Client-v9.9.9-Normal-Version.zip",
+    digest: "sha256:" + fakeDigest
+  }]
+}], "normal");
+assert.equal(pickedWithSha.sha256, fakeDigest, "pickReleaseAsset must extract sha256 from asset.digest");
 
 console.log("[verify] ALL CHECKS PASSED!");
 process.exit(0);

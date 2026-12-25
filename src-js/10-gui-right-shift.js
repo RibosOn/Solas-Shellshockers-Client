@@ -846,11 +846,14 @@
         || assets.find((a) => a && typeof a.browser_download_url === "string"
           && a.browser_download_url.startsWith(DOWNLOAD_PREFIX)
           && a.browser_download_url.endsWith(".zip"));
+      const digestRaw = match && typeof match.digest === "string" ? match.digest.trim() : "";
+      const shaMatch = /^sha256:([a-f0-9]{64})$/i.exec(digestRaw);
       best = {
         version: ver,
         tag: rel.tag_name,
         htmlUrl: String(rel.html_url || "https://github.com/RibosOn/Solas-Shellshockers-Client/releases"),
         downloadUrl: match ? match.browser_download_url : "",
+        sha256: shaMatch ? shaMatch[1].toLowerCase() : "",
         name: match ? String(match.name || "") : "",
         notes: String(rel.body || "").slice(0, 600)
       };
@@ -880,7 +883,7 @@
     }
   }
 
-  function triggerNativeUpdate(url, version) {
+  function triggerNativeUpdate(url, version, sha256) {
     const cleanUrl = String(url || "").trim();
     if (!cleanUrl.startsWith(DOWNLOAD_PREFIX) || !cleanUrl.endsWith(".zip")) {
       updState.statusText = "Blocked invalid update URL.";
@@ -888,12 +891,18 @@
       syncUpdaterUi();
       return false;
     }
+    const cleanSha = String(sha256 || (updState.latest && updState.latest.sha256) || "").trim().toLowerCase();
     if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
       try {
-        updState.statusText = `Downloading v${version || "latest"} and restarting...`;
+        updState.statusText = `Launching verified updater for v${version || "latest"}...`;
         updState.statusErr = false;
         syncUpdaterUi();
-        window.ipc.postMessage(JSON.stringify({ cmd: "install_update", url: cleanUrl, version: String(version || "") }));
+        window.ipc.postMessage(JSON.stringify({
+          cmd: "install_update",
+          url: cleanUrl,
+          version: String(version || ""),
+          sha256: /^[a-f0-9]{64}$/.test(cleanSha) ? cleanSha : ""
+        }));
         return true;
       } catch (_) {}
     }
@@ -990,7 +999,7 @@
       instBtn.textContent = "Update & Relaunch Now";
       instBtn.onclick = async () => {
         const latest = updState.latest || (await checkForUpdates(true));
-        if (latest && latest.downloadUrl) triggerNativeUpdate(latest.downloadUrl, latest.version);
+        if (latest && latest.downloadUrl) triggerNativeUpdate(latest.downloadUrl, latest.version, latest.sha256);
       };
       const relBtn = document.createElement("button");
       relBtn.type = "button";
@@ -3234,7 +3243,7 @@
       rootEl.querySelector("#sh-close-btn").onclick = () => setGuiOpen(false);
       rootEl.querySelector("#sh-top-update-btn").onclick = () => {
         if (updState.latest && updState.latest.downloadUrl) {
-          triggerNativeUpdate(updState.latest.downloadUrl, updState.latest.version);
+          triggerNativeUpdate(updState.latest.downloadUrl, updState.latest.version, updState.latest.sha256);
         } else {
           activeSection = "performance";
           expandedCards.add("auto-updater");

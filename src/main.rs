@@ -128,6 +128,38 @@ struct SystemPowerStatus {
 #[link(name = "kernel32")]
 extern "system" {
     fn GetCurrentProcess() -> *mut core::ffi::c_void;
+    fn GetLastError() -> u32;
+    fn CloseHandle(h_object: *mut core::ffi::c_void) -> i32;
+    fn CreateMutexW(
+        lp_mutex_attributes: *const core::ffi::c_void,
+        b_initial_owner: i32,
+        lp_name: *const u16,
+    ) -> *mut core::ffi::c_void;
+    fn OpenMutexW(
+        dw_desired_access: u32,
+        b_inherit_handle: i32,
+        lp_name: *const u16,
+    ) -> *mut core::ffi::c_void;
+    fn CreateEventW(
+        lp_event_attributes: *const core::ffi::c_void,
+        b_manual_reset: i32,
+        b_initial_state: i32,
+        lp_name: *const u16,
+    ) -> *mut core::ffi::c_void;
+    fn SetEvent(h_event: *mut core::ffi::c_void) -> i32;
+    fn ResetEvent(h_event: *mut core::ffi::c_void) -> i32;
+    fn WaitForSingleObject(h_handle: *mut core::ffi::c_void, dw_milliseconds: u32) -> u32;
+    fn OpenProcess(
+        dw_desired_access: u32,
+        b_inherit_handle: i32,
+        dw_process_id: u32,
+    ) -> *mut core::ffi::c_void;
+    fn QueryFullProcessImageNameW(
+        h_process: *mut core::ffi::c_void,
+        dw_flags: u32,
+        lp_exe_name: *mut u16,
+        lpdw_size: *mut u32,
+    ) -> i32;
     fn SetPriorityClass(h_process: *mut core::ffi::c_void, dw_priority_class: u32) -> i32;
     fn SetProcessWorkingSetSize(
         h_process: *mut core::ffi::c_void,
@@ -143,6 +175,40 @@ extern "system" {
     fn GlobalMemoryStatusEx(lp_buffer: *mut MemoryStatusEx) -> i32;
     fn GetSystemPowerStatus(lp_system_power_status: *mut SystemPowerStatus) -> i32;
     fn AttachConsole(dw_process_id: u32) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+#[link(name = "advapi32")]
+extern "system" {
+    fn RegCreateKeyExW(
+        h_key: isize,
+        lp_sub_key: *const u16,
+        reserved: u32,
+        lp_class: *const u16,
+        dw_options: u32,
+        sam_desired: u32,
+        lp_security_attributes: *const core::ffi::c_void,
+        phk_result: *mut isize,
+        lpdw_disposition: *mut u32,
+    ) -> i32;
+    fn RegSetValueExW(
+        h_key: isize,
+        lp_value_name: *const u16,
+        reserved: u32,
+        dw_type: u32,
+        lp_data: *const u8,
+        cb_data: u32,
+    ) -> i32;
+    fn RegOpenKeyExW(
+        h_key: isize,
+        lp_sub_key: *const u16,
+        ul_options: u32,
+        sam_desired: u32,
+        phk_result: *mut isize,
+    ) -> i32;
+    fn RegDeleteValueW(h_key: isize, lp_value_name: *const u16) -> i32;
+    fn RegDeleteTreeW(h_key: isize, lp_sub_key: *const u16) -> i32;
+    fn RegCloseKey(h_key: isize) -> i32;
 }
 
 #[cfg(target_os = "windows")]
@@ -209,6 +275,27 @@ extern "system" {
     fn GetDC(hwnd: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
     fn ReleaseDC(hwnd: *mut core::ffi::c_void, hdc: *mut core::ffi::c_void) -> i32;
     fn keybd_event(b_vk: u8, b_scan: u8, dw_flags: u32, dw_extra_info: usize);
+    fn EnumWindows(
+        lp_enum_func: unsafe extern "system" fn(*mut core::ffi::c_void, isize) -> i32,
+        l_param: isize,
+    ) -> i32;
+    fn IsWindowVisible(h_wnd: *mut core::ffi::c_void) -> i32;
+    fn GetWindowTextLengthW(h_wnd: *mut core::ffi::c_void) -> i32;
+    fn GetWindowTextW(
+        h_wnd: *mut core::ffi::c_void,
+        lp_string: *mut u16,
+        n_max_count: i32,
+    ) -> i32;
+    fn GetWindowThreadProcessId(
+        h_wnd: *mut core::ffi::c_void,
+        lpdw_process_id: *mut u32,
+    ) -> u32;
+    fn MessageBoxW(
+        h_wnd: *mut core::ffi::c_void,
+        lp_text: *const u16,
+        lp_caption: *const u16,
+        u_type: u32,
+    ) -> i32;
 }
 
 fn send_media_key(action: &str) {
@@ -425,6 +512,9 @@ struct ClientConfig {
     uncap_fps: bool,
     fps_capped_default_v2: bool,
     ram_limit_mb: u32,
+    browser_detector_enabled: bool,
+    browser_detector_auto_launch: bool,
+    browser_detector_startup: bool,
 }
 
 impl Default for ClientConfig {
@@ -439,6 +529,9 @@ impl Default for ClientConfig {
             uncap_fps: false,
             fps_capped_default_v2: false,
             ram_limit_mb: 0,
+            browser_detector_enabled: false,
+            browser_detector_auto_launch: false,
+            browser_detector_startup: false,
         }
     }
 }
@@ -505,6 +598,12 @@ struct NativeBootstrap {
     on_battery: bool,
     #[serde(rename = "batteryPct")]
     battery_pct: u8,
+    #[serde(rename = "browserDetectorEnabled")]
+    browser_detector_enabled: bool,
+    #[serde(rename = "browserDetectorAutoLaunch")]
+    browser_detector_auto_launch: bool,
+    #[serde(rename = "browserDetectorStartup")]
+    browser_detector_startup: bool,
     #[serde(rename = "userscriptsDir")]
     userscripts_dir: String,
     #[serde(rename = "diskScripts")]
@@ -518,11 +617,15 @@ struct IpcMsg {
     filename: Option<String>,
     code: Option<String>,
     enabled: Option<bool>,
+    #[serde(rename = "autoLaunch")]
+    auto_launch: Option<bool>,
+    startup: Option<bool>,
     ram_limit_mb: Option<u32>,
     action: Option<String>,
     title: Option<String>,
     #[allow(dead_code)]
     version: Option<String>,
+    sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -656,10 +759,39 @@ fn handoff_and_cleanup_old_version(data_dir: &Path) {
     }
 }
 
-fn spawn_self_updater(data_dir: &Path, exe_dir: &Path, zip_url: &str) -> Result<(), String> {
+fn is_valid_sha256_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn derive_sha256sums_url(zip_url: &str) -> Option<(String, String)> {
+    let slash = zip_url.rfind('/')?;
+    let base = &zip_url[..=slash];
+    let fname = &zip_url[slash + 1..];
+    if fname.is_empty() || !fname.ends_with(".zip") {
+        return None;
+    }
+    Some((format!("{base}SHA256SUMS.txt"), fname.to_string()))
+}
+
+fn spawn_self_updater(
+    data_dir: &Path,
+    exe_dir: &Path,
+    zip_url: &str,
+    expected_sha256: Option<&str>,
+) -> Result<(), String> {
     if !is_valid_release_zip_url(zip_url) {
         return Err("Invalid update download URL (must point to official GitHub Release ZIP).".to_string());
     }
+    let clean_hash = expected_sha256
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !clean_hash.is_empty() && !is_valid_sha256_hex(&clean_hash) {
+        return Err("Invalid expected SHA-256 digest format.".to_string());
+    }
+    let (sums_url, zip_filename) = derive_sha256sums_url(zip_url)
+        .ok_or_else(|| "Could not derive SHA256SUMS.txt URL for release.".to_string())?;
     if is_dev_checkout(exe_dir) {
         return Err("Development checkout detected; pull updates via git instead of overwriting local source.".to_string());
     }
@@ -670,11 +802,20 @@ fn spawn_self_updater(data_dir: &Path, exe_dir: &Path, zip_url: &str) -> Result<
 
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let ps1_path = data_dir.join("solas-updater.ps1");
-        let ps1 = r#"param([int]$ParentPid,[string]$ZipUrl,[string]$InstallDir,[string]$StageDir)
+        let ps1 = r#"param(
+  [int]$ParentPid,
+  [string]$ZipUrl,
+  [string]$SumsUrl,
+  [string]$ZipName,
+  [string]$ExpectedSha256,
+  [string]$InstallDir,
+  [string]$StageDir
+)
 $ErrorActionPreference = 'Stop'
+$Host.UI.RawUI.WindowTitle = 'Solas Client Updater'
+Write-Host '=== Solas Client Verified Updater ===' -ForegroundColor Cyan
+Write-Host '[1/4] Waiting for Solas Client to exit...'
 for ($i = 0; $i -lt 50; $i++) {
   if (-not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { break }
   Start-Sleep -Milliseconds 300
@@ -683,14 +824,61 @@ if (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue) {
   Stop-Process -Id $ParentPid -Force -ErrorAction SilentlyContinue
   Start-Sleep -Milliseconds 400
 }
-Get-Process -Name 'msedgewebview2' -ErrorAction SilentlyContinue | Out-Null
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 $zipFile = Join-Path $StageDir 'update.zip'
 $extractDir = Join-Path $StageDir 'extracted'
+
+Write-Host "[2/4] Downloading $ZipName over TLS 1.2+..."
 Invoke-WebRequest -Uri $ZipUrl -OutFile $zipFile -UseBasicParsing
+
+Write-Host '[3/4] Verifying SHA-256 integrity...'
+$resolvedHash = $ExpectedSha256.Trim().ToLowerInvariant()
+try {
+  $sumsText = (Invoke-WebRequest -Uri $SumsUrl -UseBasicParsing).Content
+  $matchedLine = $null
+  foreach ($line in ($sumsText -split "`r?`n")) {
+    if ($line -match '^\s*([a-fA-F0-9]{64})\s+\*?(.+?)\s*$') {
+      if ($Matches[2].Trim() -eq $ZipName) {
+        $matchedLine = $Matches[1].ToLowerInvariant()
+        break
+      }
+    }
+  }
+  if ($matchedLine) {
+    if ($resolvedHash -and ($resolvedHash -ne $matchedLine)) {
+      throw "SHA-256 digest conflict between API ($resolvedHash) and SHA256SUMS.txt ($matchedLine). Update aborted."
+    }
+    $resolvedHash = $matchedLine
+  }
+} catch {
+  if (-not $resolvedHash) {
+    Write-Host "ERROR: Could not fetch SHA256SUMS.txt and no verified SHA-256 digest was provided: $_" -ForegroundColor Red
+    Start-Sleep -Seconds 6
+    exit 1
+  }
+}
+
+if (-not ($resolvedHash -match '^[a-f0-9]{64}$')) {
+  Write-Host 'ERROR: Refusing to install update without a verified SHA-256 checksum.' -ForegroundColor Red
+  Start-Sleep -Seconds 6
+  exit 1
+}
+
+$actualHash = (Get-FileHash -Path $zipFile -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actualHash -ne $resolvedHash) {
+  Write-Host "ERROR: SHA-256 mismatch! Expected $resolvedHash, got $actualHash. Update aborted." -ForegroundColor Red
+  Remove-Item -Path $StageDir -Recurse -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 8
+  exit 1
+}
+Write-Host "      SHA-256 OK: $actualHash" -ForegroundColor Green
+
+Write-Host '[4/4] Extracting verified update and launching Solas Client...'
 Expand-Archive -Path $zipFile -DestinationPath $extractDir -Force
-if (-not (Test-Path (Join-Path $extractDir 'solasclient.exe'))) { throw 'solasclient.exe missing in update archive' }
+if (-not (Test-Path (Join-Path $extractDir 'solasclient.exe'))) {
+  throw 'solasclient.exe missing in update archive'
+}
 Copy-Item -Path (Join-Path $extractDir '*') -Destination $InstallDir -Recurse -Force
 Remove-Item -Path $StageDir -Recurse -Force -ErrorAction SilentlyContinue
 Start-Process -FilePath (Join-Path $InstallDir 'solasclient.exe') -WorkingDirectory $InstallDir
@@ -701,20 +889,23 @@ Start-Process -FilePath (Join-Path $InstallDir 'solasclient.exe') -WorkingDirect
                 "-NoProfile",
                 "-ExecutionPolicy",
                 "Bypass",
-                "-WindowStyle",
-                "Hidden",
                 "-File",
                 &ps1_path.to_string_lossy(),
                 "-ParentPid",
                 &pid.to_string(),
                 "-ZipUrl",
                 zip_url,
+                "-SumsUrl",
+                &sums_url,
+                "-ZipName",
+                &zip_filename,
+                "-ExpectedSha256",
+                &clean_hash,
                 "-InstallDir",
                 &exe_dir.to_string_lossy(),
                 "-StageDir",
                 &stage_dir.to_string_lossy(),
             ])
-            .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|e| e.to_string())?;
         return Ok(());
@@ -722,7 +913,7 @@ Start-Process -FilePath (Join-Path $InstallDir 'solasclient.exe') -WorkingDirect
 
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (stage_dir, pid);
+        let _ = (stage_dir, pid, clean_hash, sums_url, zip_filename);
         open_url_in_system_browser("https://github.com/RibosOn/Solas-Shellshockers-Client/releases/latest");
         Ok(())
     }
@@ -843,6 +1034,7 @@ fn build_init_script(
     ram_limit_mb: u32,
     native_uncap_active: bool,
     power_status: (bool, bool, u8),
+    cfg: &ClientConfig,
 ) -> String {
     let mut search_dirs = vec![userscripts_dir.to_path_buf()];
     search_dirs.extend_from_slice(extra_dirs);
@@ -859,6 +1051,9 @@ fn build_init_script(
         is_laptop: power_status.0,
         on_battery: power_status.1,
         battery_pct: power_status.2,
+        browser_detector_enabled: cfg.browser_detector_enabled,
+        browser_detector_auto_launch: cfg.browser_detector_auto_launch,
+        browser_detector_startup: cfg.browser_detector_startup,
         userscripts_dir: userscripts_dir.to_string_lossy().into_owned(),
         disk_scripts,
     };
@@ -868,37 +1063,581 @@ fn build_init_script(
     )
 }
 
+// ---------------------------------------------------------------------------
+// Opt-in Browser Detector & solasclient:// URI Protocol Handler (OFF by default)
+// ---------------------------------------------------------------------------
+
+fn percent_decode_utf8(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(h), Some(l)) = (
+                (bytes[i + 1] as char).to_digit(16),
+                (bytes[i + 2] as char).to_digit(16),
+            ) {
+                out.push(((h << 4) | l) as u8);
+                i += 3;
+                continue;
+            }
+        } else if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_default()
+}
+
+fn is_allowed_shellshock_url(url: &str) -> bool {
+    if !url.starts_with("https://") || url.len() > 512 {
+        return false;
+    }
+    if url.bytes().any(|b| b <= 0x20 || b == b'"' || b == b'\'' || b == b'<' || b == b'>') {
+        return false;
+    }
+    let after_scheme = &url["https://".len()..];
+    let host_port = after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("");
+    let host = host_port
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if host.is_empty() {
+        return false;
+    }
+    const ALLOWED_DOMAINS: &[&str] = &[
+        "shellshock.io",
+        "shell.onlypuppy7.online",
+        "algebra.best",
+        "algebra.vip",
+        "biologyclass.club",
+        "deadlyegg.com",
+        "deathegg.world",
+        "eggboy.club",
+        "eggboy.me",
+        "eggboy.xyz",
+        "eggcombat.com",
+        "egg.dance",
+        "eggfacts.fun",
+        "egghead.institute",
+        "eggisthenewblack.com",
+        "eggsarecool.com",
+        "geometry.best",
+        "geometry.monster",
+        "geometry.pw",
+        "geometry.report",
+        "hardboiled.life",
+        "hardshell.life",
+        "humanorganising.org",
+        "mathactivity.club",
+        "mathactivity.xyz",
+        "mathdrills.info",
+        "mathdrills.life",
+        "mathfun.rocks",
+        "mathgames.world",
+        "math.international",
+        "mathlete.fun",
+        "mathlete.pro",
+        "overeasy.club",
+        "risenegg.com",
+        "scrambled.tech",
+        "scrambled.today",
+        "scrambled.us",
+        "scrambled.world",
+        "shellshockers.best",
+        "shellshockers.club",
+        "shellshockers.life",
+        "shellshockers.site",
+        "shellshockers.us",
+        "shellshockers.world",
+        "shellshockers.xyz",
+        "shellshock.guru",
+        "shellsocks.com",
+        "softboiled.club",
+        "urbanegger.com",
+        "violentegg.club",
+        "violentegg.fun",
+        "yolk.best",
+        "yolk.life",
+        "yolk.quest",
+        "yolk.rocks",
+        "yolk.tech",
+        "yolk.today",
+        "zygote.cafe",
+    ];
+    ALLOWED_DOMAINS
+        .iter()
+        .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+}
+
+fn parse_protocol_target_url(raw: &str) -> String {
+    let trimmed = raw.trim().trim_matches('"');
+    if let Some(q_idx) = trimmed.find('?') {
+        let query = &trimmed[q_idx + 1..];
+        for pair in query.split('&') {
+            if let Some(val) = pair.strip_prefix("url=") {
+                let decoded = percent_decode_utf8(val);
+                if is_allowed_shellshock_url(&decoded) {
+                    return decoded;
+                }
+            }
+        }
+    }
+    if let Some(rest) = trimmed
+        .strip_prefix("solasclient://")
+        .or_else(|| trimmed.strip_prefix("SOLASCLIENT://"))
+    {
+        let decoded = percent_decode_utf8(rest);
+        if is_allowed_shellshock_url(&decoded) {
+            return decoded;
+        }
+    }
+    "https://shellshock.io/".to_string()
+}
+
+#[cfg(target_os = "windows")]
+fn to_wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(target_os = "windows")]
+const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as i32 as isize;
+
+#[cfg(target_os = "windows")]
+fn reg_set_sz(subkey: &str, name: Option<&str>, val: &str) -> bool {
+    const KEY_WRITE: u32 = 0x0002_0006;
+    const REG_SZ: u32 = 1;
+    let sk_w = to_wide(subkey);
+    let mut hkey: isize = 0;
+    let mut disp: u32 = 0;
+    unsafe {
+        let rc = RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            sk_w.as_ptr(),
+            0,
+            core::ptr::null(),
+            0,
+            KEY_WRITE,
+            core::ptr::null(),
+            &mut hkey,
+            &mut disp,
+        );
+        if rc != 0 || hkey == 0 {
+            return false;
+        }
+        let val_w = to_wide(val);
+        let name_w = name.map(to_wide);
+        let name_ptr = name_w
+            .as_ref()
+            .map(|v| v.as_ptr())
+            .unwrap_or(core::ptr::null());
+        let ok = RegSetValueExW(
+            hkey,
+            name_ptr,
+            0,
+            REG_SZ,
+            val_w.as_ptr() as *const u8,
+            (val_w.len() * 2) as u32,
+        ) == 0;
+        let _ = RegCloseKey(hkey);
+        ok
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn register_uri_protocol() {
+    let exe = match std::env::current_exe() {
+        Ok(p) => p.to_string_lossy().into_owned(),
+        Err(_) => return,
+    };
+    let _ = reg_set_sz(r"Software\Classes\solasclient", None, "URL:Solas Client Protocol");
+    let _ = reg_set_sz(r"Software\Classes\solasclient", Some("URL Protocol"), "");
+    let _ = reg_set_sz(
+        r"Software\Classes\solasclient\DefaultIcon",
+        None,
+        &format!("\"{exe}\",0"),
+    );
+    let _ = reg_set_sz(
+        r"Software\Classes\solasclient\shell\open\command",
+        None,
+        &format!("\"{exe}\" --protocol \"%1\""),
+    );
+}
+
+#[cfg(not(target_os = "windows"))]
+fn register_uri_protocol() {}
+
+#[cfg(target_os = "windows")]
+fn unregister_uri_protocol() {
+    let sk_w = to_wide(r"Software\Classes\solasclient");
+    unsafe {
+        let _ = RegDeleteTreeW(HKEY_CURRENT_USER, sk_w.as_ptr());
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn unregister_uri_protocol() {}
+
+#[cfg(target_os = "windows")]
+fn set_watcher_startup_entry(enable: bool) {
+    const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    const VALUE_NAME: &str = "SolasBrowserWatcher";
+    if enable {
+        if let Ok(exe) = std::env::current_exe() {
+            let cmd = format!("\"{}\" --browser-watcher", exe.to_string_lossy());
+            let _ = reg_set_sz(RUN_KEY, Some(VALUE_NAME), &cmd);
+        }
+    } else {
+        const KEY_SET_VALUE: u32 = 0x0002;
+        let sk_w = to_wide(RUN_KEY);
+        let vn_w = to_wide(VALUE_NAME);
+        let mut hkey: isize = 0;
+        unsafe {
+            if RegOpenKeyExW(HKEY_CURRENT_USER, sk_w.as_ptr(), 0, KEY_SET_VALUE, &mut hkey) == 0 && hkey != 0 {
+                let _ = RegDeleteValueW(hkey, vn_w.as_ptr());
+                let _ = RegCloseKey(hkey);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn set_watcher_startup_entry(_enable: bool) {}
+
+#[cfg(target_os = "windows")]
+const MAIN_RUNNING_MUTEX_NAME: &str = r"Local\SolasClientMainRunning";
+#[cfg(target_os = "windows")]
+const WATCHER_MUTEX_NAME: &str = r"Local\SolasBrowserWatcherMutex";
+#[cfg(target_os = "windows")]
+const WATCHER_STOP_EVENT_NAME: &str = r"Local\SolasBrowserWatcherStop";
+
+#[cfg(target_os = "windows")]
+struct HandleGuard(*mut core::ffi::c_void);
+
+#[cfg(target_os = "windows")]
+impl Drop for HandleGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+struct HandleGuard;
+
+#[cfg(target_os = "windows")]
+fn acquire_main_running_guard() -> HandleGuard {
+    let name_w = to_wide(MAIN_RUNNING_MUTEX_NAME);
+    let h = unsafe { CreateMutexW(core::ptr::null(), 0, name_w.as_ptr()) };
+    HandleGuard(h)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn acquire_main_running_guard() -> HandleGuard {
+    HandleGuard
+}
+
+#[cfg(target_os = "windows")]
+fn is_main_client_running() -> bool {
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    let name_w = to_wide(MAIN_RUNNING_MUTEX_NAME);
+    unsafe {
+        let h = OpenMutexW(SYNCHRONIZE, 0, name_w.as_ptr());
+        if !h.is_null() {
+            let _ = CloseHandle(h);
+            true
+        } else {
+            false
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn set_watcher_stop_signal(stop: bool) {
+    let name_w = to_wide(WATCHER_STOP_EVENT_NAME);
+    unsafe {
+        let ev = CreateEventW(core::ptr::null(), 1, 0, name_w.as_ptr());
+        if !ev.is_null() {
+            if stop {
+                let _ = SetEvent(ev);
+            } else {
+                let _ = ResetEvent(ev);
+            }
+            let _ = CloseHandle(ev);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn set_watcher_stop_signal(_stop: bool) {}
+
+fn sync_browser_detector(cfg: &ClientConfig) {
+    if cfg.browser_detector_enabled {
+        register_uri_protocol();
+        set_watcher_startup_entry(cfg.browser_detector_startup);
+        set_watcher_stop_signal(false);
+        #[cfg(target_os = "windows")]
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let _ = Command::new(&exe)
+                    .arg("--browser-watcher")
+                    .current_dir(dir)
+                    .spawn();
+            }
+        }
+    } else {
+        set_watcher_stop_signal(true);
+        unregister_uri_protocol();
+        set_watcher_startup_entry(false);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn friendly_browser_name(exe_lower: &str) -> Option<&'static str> {
+    match exe_lower {
+        "chrome.exe" => Some("Google Chrome"),
+        "msedge.exe" => Some("Microsoft Edge"),
+        "brave.exe" => Some("Brave"),
+        "firefox.exe" => Some("Mozilla Firefox"),
+        "opera.exe" | "opera_gx.exe" => Some("Opera"),
+        "vivaldi.exe" => Some("Vivaldi"),
+        "arc.exe" => Some("Arc"),
+        "zen.exe" => Some("Zen Browser"),
+        "waterfox.exe" => Some("Waterfox"),
+        "librewolf.exe" => Some("LibreWolf"),
+        "floorp.exe" => Some("Floorp"),
+        "thorium.exe" => Some("Thorium"),
+        "chromium.exe" => Some("Chromium"),
+        "helium.exe" => Some("Helium"),
+        "browser.exe" => Some("your browser"),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn is_shellshock_browser_title(title: &str) -> bool {
+    let lower = title.trim().to_ascii_lowercase();
+    if lower.is_empty() || lower.contains("solas client") {
+        return false;
+    }
+    // Strip optional leading unread badge like "(3) Shell Shockers - Chrome"
+    let stripped = if lower.starts_with('(') {
+        match lower.find(')') {
+            Some(idx) if idx > 1 && idx <= 6 && lower[1..idx].bytes().all(|b| b.is_ascii_digit()) => {
+                lower[idx + 1..].trim_start()
+            }
+            _ => lower.as_str(),
+        }
+    } else {
+        lower.as_str()
+    };
+    stripped.starts_with("shell shockers")
+        || stripped.starts_with("shellshock.io")
+        || stripped.starts_with("play shell shockers")
+}
+
+#[cfg(target_os = "windows")]
+fn query_process_basename(pid: u32) -> Option<String> {
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut buf = vec![0u16; 512];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0;
+        let _ = CloseHandle(h);
+        if !ok || len == 0 {
+            return None;
+        }
+        let full = String::from_utf16_lossy(&buf[..len as usize]);
+        Path::new(&full)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(|s| s.to_ascii_lowercase())
+    }
+}
+
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn enum_browser_windows_cb(hwnd: *mut core::ffi::c_void, l_param: isize) -> i32 {
+    if IsWindowVisible(hwnd) == 0 {
+        return 1;
+    }
+    let len = GetWindowTextLengthW(hwnd);
+    if len <= 0 || len > 512 {
+        return 1;
+    }
+    let mut buf = vec![0u16; (len as usize) + 1];
+    let copied = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+    if copied <= 0 {
+        return 1;
+    }
+    let title = String::from_utf16_lossy(&buf[..copied as usize]);
+    if !is_shellshock_browser_title(&title) {
+        return 1;
+    }
+    let mut pid: u32 = 0;
+    let _ = GetWindowThreadProcessId(hwnd, &mut pid);
+    if pid == 0 || pid == std::process::id() {
+        return 1;
+    }
+    if let Some(exe_name) = query_process_basename(pid) {
+        if let Some(friendly) = friendly_browser_name(&exe_name) {
+            let slot = &mut *(l_param as *mut Option<&'static str>);
+            *slot = Some(friendly);
+            return 0; // Found — stop enumerating
+        }
+    }
+    1
+}
+
+#[cfg(target_os = "windows")]
+fn detect_shellshock_in_browser() -> Option<&'static str> {
+    let mut found: Option<&'static str> = None;
+    unsafe {
+        let _ = EnumWindows(
+            enum_browser_windows_cb,
+            (&mut found as *mut Option<&'static str>) as isize,
+        );
+    }
+    found
+}
+
+#[cfg(target_os = "windows")]
+fn run_browser_watcher(data_dir: &Path) {
+    use std::time::{Duration, Instant};
+    const ERROR_ALREADY_EXISTS: u32 = 183;
+    const WAIT_OBJECT_0: u32 = 0;
+    const MB_YESNO: u32 = 0x0000_0004;
+    const MB_ICONQUESTION: u32 = 0x0000_0020;
+    const MB_TOPMOST: u32 = 0x0004_0000;
+    const MB_SETFOREGROUND: u32 = 0x0001_0000;
+    const IDYES: i32 = 6;
+
+    let config_path = data_dir.join("config.json");
+    if !load_config(&config_path).browser_detector_enabled {
+        return;
+    }
+
+    let mtx_name = to_wide(WATCHER_MUTEX_NAME);
+    let mtx = unsafe { CreateMutexW(core::ptr::null(), 1, mtx_name.as_ptr()) };
+    if mtx.is_null() {
+        return;
+    }
+    let _mtx_guard = HandleGuard(mtx);
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        return;
+    }
+
+    let ev_name = to_wide(WATCHER_STOP_EVENT_NAME);
+    let stop_ev = unsafe { CreateEventW(core::ptr::null(), 1, 0, ev_name.as_ptr()) };
+    if stop_ev.is_null() {
+        return;
+    }
+    let _ev_guard = HandleGuard(stop_ev);
+
+    let mut was_detected = false;
+    let mut cooldown_until = Instant::now();
+
+    loop {
+        let wait_rc = unsafe { WaitForSingleObject(stop_ev, 2000) };
+        if wait_rc == WAIT_OBJECT_0 {
+            break;
+        }
+        let cfg = load_config(&config_path);
+        if !cfg.browser_detector_enabled {
+            break;
+        }
+        if is_main_client_running() {
+            was_detected = false;
+            continue;
+        }
+        if let Some(browser) = detect_shellshock_in_browser() {
+            let now = Instant::now();
+            if !was_detected && now >= cooldown_until {
+                was_detected = true;
+                let should_launch = if cfg.browser_detector_auto_launch {
+                    true
+                } else {
+                    let cap_w = to_wide("Solas Client — Browser Detected");
+                    let body = format!(
+                        "Shell Shockers was detected open in {browser}.\n\nLaunch Solas Client now?\n\n(You can disable this anytime in Right-Shift > Automation > Browser Auto-Launcher.)"
+                    );
+                    let body_w = to_wide(&body);
+                    let resp = unsafe {
+                        MessageBoxW(
+                            core::ptr::null_mut(),
+                            body_w.as_ptr(),
+                            cap_w.as_ptr(),
+                            MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND,
+                        )
+                    };
+                    resp == IDYES
+                };
+                if should_launch {
+                    if let Ok(exe) = std::env::current_exe() {
+                        if let Some(dir) = exe.parent() {
+                            let _ = Command::new(&exe).current_dir(dir).spawn();
+                        }
+                    }
+                    cooldown_until = Instant::now() + Duration::from_secs(25);
+                } else {
+                    cooldown_until = Instant::now() + Duration::from_secs(60);
+                }
+            }
+        } else {
+            was_detected = false;
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn run_browser_watcher(_data_dir: &Path) {}
+
+#[cfg(target_os = "windows")]
+fn wait_for_parent_pid_exit(wait_pid: u32) {
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    if wait_pid == 0 || wait_pid == std::process::id() {
+        return;
+    }
+    unsafe {
+        let h = OpenProcess(SYNCHRONIZE, 0, wait_pid);
+        if !h.is_null() {
+            let _ = WaitForSingleObject(h, 4000);
+            let _ = CloseHandle(h);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn wait_for_parent_pid_exit(_wait_pid: u32) {
+    std::thread::sleep(std::time::Duration::from_millis(350));
+}
+
 fn spawn_relaunch_self() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe_dir = exe
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let exe_str = exe.to_string_lossy().replace('\'', "''");
-        let dir_str = exe_dir.to_string_lossy().replace('\'', "''");
-        let pid = std::process::id();
-        let script = format!(
-            "for($i=0;$i -lt 30;$i++){{if(-not(Get-Process -Id {pid} -ErrorAction SilentlyContinue)){{break}};Start-Sleep -Milliseconds 120}};Start-Process -FilePath '{exe_str}' -WorkingDirectory '{dir_str}'"
-        );
-        Command::new("powershell.exe")
-            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        return Ok(());
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        Command::new(&exe)
-            .current_dir(&exe_dir)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    }
+    let pid = std::process::id();
+    Command::new(&exe)
+        .args(["--wait-pid", &pid.to_string()])
+        .current_dir(&exe_dir)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 fn run_self_test() -> i32 {
@@ -941,13 +1680,26 @@ fn main() {
         std::process::exit(run_self_test());
     }
 
+    if let Some(pos) = args.iter().position(|a| a == "--wait-pid") {
+        if let Some(pid_val) = args.get(pos + 1).and_then(|s| s.parse::<u32>().ok()) {
+            wait_for_parent_pid_exit(pid_val);
+        }
+    }
+
     let data_dir = app_data_dir();
+    if args.iter().any(|a| a == "--browser-watcher") {
+        run_browser_watcher(&data_dir);
+        return;
+    }
+
     let profile_dir = data_dir.join("profile");
     let userscripts_dir = data_dir.join("userscripts");
     let config_path = data_dir.join("config.json");
     let _ = fs::create_dir_all(&profile_dir);
     let _ = fs::create_dir_all(&userscripts_dir);
     handoff_and_cleanup_old_version(&data_dir);
+
+    let _main_running_guard = acquire_main_running_guard();
 
     let mut cfg = load_config(&config_path);
     if !cfg.fps_capped_default_v2 {
@@ -960,6 +1712,12 @@ fn main() {
         if args[i] == "--url" && i + 1 < args.len() {
             cfg.url = args[i + 1].clone();
             i += 2;
+        } else if args[i] == "--protocol" && i + 1 < args.len() {
+            cfg.url = parse_protocol_target_url(&args[i + 1]);
+            i += 2;
+        } else if args[i].starts_with("solasclient://") || args[i].starts_with("SOLASCLIENT://") {
+            cfg.url = parse_protocol_target_url(&args[i]);
+            i += 1;
         } else if args[i] == "--edge-app" || args[i] == "--browser-app" {
             edge_mode = true;
             i += 1;
@@ -968,6 +1726,9 @@ fn main() {
         }
     }
     save_config(&config_path, &cfg);
+    if cfg.browser_detector_enabled {
+        sync_browser_detector(&cfg);
+    }
 
     if edge_mode {
         if let Err(e) = launch_browser_app(&cfg.url, cfg.uncap_fps) {
@@ -1008,12 +1769,13 @@ fn main() {
         cfg.ram_limit_mb,
         cfg.uncap_fps,
         power_status,
+        &cfg,
     );
     let (init_size, init_pos, min_size) = compute_window_geometry(primary_mon, &cfg);
 
     let win_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title(format!("Solas Client v{APP_VERSION} â€” Shell Shockers"))
+        .with_title(format!("Solas Client v{APP_VERSION} — Shell Shockers"))
         .with_inner_size(init_size)
         .with_min_inner_size(min_size)
         .with_window_icon(win_icon)
@@ -1042,7 +1804,7 @@ fn main() {
             (total_ram_mb / 2).clamp(1024, 4096).min(total_ram_mb.max(512))
         };
         let mut args_str = format!(
-            "--disable-features=CalculateNativeWinOcclusion,msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+            "--disable-features=CalculateNativeWinOcclusion,msWebOOUI,msPdfOOUI \
              --enable-features=CanvasOopRasterization,ThrottleDisplayNoneAndVisibilityHiddenCrossOriginIframes \
              --disable-backgrounding-occluded-windows \
              --enable-gpu-rasterization \
@@ -1087,10 +1849,13 @@ fn main() {
                         filename: None,
                         code: None,
                         enabled: None,
+                        auto_launch: None,
+                        startup: None,
                         ram_limit_mb: None,
                         action: None,
                         title: None,
                         version: None,
+                        sha256: None,
                     });
                     false
                 } else {
@@ -1314,6 +2079,23 @@ fn main() {
                             }
                         }
                     }
+                    "set_browser_detector" => {
+                        let mut next_cfg = load_config(&config_path);
+                        if let Some(on) = msg.enabled {
+                            next_cfg.browser_detector_enabled = on;
+                            if !on {
+                                next_cfg.browser_detector_startup = false;
+                            }
+                        }
+                        if let Some(auto) = msg.auto_launch {
+                            next_cfg.browser_detector_auto_launch = auto;
+                        }
+                        if let Some(st) = msg.startup {
+                            next_cfg.browser_detector_startup = next_cfg.browser_detector_enabled && st;
+                        }
+                        save_config(&config_path, &next_cfg);
+                        sync_browser_detector(&next_cfg);
+                    }
                     "relaunch_client" => {
                         let mut next_cfg = load_config(&config_path);
                         if let Some(on) = msg.enabled {
@@ -1346,11 +2128,12 @@ fn main() {
                     }
                     "install_update" => {
                         let url_str = msg.url.unwrap_or_default();
+                        let sha_opt = msg.sha256.as_deref();
                         let cur_dir = std::env::current_exe()
                             .ok()
                             .and_then(|p| p.parent().map(Path::to_path_buf))
                             .unwrap_or_else(|| PathBuf::from("."));
-                        match spawn_self_updater(&data_dir, &cur_dir, &url_str) {
+                        match spawn_self_updater(&data_dir, &cur_dir, &url_str, sha_opt) {
                             Ok(()) => {
                                 let mut next_cfg = load_config(&config_path);
                                 next_cfg.fullscreen = is_fullscreen;
@@ -1406,7 +2189,7 @@ fn main() {
                         } else {
                             let sp_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
                             match WindowBuilder::new()
-                                .with_title("Solas Client â€” Spotify")
+                                .with_title("Solas Client — Spotify")
                                 .with_inner_size(LogicalSize::new(1020.0, 700.0))
                                 .with_min_inner_size(LogicalSize::new(520.0, 520.0))
                                 .with_visible(false)
