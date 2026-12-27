@@ -560,8 +560,8 @@
       wrap.querySelectorAll(".sh-mirror-btn").forEach((b) => {
         b.onclick = () => {
           const url = "https://" + b.dataset.host + "/";
-          if (window.ipc && typeof window.ipc.postMessage === "function") {
-            window.ipc.postMessage(JSON.stringify({ cmd: "navigate", url }));
+          if (solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+            solasHost.ipc.postMessage(JSON.stringify({ cmd: "navigate", url }));
           } else {
             location.href = url;
           }

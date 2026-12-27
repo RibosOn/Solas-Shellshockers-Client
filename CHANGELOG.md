@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased · Development build
+
+- Paste, choose or drop a Tampermonkey-style script in **Right Shift → Userscripts**. Review the sites, permissions and dependencies before enabling. Start with the included session badge.
+- Run compatible scripts in isolated overlays with scoped theme styles, per-script storage and menu commands. Disabling or removing a script now cancels pending work and removes its overlay.
+- Review old copies and files from `userscripts/` before they run. See [compatibility limits](USERSCRIPTS.md) for unsupported page access and extension permissions.
+- Use `--features dev-client` for a separate development profile with release updates, install cleanup and the browser watcher disabled.
+
 ## Versioning Scheme
 - **`v1.x.x` — Beta Pre-Release**
   - `1.2.x`: Minor updates, fixes, packaging, and small tweaks.

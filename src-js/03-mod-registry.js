@@ -12,7 +12,7 @@ window.ShellHelperRegistry = (function () {
     { id: "friends", group: "SOCIAL", label: "Friends", desc: "Direct friend chat & messaging — credits to saad" },
     { id: "spotify", group: "STUDIO", label: "Spotify", desc: "Link Spotify playlists/tracks, in-game mini-player & media keys" },
     { id: "themes", group: "STUDIO", label: "Themes", desc: "Minimal presets, custom .css/.json themes & wallpapers" },
-    { id: "userscripts", group: "STUDIO", label: "Userscripts", desc: "Built-in Tampermonkey core runtime & GM_* manager" },
+    { id: "userscripts", group: "STUDIO", label: "Userscripts", desc: "Import Tampermonkey scripts for themes and HUD overlays" },
     { id: "performance", group: "SYSTEM", label: "Performance", desc: "FPS uncap, GPU/WebGL, audio optimizer & Rust client" }
   ];
 
@@ -253,12 +253,12 @@ window.ShellHelperRegistry = (function () {
     }
 
     // Match installed userscripts with a keybind
-    if (window.ShellHelperGM) {
-      const scripts = window.ShellHelperGM.list();
+    if (e.isTrusted) {
+      const scripts = ShellHelperGM.list();
       for (const s of scripts) {
         if (s.bind === code) {
           e.preventDefault();
-          window.ShellHelperGM.setEnabled(s.id, !s.enabled);
+          if (!ShellHelperGM.setEnabled(s.id, !s.enabled)) return;
           if (window.__shToast) window.__shToast(`${s.meta.name}: ${!s.enabled ? "ON" : "OFF"}`);
           return;
         }

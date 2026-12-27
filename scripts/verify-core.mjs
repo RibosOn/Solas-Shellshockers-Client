@@ -48,6 +48,7 @@ console.log("[verify] 2. Simulating browser DOM & executing solascore.user.js...
 class MockElement {
   constructor(tag) {
     this.tagName = tag.toUpperCase();
+    if (this.tagName === "IFRAME") { this.sandbox = {}; this.contentWindow = {}; }
     this.id = "";
     this.className = "";
     this.style = {
@@ -89,6 +90,7 @@ class MockElement {
     if (!this.children.includes(ch)) this.children.push(ch);
     const mark = (n, conn) => { n.isConnected = conn; (n.children || []).forEach((c) => mark(c, conn)); };
     mark(ch, ch.isConnected);
+    if (ch.tagName === "IFRAME" && ch.getAttribute("data-solas-overlay")) loadMockOverlay(ch);
     return ch;
   }
   append(...nodes) { nodes.forEach((n) => this.appendChild(n)); }
@@ -209,6 +211,7 @@ class MockWorker {
 let origPhotoCalls = 0;
 let origNotifyCalls = 0;
 const fetchCalls = [];
+const blobs = new Map();
 const sandbox = {
   console,
   innerWidth: 1920,
@@ -222,7 +225,15 @@ const sandbox = {
   queueMicrotask,
   btoa: (s) => Buffer.from(String(s), "binary").toString("base64"),
   atob: (s) => Buffer.from(String(s), "base64").toString("binary"),
-  URL: { createObjectURL: () => "blob:mock-photobooth", revokeObjectURL() {} },
+  crypto, AbortController, TextDecoder, TextEncoder,
+  URL: class MockURL extends URL {
+    static createObjectURL(blob) {
+      const key = "blob:mock-" + crypto.randomUUID();
+      blobs.set(key, blob);
+      return key;
+    }
+    static revokeObjectURL(url) { blobs.delete(url); }
+  },
   Blob: class MockBlob { constructor(parts, opts) { this.parts = parts; this.opts = opts; } },
   Event: class MockEvent { constructor(type) { this.type = type; } preventDefault() {} stopPropagation() {} stopImmediatePropagation() {} },
   KeyboardEvent: class MockKeyEvent { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } preventDefault() {} stopPropagation() {} },
@@ -250,17 +261,61 @@ const sandbox = {
   vueApp: { openPhotoBooth: () => { origPhotoCalls++; }, shellIngameNotification: () => { origNotifyCalls++; } },
   extern: { openPhotoBooth: () => { origPhotoCalls++; }, catalog: { findItemById: (id) => ({ id, name: "Item " + id, item_type_name: "Primary" }) } },
   addEventListener: (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); },
-  removeEventListener: () => {}
+  removeEventListener: (ev, fn) => { winListeners[ev] = (winListeners[ev] || []).filter(f => f !== fn); }
 };
 sandbox.window = sandbox;
 sandbox.self = sandbox;
 sandbox.HTMLElement.prototype.appendChild = MockElement.prototype.appendChild;
 sandbox.Node.prototype.textContent = "";
 
-vm.runInNewContext(coreText, sandbox, { filename: "solascore.user.js" });
-
+// No privileged test switch in production. The offline suite observes the private
+// controller only in this copy and runs trusted fixture code in a second mock DOM.
+// Real browser isolation is covered separately by verify-userscripts-browser.mjs.
+const bundleForTests = coreText.replace(/\}\)\(\);\s*$/, "window.testScripts = ShellHelperGM;\n})();");
+vm.runInNewContext(bundleForTests, sandbox, { filename: "solascore.user.js" });
+assert.equal(sandbox.ShellHelperGM, undefined, "The page must not receive the script manager");
 const R = sandbox.ShellHelperRegistry;
-const GM = sandbox.ShellHelperGM;
+const GM = sandbox.testScripts;
+
+const guestDocuments = new Map();
+async function until(check, reason) {
+  for (let i = 0; i < 100; ++i) {
+    if (check()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.fail(reason + " " + JSON.stringify(GM.list().map(({ status, lastError }) => ({ status, lastError }))));
+}
+function loadMockOverlay(frame) {
+  const html = blobs.get(frame.src)?.parts.join("");
+  const bootstrap = /<script nonce="([^"]+)">([\s\S]+)<\/script>/.exec(html);
+  assert.ok(bootstrap, "Missing isolated guest bootstrap");
+  assert.equal(frame.getAttribute("sandbox"), "allow-scripts");
+  const guestDoc = {
+    ...doc, currentScript: { nonce: bootstrap[1] }, documentElement: new MockElement("html"),
+    head: new MockElement("head"), body: new MockElement("body"), dispatchEvent() {}
+  };
+  guestDoc.documentElement.append(guestDoc.head, guestDoc.body);
+  guestDocuments.set(frame.getAttribute("data-solas-overlay"), guestDoc);
+  const guest = {
+    document: guestDoc, console, MessageChannel, TextEncoder, MutationObserver: sandbox.MutationObserver,
+    addEventListener() {}, dispatchEvent() {}, Event: sandbox.Event,
+    parent: {
+      postMessage(data, target, ports) {
+        const event = { isTrusted: true, source: frame.contentWindow, origin: "null", data, ports };
+        for (const fn of [...(winListeners.message || [])]) fn(event);
+      }
+    }
+  };
+  guest.window = guest;
+  const context = vm.createContext(guest);
+  const append = guestDoc.head.appendChild.bind(guestDoc.head);
+  guestDoc.head.appendChild = el => {
+    append(el);
+    if (el.tagName === "SCRIPT") vm.runInContext(el.textContent, context);
+    return el;
+  };
+  vm.runInContext(bootstrap[2], context);
+}
 const T = sandbox.SolasThemes;
 assert.ok(R, "ShellHelperRegistry missing");
 assert.ok(GM, "ShellHelperGM missing");
@@ -388,9 +443,43 @@ for (const mod of R.getMods()) {
   R.setBind(mod.id, "");
 }
 
-console.log("[verify] 5. Testing Core Mod Tampermonkey GM_* userscript engine...");
-let menuCalled = false;
-sandbox.__testHook = () => { menuCalled = true; };
+console.log("[verify] 5. Testing isolated Tampermonkey-style GM helpers...");
+const withHeader = (...lines) => ["\uFEFF// ==UserScript==", "// @name:en Fallback", "// @name Header test",
+  ...lines.map(line => "// @" + line), "// ==/UserScript==", "void 0;"].join("\r\n");
+const validReview = GM.inspect(withHeader("match *://*.shellshock.io/game/*", "include http*://algebra.best/*",
+  "exclude *://*/game/private*", "exclude-match https://www.shellshock.io/game/secret*",
+  "grant GM.getValue", "grant GM.getValue", "version 1.2.3", "noframes"));
+assert.equal(validReview.blocked, false);
+assert.equal(validReview.meta.name, "Header test");
+assert.equal(validReview.meta.grants.length, 1);
+assert.equal(validReview.meta.runAt, "document-idle");
+assert.equal(validReview.meta.noframes, true);
+assert.equal(GM.parseMeta("// ==UserScript==\n// @name:es Prueba\n// ==/UserScript==").name, "Prueba");
+for (const url of ["https://shellshock.io/game/play?x=1", "https://www.shellshock.io/game/play#round", "https://algebra.best/"]) {
+  assert.ok(GM.urlMatches(validReview.meta, url), url);
+}
+for (const url of ["https://shellshock.io/", "https://shellshock.io/game/private?x", "https://www.shellshock.io/game/secret"]) {
+  assert.ok(!GM.urlMatches(validReview.meta, url), url);
+}
+const allSites = GM.inspect(withHeader("match <all_urls>")).meta;
+for (const url of ["file:///demo", "http://shellshock.io/", "https://shellshock.io:8443/", "https://shellshock.io.example.test/",
+  "https://other.shellshock.io/", "https://name@shellshock.io/", "https://example.test/", "https://shellshock.io/oauth/",
+  "https://shellshock.io/__/auth/handler", "https://shellshock.io/%6Cogin/", "https://shellshock.io/#access_token=fixture",
+  "https://shellshock.io/?%63ode=fixture", "https://shellshock.io/?next=%ZZ"]) {
+  assert.ok(!GM.urlMatches(allSites, url), url);
+}
+for (const line of ["match https://shellshock.io", "match *://bad*host/*", "include /game/i", "exclude-match",
+  "grant GM_cookie", "grant GM_openInTab", "grant unsafeWindow", "run-at context-menu", "sandbox raw", "inject-into page",
+  "connect *", "resource broken", "require file:///x", "require https://cdn.jsdelivr.net:8443/x", "require https://cdn.jsdelivr.net/x#sha256=wrong",
+  "require https://cdn.jsdelivr.net.example.test/x", "require https://name@cdn.jsdelivr.net/x", "grant GM.xmlHttpRequest"]) {
+  assert.equal(GM.inspect(withHeader(line)).blocked, true, line);
+}
+assert.ok(GM.inspect(withHeader("grant none", "grant GM_addStyle")).blocked);
+assert.ok(GM.inspect(withHeader("resource test https://unpkg.com/a", "resource test https://unpkg.com/b")).blocked);
+assert.ok(GM.inspect(withHeader() + "\n" + withHeader()).blocked);
+assert.ok(GM.inspect("console.log('missing header')").blocked);
+assert.ok(GM.inspect(withHeader() + "é".repeat(262144)).blocked);
+assert.ok(!GM.inspect(withHeader("grant GM.xmlHttpRequest", "connect cdn.jsdelivr.net")).blocked);
 const entry = GM.install(`// ==UserScript==
 // @name Test Verification Script
 // @match *://*.shellshock.io/*
@@ -398,16 +487,22 @@ const entry = GM.install(`// ==UserScript==
 GM_setValue("k", 42);
 if (GM_getValue("k") !== 42) throw new Error("GM_getValue mismatch");
 GM_addStyle("body { outline: 1px solid gold; }");
-GM_registerMenuCommand("Trigger", () => window.__testHook());
+GM_registerMenuCommand("Trigger", () => GM_setValue("clicked", true));
 `);
-assert.equal(GM.isRunning(entry.id), true, "Installed userscript did not run: " + (entry.lastError || "url mismatch"));
-assert.equal(doc.querySelectorAll('[data-sh-userscript]').length, 1, "GM_addStyle element missing");
+assert.equal(entry.enabled, false, "Import must not silently enable a script");
+assert.equal(GM.isRunning(entry.id), false);
+assert.equal(GM.setEnabled(entry.id, true), true);
+await until(() => GM.isRunning(entry.id), "Installed userscript did not run");
+assert.equal(guestDocuments.get(entry.id).querySelectorAll("style").length, 1, "Guest style missing");
 const cmds = GM.getMenuCommands(entry.id);
 assert.equal(cmds.length, 1, "GM_registerMenuCommand count mismatch");
+const valuesFor = id => JSON.parse(lsMap.get("sh-gm-store:" + id) || "{}");
 cmds[0].fn();
-assert.equal(menuCalled, true, "Menu command callback failed");
+await until(() => valuesFor(entry.id).clicked, "Menu command callback failed");
 GM.setEnabled(entry.id, false);
-assert.equal(doc.querySelectorAll('[data-sh-userscript]').length, 0, "Disabling userscript did not remove its style");
+assert.equal(doc.querySelectorAll("[data-solas-overlay]").length, 0, "Disabling must remove the entire overlay");
+assert.equal(GM.getMenuCommands(entry.id).length, 0, "Stale menu command after disable");
+assert.equal(doc.querySelectorAll("[data-sh-userscript]").length, 0, "Disabling userscript did not remove its style");
 
 console.log("[verify] 6. Verifying Photobooth & 3D models removed...");
 assert.equal(R.getMod("sh-photobooth-replacer"), undefined, "sh-photobooth-replacer must be removed");
@@ -1083,21 +1178,21 @@ for (const fnCase of [
 }
 
 // 16c. Test new GM_* APIs (GM_addElement, GM_addValueChangeListener, GM.updateCode)
-let valChanged = null;
-sandbox.__onGmValChange = (k, oldV, newV) => { valChanged = { k, oldV, newV }; };
 const gmAdv = GM.install(`// ==UserScript==
 // @name Advanced GM Runtime Test
 // @match *://*.shellshock.io/*
 // ==/UserScript==
-const lid = GM_addValueChangeListener("score", (k, o, n) => window.__onGmValChange(k, o, n));
+const lid = GM_addValueChangeListener("score", (key, old, value) => GM_setValue("observed", [key, old == null, value]));
 GM_setValue("score", 99);
 GM_removeValueChangeListener(lid);
 GM_setValue("score", 100);
 GM_addElement(document.body, "div", { id: "sh-gm-el-probe", textContent: "ready" });
-`);
-assert.equal(GM.isRunning(gmAdv.id), true, "Advanced GM test script failed to run");
-assert.deepEqual(valChanged, { k: "score", oldV: undefined, newV: 99 }, "GM_addValueChangeListener / remove failed");
-assert.ok(doc.getElementById("sh-gm-el-probe"), "GM_addElement failed to mount element");
+`, { enabled: true });
+await until(() => GM.isRunning(gmAdv.id), "Advanced GM test script failed to run");
+assert.deepEqual(valuesFor(gmAdv.id).observed, ["score", true, 99], "GM_addValueChangeListener / remove failed");
+assert.equal(valuesFor(gmAdv.id).score, 100);
+assert.ok(guestDocuments.get(gmAdv.id).getElementById("sh-gm-el-probe"), "GM_addElement failed to mount in the overlay");
+assert.equal(doc.getElementById("sh-gm-el-probe"), null, "Guest elements must stay out of the page");
 const blockedEdit = GM.updateCode(gmAdv.id, "// ==UserScript==\n// @name BadEdit\n// ==/UserScript==\nfunction run(){ updateAimbot(); }");
 assert.equal(blockedEdit && blockedEdit.blocked, true, "GM.updateCode must block cheat code edits");
 GM.remove(gmAdv.id);

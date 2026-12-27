@@ -293,9 +293,9 @@
       native.browserDetectorAutoLaunch = autoLaunch;
       native.browserDetectorStartup = startup;
     }
-    if (native && window.ipc && typeof window.ipc.postMessage === "function") {
+    if (native && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
       try {
-        window.ipc.postMessage(JSON.stringify({
+        solasHost.ipc.postMessage(JSON.stringify({
           cmd: "set_browser_detector",
           enabled: !!enabled,
           autoLaunch,
@@ -484,7 +484,7 @@
     dismissBanner: removeBrowserHandoffBanner
   };
 
-  R.registerMod({
+  if (!window.__SH_NATIVE_CLIENT__?.dev) R.registerMod({
     id: BH_ID,
     section: "automation",
     name: "Browser Auto-Launcher",

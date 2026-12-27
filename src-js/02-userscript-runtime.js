@@ -1,82 +1,16 @@
-// 02-userscript-runtime.js — Core Mod Built-In Tampermonkey/Violentmonkey-Compatible Userscript Engine
-
-window.ShellHelperGM = (function () {
-  const STORE_KEY = "sh-userscripts-v1";
+// 02-userscript-runtime.js — private controller for the Right Shift Userscripts tab.
+const ShellHelperGM = (function () {
+  const { parseMeta, parseAllMetas, urlMatches, assetURL, maxBytes, allowed } = solasScriptPolicy;
+  const STORE_KEY = "sh-userscripts-v2";
   const GM_PREFIX = "sh-gm-store:";
-  const REQ_CACHE_PREFIX = "sh-gm-req:";
-  const liveStyles = new Map(); // scriptId -> Set<HTMLStyleElement>
-  const menuCommands = new Map(); // scriptId -> Array<{ id, caption, fn }>
-  const valueListeners = new Map(); // listenerId -> { scriptId, key, fn }
-  let nextValListenerId = 1;
-  const memAssetCache = new Map(); // url -> string
-  const loadingScripts = new Set();
-  const ranScripts = new Set();
-  let blockedDiskScripts = [];
-  let earlyBodyStaging = null;
+  const runs = new Map();
+  const failures = new Map();
+  const disk = solasHost === window ? [] : (solasHost.diskScripts || []);
+  const changed = () => document.dispatchEvent(new Event("sh:userscripts-updated"));
+  const notify = (text, type = "err") => window.__shToast?.(text, { type });
 
   // ---------------------------------------------------------------------------
-  // 1. Metadata Parser (supports multi-header detection, @require, @resource)
-  // ---------------------------------------------------------------------------
-  function parseMetaBlock(blockText) {
-    const meta = {
-      name: "Untitled Userscript",
-      namespace: "shell-helper",
-      version: "1.6.0",
-      description: "",
-      author: "Custom",
-      supportUrl: "",
-      icon: "",
-      matches: [],
-      excludes: [],
-      requires: [],
-      resources: {},
-      runAt: "document-end",
-      grants: []
-    };
-    const lines = String(blockText || "").split(/\r?\n/);
-    for (const line of lines) {
-      const kv = /^\s*\/\/\s*@(\S+)\s+(.+?)\s*$/.exec(line);
-      if (!kv) continue;
-      const k = kv[1].toLowerCase();
-      const v = kv[2].trim();
-      if (k === "name") meta.name = v;
-      else if (k === "namespace") meta.namespace = v;
-      else if (k === "version") meta.version = v;
-      else if (k === "description") meta.description = v;
-      else if (k === "author") meta.author = v;
-      else if (k === "supporturl" || k === "homepage" || k === "homepageurl") meta.supportUrl = v;
-      else if (k === "icon" || k === "icon64") meta.icon = v;
-      else if (k === "match" || k === "include") meta.matches.push(v);
-      else if (k === "exclude") meta.excludes.push(v);
-      else if (k === "require") {
-        if (v && !meta.requires.includes(v)) meta.requires.push(v);
-      } else if (k === "resource") {
-        const rm = /^(\S+)\s+(\S+)$/.exec(v);
-        if (rm) meta.resources[rm[1]] = rm[2];
-      } else if (k === "run-at") meta.runAt = v;
-      else if (k === "grant") meta.grants.push(v);
-    }
-    return meta;
-  }
-
-  function parseMeta(code) {
-    const m = /\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/.exec(String(code || ""));
-    return m ? parseMetaBlock(m[1]) : parseMetaBlock("");
-  }
-
-  function parseAllMetas(code) {
-    const src = String(code || "");
-    const rx = /\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/g;
-    const out = [];
-    let m;
-    while ((m = rx.exec(src)) !== null) {
-      out.push(parseMetaBlock(m[1]));
-    }
-    return out;
-  }
-
-  // ---------------------------------------------------------------------------
-  // 2. Function & Call-Site Anti-Cheat Scanner
+  // Function & Call-Site Anti-Cheat Scanner
   //    Strips JS comments & CSS/HTML template blobs first so words in comments
   //    or theme CSS never trigger false positives, while accurately detecting
   //    scripts that implement or invoke Aimbot, ESP/Wallhack, Silent-Aim,
@@ -288,737 +222,491 @@ window.ShellHelperGM = (function () {
     };
   }
 
-  function warnBlockedScript(scan) {
-    const msg = `Blocked by Solas Anti-Cheat: "${scan.name}" cannot be added as a script (${scan.reasons.join("; ")}).`;
-    if (window.__shToast) window.__shToast(msg, { type: "err", ms: 8000 });
-    try { console.warn("[Solas Anti-Cheat]", msg); } catch (_) {}
-  }
-
-  // ---------------------------------------------------------------------------
-  // 3. URL Matching & Persistent Script Storage
-  // ---------------------------------------------------------------------------
-  function matchPatternToRegex(pat) {
-    if (pat === "*" || pat === "<all_urls>") return /^https?:\/\/.*/i;
-    if (pat.startsWith("/") && pat.endsWith("/") && pat.length > 2) {
-      try { return new RegExp(pat.slice(1, -1), "i"); } catch (_) {}
+  // Always parse the actual source again. Never trust serialized metadata, status
+  // flags or a previous scan result when deciding which permissions to grant.
+  function inspect(raw) {
+    const code = String(raw ?? "").trim();
+    if (!code || code.length > maxBytes || new TextEncoder().encode(code).length > maxBytes) {
+      return { blocked: true, reasons: [code ? "Scripts are limited to 512 KiB." : "Paste or choose a userscript first."] };
     }
-    const esc = pat
-      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-      .replace(/:\/\/\*\\\./g, "://(?:[^/]+\\.)?")
-      .replace(/\*/g, ".*");
-    return new RegExp("^" + esc + "$", "i");
-  }
-
-  function urlMatches(meta, href) {
-    const url = String(href || (typeof location !== "undefined" ? location.href : ""));
-    if (!url) return true;
-    for (const ex of meta.excludes || []) {
-      if (matchPatternToRegex(ex).test(url)) return false;
-    }
-    if (!meta.matches || !meta.matches.length) return true;
-    return meta.matches.some((p) => matchPatternToRegex(p).test(url));
-  }
-
-  function loadStoredList() {
-    const arr = window.__shLSJson(STORE_KEY, []);
-    return Array.isArray(arr) ? arr : [];
-  }
-
-  function saveStoredList(list) {
-    window.__shLSWrite(STORE_KEY, JSON.stringify(list), "gm.list");
+    const meta = parseMeta(code);
     try {
-      if (window.ipc && typeof window.ipc.postMessage === "function") {
-        window.ipc.postMessage(JSON.stringify({ cmd: "sync_userscripts", count: list.length }));
-      }
-    } catch (_) {}
+      const scan = scanScriptForCheats(code, meta);
+      const reasons = [...scan.reasons, ...solasScriptPolicy.check(code, meta)];
+      return { meta, name: meta.name, reasons, categories: scan.categories, blocked: reasons.length > 0,
+        matchesPage: !reasons.length && urlMatches(meta) };
+    } catch (_) {
+      return { blocked: true, reasons: ["Could not safely inspect this script. Check the source and metadata."] };
+    }
   }
 
-  function mergeDiskScripts() {
-    const nativeInfo = window.__SH_NATIVE_CLIENT__;
-    if (!nativeInfo || !Array.isArray(nativeInfo.diskScripts) || !nativeInfo.diskScripts.length) {
-      return loadStoredList();
+  function loadScripts() {
+    const current = window.__shLSJson(STORE_KEY, null);
+    const saved = current ?? window.__shLSJson("sh-userscripts-v1", []);
+    const list = [];
+    if (!Array.isArray(saved)) return list;
+    for (const item of saved) {
+      if (!item || typeof item.code !== "string" || typeof item.id !== "string" || !item.id) continue;
+      const code = item.code.replace(/\r\n?/g, "\n").trim();
+      if (list.some(x => x.id === item.id || x.code === code)) continue;
+      const check = inspect(code);
+      // Old versions silently enabled disk imports. Retain the code and keybinds,
+      // but require one explicit approval under the new permission model.
+      const reviewRequired = !current || item.reviewRequired === true;
+      list.push({ id: item.id, code, filename: String(item.filename || ""), bind: String(item.bind || ""),
+        reviewRequired, enabled: !reviewRequired && item.enabled === true && !check.blocked, meta: check.meta || parseMeta(""),
+        issues: check.reasons });
     }
-    const list = loadStoredList();
-    const byId = new Map(list.map((s) => [s.id, s]));
-    const nextBlocked = [];
-    let changed = false;
-    for (const d of nativeInfo.diskScripts) {
-      if (!d || !d.filename || !d.code) continue;
-      const meta = parseMeta(d.code);
-      const scan = scanScriptForCheats(d.code, meta);
-      if (scan.blocked) {
-        nextBlocked.push({ filename: d.filename, name: scan.name, reasons: scan.reasons, categories: scan.categories });
-        if (byId.has("disk:" + d.filename)) {
-          const rmIdx = list.findIndex((s) => s.id === "disk:" + d.filename);
-          if (rmIdx >= 0) { list.splice(rmIdx, 1); changed = true; }
-        }
-        warnBlockedScript(scan);
-        continue;
-      }
-      const id = "disk:" + d.filename;
-      const prev = byId.get(id);
-      if (!prev) {
-        list.push({
-          id,
-          filename: d.filename,
-          source: "disk",
-          enabled: true,
-          bind: "",
-          code: d.code,
-          meta
-        });
-        changed = true;
-      } else if (prev.code !== d.code) {
-        prev.code = d.code;
-        prev.meta = meta;
-        changed = true;
-      }
-    }
-    blockedDiskScripts = nextBlocked;
-    if (changed) saveStoredList(list);
     return list;
   }
-
-  function getScriptStore(scriptId) {
-    const raw = window.__shLSJson(GM_PREFIX + scriptId, {});
-    return raw && typeof raw === "object" ? raw : {};
-  }
-
-  function setScriptStore(scriptId, obj) {
-    window.__shLSWrite(GM_PREFIX + scriptId, JSON.stringify(obj), "gm.store." + scriptId);
-  }
-
-  function notifyValueListeners(scriptId, key, oldVal, newVal, remote) {
-    valueListeners.forEach((rec) => {
-      if (rec.scriptId === scriptId && rec.key === key && typeof rec.fn === "function") {
-        try { rec.fn(key, oldVal, newVal, !!remote); } catch (_) {}
-      }
-    });
-  }
-
-  function removeScriptStyles(scriptId) {
-    const set = liveStyles.get(scriptId);
-    if (!set) return;
-    set.forEach((el) => {
-      try { el.disabled = true; el.remove(); } catch (_) {}
-    });
-    set.clear();
-  }
-
-  // ---------------------------------------------------------------------------
-  // 4. @require & @resource Asset Caching + Early document-start Body Shim
-  // ---------------------------------------------------------------------------
-  function readCachedAsset(url) {
-    if (memAssetCache.has(url)) return memAssetCache.get(url);
-    const stored = window.__shLSRead ? window.__shLSRead(REQ_CACHE_PREFIX + url, null) : null;
-    if (typeof stored === "string" && stored.length > 0) {
-      memAssetCache.set(url, stored);
-      return stored;
-    }
-    return null;
-  }
-
-  function writeCachedAsset(url, text) {
-    const str = String(text || "");
-    memAssetCache.set(url, str);
-    if (str.length > 0 && str.length <= 180000 && window.__shLSWrite) {
-      window.__shLSWrite(REQ_CACHE_PREFIX + url, str, "gm.req");
-    }
-  }
-
-  async function fetchAssetText(url) {
-    const hit = readCachedAsset(url);
-    if (hit !== null) return hit;
-    const res = await fetch(url);
-    if (!res || !res.ok) throw new Error(`Failed to load ${url} (HTTP ${(res && res.status) || 0})`);
-    const txt = await res.text();
-    writeCachedAsset(url, txt);
-    return txt;
-  }
-
-  function ensureEarlyBodyProxy() {
-    if (typeof document === "undefined" || document.body || typeof Proxy !== "function") return document;
-    if (!earlyBodyStaging) {
-      earlyBodyStaging = document.createElement("div");
-      earlyBodyStaging.id = "sh-early-body-staging";
-      const flushStaging = () => {
-        if (!earlyBodyStaging || !document.body) return;
-        while (earlyBodyStaging.firstChild) {
-          document.body.appendChild(earlyBodyStaging.firstChild);
-        }
-        earlyBodyStaging = null;
-      };
-      document.addEventListener("DOMContentLoaded", flushStaging, { once: true });
-      setTimeout(flushStaging, 50);
-    }
-    return new Proxy(document, {
-      get(target, prop) {
-        if (prop === "body") return target.body || earlyBodyStaging;
-        const v = target[prop];
-        return typeof v === "function" ? v.bind(target) : v;
-      },
-      set(target, prop, val) {
-        target[prop] = val;
-        return true;
-      }
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 5. Full Tampermonkey / Violentmonkey GM_* & GM.* Context Builder
-  // ---------------------------------------------------------------------------
-  function buildGMContext(entry, resourceMap) {
-    const scriptId = entry.id;
-    const meta = entry.meta || parseMeta(entry.code);
-    const resTextMap = resourceMap || {};
-    let cmdSeq = 1;
-    if (!menuCommands.has(scriptId)) menuCommands.set(scriptId, []);
-
-    const gmInfo = {
-      scriptHandler: "Solas Userscript Runtime",
-      version: window.SH_VERSION || "1.6.0",
-      scriptMetaStr: "",
-      script: {
-        name: meta.name,
-        namespace: meta.namespace,
-        version: meta.version,
-        description: meta.description,
-        author: meta.author,
-        matches: meta.matches,
-        excludes: meta.excludes,
-        requires: meta.requires || [],
-        resources: meta.resources || {},
-        "run-at": meta.runAt
-      }
-    };
-
-    function GM_getValue(key, def) {
-      const store = getScriptStore(scriptId);
-      return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : def;
-    }
-    function GM_setValue(key, val) {
-      const store = getScriptStore(scriptId);
-      const had = Object.prototype.hasOwnProperty.call(store, key);
-      const oldVal = had ? store[key] : undefined;
-      store[key] = val;
-      setScriptStore(scriptId, store);
-      if (!had || oldVal !== val) notifyValueListeners(scriptId, key, oldVal, val, false);
-    }
-    function GM_deleteValue(key) {
-      const store = getScriptStore(scriptId);
-      const had = Object.prototype.hasOwnProperty.call(store, key);
-      const oldVal = had ? store[key] : undefined;
-      delete store[key];
-      setScriptStore(scriptId, store);
-      if (had) notifyValueListeners(scriptId, key, oldVal, undefined, false);
-    }
-    function GM_listValues() {
-      return Object.keys(getScriptStore(scriptId));
-    }
-    function GM_addValueChangeListener(key, fn) {
-      const id = nextValListenerId++;
-      valueListeners.set(id, { scriptId, key: String(key), fn });
-      return id;
-    }
-    function GM_removeValueChangeListener(id) {
-      valueListeners.delete(Number(id));
-    }
-    function GM_addStyle(css) {
-      const style = document.createElement("style");
-      style.setAttribute("data-sh-userscript", scriptId);
-      style.textContent = String(css || "");
-      const parent = document.head || document.documentElement;
-      if (parent) parent.appendChild(style);
-      else document.addEventListener("DOMContentLoaded", () => {
-        (document.head || document.documentElement).appendChild(style);
-      }, { once: true });
-      if (!liveStyles.has(scriptId)) liveStyles.set(scriptId, new Set());
-      liveStyles.get(scriptId).add(style);
-      return style;
-    }
-    function GM_addElement(parentOrTag, tagOrAttrs, maybeAttrs) {
-      let parent = null;
-      let tag = "";
-      let attrs = {};
-      if (typeof parentOrTag === "string") {
-        tag = parentOrTag;
-        attrs = (tagOrAttrs && typeof tagOrAttrs === "object") ? tagOrAttrs : {};
-        parent = document.head || document.body || document.documentElement;
-      } else {
-        parent = parentOrTag || document.head || document.body || document.documentElement;
-        tag = String(tagOrAttrs || "div");
-        attrs = (maybeAttrs && typeof maybeAttrs === "object") ? maybeAttrs : {};
-      }
-      const el = document.createElement(tag);
-      if (tag.toLowerCase() === "style") {
-        el.setAttribute("data-sh-userscript", scriptId);
-        if (!liveStyles.has(scriptId)) liveStyles.set(scriptId, new Set());
-        liveStyles.get(scriptId).add(el);
-      }
-      Object.keys(attrs).forEach((k) => {
-        if (k === "textContent") el.textContent = attrs[k];
-        else if (k === "innerHTML") el.innerHTML = attrs[k];
-        else if (typeof attrs[k] === "function" && k.startsWith("on")) el.addEventListener(k.slice(2), attrs[k]);
-        else if (attrs[k] !== undefined && attrs[k] !== null) el.setAttribute(k, String(attrs[k]));
-      });
-      if (parent && typeof parent.appendChild === "function") parent.appendChild(el);
-      return el;
-    }
-    function GM_getResourceText(name) {
-      if (Object.prototype.hasOwnProperty.call(resTextMap, name)) return resTextMap[name];
-      const url = meta.resources && meta.resources[name];
-      if (url) {
-        const cached = readCachedAsset(url);
-        if (cached !== null) return cached;
-      }
-      return "";
-    }
-    function GM_getResourceURL(name) {
-      const txt = GM_getResourceText(name);
-      const url = (meta.resources && meta.resources[name]) || "";
-      if (txt && typeof btoa === "function") {
-        try {
-          const mime = /\.css(?:[?#]|$)/i.test(url) ? "text/css" : /\.json(?:[?#]|$)/i.test(url) ? "application/json" : "text/plain";
-          return `data:${mime};base64,${btoa(unescape(encodeURIComponent(txt)))}`;
-        } catch (_) {}
-      }
-      return url;
-    }
-    function GM_setClipboard(text) {
-      const str = String(text ?? "");
-      if (typeof window.__shCopyText === "function") {
-        window.__shCopyText(str);
-        return;
-      }
-      if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(str).catch(() => {});
-      }
-    }
-    function GM_openInTab(url, opts) {
-      const cleanUrl = String(url || "").trim();
-      if (!cleanUrl) return { closed: true, close() {} };
-      const active = typeof opts === "boolean" ? !opts : !(opts && opts.active === false);
-      let win = null;
-      try {
-        if (typeof window.open === "function") {
-          win = window.open(cleanUrl, "_blank", active ? "noopener" : "noopener,noreferrer");
-        }
-      } catch (_) {}
-      return {
-        get closed() { return !win || !!win.closed; },
-        close() { try { if (win && typeof win.close === "function") win.close(); } catch (_) {} },
-        onclose: null
-      };
-    }
-    function GM_download(detailsOrUrl, filename) {
-      const details = typeof detailsOrUrl === "string"
-        ? { url: detailsOrUrl, name: filename || "download" }
-        : (detailsOrUrl || {});
-      const targetUrl = String(details.url || "");
-      const targetName = String(details.name || filename || "download");
-      if (!targetUrl) return { abort() {} };
-      fetch(targetUrl, { headers: details.headers || {} })
-        .then((r) => r.blob())
-        .then((blob) => {
-          const objUrl = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = objUrl;
-          a.download = targetName;
-          (document.body || document.documentElement).appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
-          if (typeof details.onload === "function") details.onload({ finalUrl: targetUrl });
-        })
-        .catch((err) => {
-          try {
-            const a = document.createElement("a");
-            a.href = targetUrl;
-            a.download = targetName;
-            a.target = "_blank";
-            a.click();
-          } catch (_) {}
-          if (typeof details.onerror === "function") details.onerror(err);
-        });
-      return { abort() {} };
-    }
-    function GM_notification(textOrOpts, title, _image, onclick) {
-      const msg = typeof textOrOpts === "string"
-        ? (title ? `${title}: ${textOrOpts}` : textOrOpts)
-        : [textOrOpts && textOrOpts.title, textOrOpts && textOrOpts.text].filter(Boolean).join(": ");
-      const cb = typeof textOrOpts === "object" && textOrOpts ? textOrOpts.onclick : onclick;
-      if (msg && window.__shToast) {
-        const el = window.__shToast(msg);
-        if (el && typeof cb === "function") el.addEventListener("click", cb);
-      }
-    }
-    function GM_registerMenuCommand(caption, fn) {
-      const id = "cmd_" + (cmdSeq++);
-      const list = menuCommands.get(scriptId);
-      list.push({ id, caption: String(caption), fn });
-      document.dispatchEvent(new Event("sh:userscripts-updated"));
-      return id;
-    }
-    function GM_unregisterMenuCommand(id) {
-      const list = menuCommands.get(scriptId);
-      if (!list) return;
-      const idx = list.findIndex((c) => c.id === id);
-      if (idx >= 0) list.splice(idx, 1);
-      document.dispatchEvent(new Event("sh:userscripts-updated"));
-    }
-    function GM_xmlhttpRequest(details) {
-      details = details || {};
-      const method = (details.method || "GET").toUpperCase();
-      const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-      const timer = ctrl && details.timeout ? setTimeout(() => ctrl.abort(), details.timeout) : null;
-      const init = {
-        method,
-        headers: details.headers || {},
-        body: method === "GET" || method === "HEAD" ? undefined : details.data,
-        signal: ctrl ? ctrl.signal : undefined
-      };
-      fetch(details.url, init)
-        .then(async (res) => {
-          if (timer) clearTimeout(timer);
-          let responseText = "";
-          let response = null;
-          if (details.responseType === "arraybuffer") {
-            response = await res.arrayBuffer();
-          } else if (details.responseType === "blob") {
-            response = await res.blob();
-          } else {
-            responseText = await res.text();
-            response = responseText;
-            if (details.responseType === "json") {
-              try { response = JSON.parse(responseText); } catch (_) {}
-            }
-          }
-          let headersStr = "";
-          if (res.headers && typeof res.headers.forEach === "function") {
-            res.headers.forEach((v, k) => { headersStr += `${k}: ${v}\r\n`; });
-          }
-          const payload = {
-            status: res.status,
-            statusText: res.statusText,
-            responseHeaders: headersStr,
-            responseText,
-            response,
-            finalUrl: res.url,
-            readyState: 4
-          };
-          if (typeof details.onload === "function") details.onload(payload);
-          return payload;
-        })
-        .catch((err) => {
-          if (timer) clearTimeout(timer);
-          if (err && err.name === "AbortError" && typeof details.ontimeout === "function") details.ontimeout(err);
-          else if (typeof details.onerror === "function") details.onerror(err);
-        });
-      return { abort() { if (ctrl) ctrl.abort(); } };
-    }
-    function GM_log() {
-      console.log(`[Userscript: ${meta.name}]`, ...arguments);
-    }
-
-    const GM = {
-      info: gmInfo,
-      getValue: (k, d) => Promise.resolve(GM_getValue(k, d)),
-      setValue: (k, v) => Promise.resolve(GM_setValue(k, v)),
-      deleteValue: (k) => Promise.resolve(GM_deleteValue(k)),
-      listValues: () => Promise.resolve(GM_listValues()),
-      addValueChangeListener: (k, f) => Promise.resolve(GM_addValueChangeListener(k, f)),
-      removeValueChangeListener: (i) => Promise.resolve(GM_removeValueChangeListener(i)),
-      addStyle: (css) => Promise.resolve(GM_addStyle(css)),
-      addElement: (a, b, c) => Promise.resolve(GM_addElement(a, b, c)),
-      getResourceText: (n) => Promise.resolve(GM_getResourceText(n)),
-      getResourceUrl: (n) => Promise.resolve(GM_getResourceURL(n)),
-      setClipboard: (t) => Promise.resolve(GM_setClipboard(t)),
-      openInTab: (u, o) => Promise.resolve(GM_openInTab(u, o)),
-      download: (d, n) => Promise.resolve(GM_download(d, n)),
-      notification: (o, t) => Promise.resolve(GM_notification(o, t)),
-      registerMenuCommand: (c, f) => Promise.resolve(GM_registerMenuCommand(c, f)),
-      unregisterMenuCommand: (i) => Promise.resolve(GM_unregisterMenuCommand(i)),
-      xmlHttpRequest: (d) => new Promise((resolve, reject) => {
-        GM_xmlhttpRequest(Object.assign({}, d, {
-          onload: (r) => { if (d && d.onload) d.onload(r); resolve(r); },
-          onerror: (e) => { if (d && d.onerror) d.onerror(e); reject(e); }
-        }));
-      })
-    };
-
-    return {
-      unsafeWindow: window,
-      GM,
-      GM_info: gmInfo,
-      GM_getValue,
-      GM_setValue,
-      GM_deleteValue,
-      GM_listValues,
-      GM_addValueChangeListener,
-      GM_removeValueChangeListener,
-      GM_addStyle,
-      GM_addElement,
-      GM_getResourceText,
-      GM_getResourceURL,
-      GM_setClipboard,
-      GM_openInTab,
-      GM_download,
-      GM_notification,
-      GM_registerMenuCommand,
-      GM_unregisterMenuCommand,
-      GM_xmlhttpRequest,
-      GM_log
-    };
-  }
-
-  function persistScriptError(scriptId, errMsg) {
-    const list = loadStoredList();
-    const target = list.find((s) => s.id === scriptId);
-    if (target && target.lastError !== errMsg) {
-      target.lastError = errMsg;
-      saveStoredList(list);
-    }
-  }
-
-  function runWithResolvedAssets(entry, meta, reqBodies, resMap) {
-    ranScripts.add(entry.id);
-    loadingScripts.delete(entry.id);
-    removeScriptStyles(entry.id);
-    menuCommands.set(entry.id, []);
-
-    const ctx = buildGMContext(entry, resMap);
-    const keys = Object.keys(ctx);
-    const vals = keys.map((k) => ctx[k]);
-    const docArg = ensureEarlyBodyProxy();
-    const combinedSource = reqBodies.length
-      ? `${reqBodies.join("\n;\n")}\n;\n${entry.code}`
-      : entry.code;
-
-    try {
-      const fn = new Function("window", "document", ...keys, `${combinedSource}\n//# sourceURL=solas-userscript-${encodeURIComponent(meta.name || entry.id)}.js`);
-      fn.call(window, window, docArg, ...vals);
-      entry.lastError = "";
-      persistScriptError(entry.id, "");
-      return true;
-    } catch (e) {
-      entry.lastError = String((e && e.message) || e);
-      persistScriptError(entry.id, entry.lastError);
-      window.__shErr("gm.exec." + entry.id, e);
-      if (window.__shToast) window.__shToast(`Userscript error (${meta.name}): ${entry.lastError}`, { type: "err" });
-      document.dispatchEvent(new Event("sh:userscripts-updated"));
+  let entries = loadScripts();
+  function commit(next) {
+    const data = next.map(({ id, code, filename, bind, enabled, reviewRequired }) =>
+      ({ id, code, filename, bind, enabled, reviewRequired }));
+    if (!window.__shLSWrite(STORE_KEY, JSON.stringify(data), "gm.list")) {
+      notify("Could not save userscripts. Check site storage or free some space.");
       return false;
     }
-  }
-
-  function executeEntry(entry, force) {
-    if (!entry || !entry.enabled) return false;
-    if (!force && (ranScripts.has(entry.id) || loadingScripts.has(entry.id))) return false;
-    const meta = entry.meta || parseMeta(entry.code);
-    entry.meta = meta;
-    const scan = scanScriptForCheats(entry.code, meta);
-    if (scan.blocked) {
-      entry.enabled = false;
-      entry.lastError = "Blocked by Solas Anti-Cheat: " + scan.reasons.join("; ");
-      warnBlockedScript(scan);
-      return false;
-    }
-    if (!urlMatches(meta)) return false;
-
-    const reqUrls = Array.isArray(meta.requires) ? meta.requires : [];
-    const resEntries = meta.resources && typeof meta.resources === "object" ? Object.entries(meta.resources) : [];
-
-    // Fast synchronous path when no @require/@resource or all assets are already cached
-    const syncReqs = [];
-    const syncRes = {};
-    let needsAsyncFetch = false;
-    for (const u of reqUrls) {
-      const hit = readCachedAsset(u);
-      if (hit === null) { needsAsyncFetch = true; break; }
-      syncReqs.push(hit);
-    }
-    if (!needsAsyncFetch) {
-      for (const [rName, rUrl] of resEntries) {
-        const hit = readCachedAsset(rUrl);
-        if (hit === null) { needsAsyncFetch = true; break; }
-        syncRes[rName] = hit;
-      }
-    }
-
-    if (!needsAsyncFetch) {
-      return runWithResolvedAssets(entry, meta, syncReqs, syncRes);
-    }
-
-    // Async path: fetch external @require and @resource dependencies, cache them, then run
-    loadingScripts.add(entry.id);
-    Promise.all([
-      Promise.all(reqUrls.map((u) => fetchAssetText(u))),
-      Promise.all(resEntries.map(([rName, rUrl]) => fetchAssetText(rUrl).then((txt) => [rName, txt]).catch(() => [rName, ""])))
-    ])
-      .then(([loadedReqs, loadedResPairs]) => {
-        const resMap = {};
-        for (const [k, v] of loadedResPairs) resMap[k] = v;
-        runWithResolvedAssets(entry, meta, loadedReqs, resMap);
-        document.dispatchEvent(new Event("sh:userscripts-updated"));
-      })
-      .catch((err) => {
-        loadingScripts.delete(entry.id);
-        entry.lastError = String((err && err.message) || err);
-        persistScriptError(entry.id, entry.lastError);
-        if (window.__shToast) window.__shToast(`Userscript @require failed (${meta.name}): ${entry.lastError}`, { type: "err" });
-        document.dispatchEvent(new Event("sh:userscripts-updated"));
-      });
+    entries = next;
     return true;
   }
+  const get = id => entries.find(s => s.id === id);
+  const sameScript = (a, b) => a.name === b.name && a.namespace === b.namespace;
 
-  function scheduleAll() {
-    const list = mergeDiskScripts();
-    const ready = typeof document !== "undefined" ? document.readyState : "complete";
-    for (const entry of list) {
-      if (!entry.enabled || ranScripts.has(entry.id)) continue;
-      const runAt = ((entry.meta && entry.meta.runAt) || "document-end").toLowerCase();
-      if (runAt === "document-start" || ready === "complete" || (ready === "interactive" && runAt !== "document-idle")) {
-        executeEntry(entry);
-      } else if (typeof document !== "undefined") {
-        const ev = runAt === "document-idle" ? "load" : "DOMContentLoaded";
-        const target = ev === "load" ? window : document;
-        target.addEventListener(ev, () => executeEntry(entry), { once: true });
-      }
+  function saveScript(raw, opts = {}) {
+    const review = inspect(raw);
+    if (review.blocked) return review;
+    const { meta } = review;
+    const previous = opts.id && get(opts.id);
+    if (opts.id && !previous) return { blocked: true, reasons: ["This script is no longer installed."] };
+    if (entries.some(s => s !== previous && sameScript(s.meta, meta))) {
+      return { blocked: true, reasons: ["Already installed. Use Edit on the existing script to update it."] };
     }
-  }
-
-  function installScript(code, opts) {
-    opts = opts || {};
-    const meta = parseMeta(code);
-    const scan = scanScriptForCheats(code, meta);
-    if (scan.blocked) {
-      warnBlockedScript(scan);
-      document.dispatchEvent(new Event("sh:userscripts-updated"));
-      return { blocked: true, name: scan.name, reasons: scan.reasons, categories: scan.categories };
-    }
-    const list = loadStoredList();
-    const id = opts.id || ("usr:" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     const entry = {
-      id,
-      filename: opts.filename || (meta.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".user.js"),
-      source: opts.source || "local",
-      enabled: opts.enabled !== false,
-      bind: opts.bind || "",
-      code: String(code || ""),
-      lastError: "",
-      meta
+      id: previous?.id || "usr:" + crypto.randomUUID(),
+      filename: String(opts.filename || previous?.filename || ""),
+      code: String(raw).replace(/\r\n?/g, "\n").trim(), bind: previous?.bind || "", enabled: opts.enabled === true, meta, issues: []
     };
-    const idx = list.findIndex((s) => s.id === id || (s.meta && s.meta.name === meta.name && s.source === "local"));
-    if (idx >= 0) {
-      entry.id = list[idx].id;
-      entry.bind = list[idx].bind || entry.bind;
-      list[idx] = entry;
-    } else {
-      list.push(entry);
-    }
-    saveStoredList(list);
-    if (entry.enabled) executeEntry(entry, true);
-    if (opts.saveToDisk && window.ipc) {
-      try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "save_userscript_file", filename: entry.filename, code: entry.code }));
-      } catch (_) {}
-    }
-    document.dispatchEvent(new Event("sh:userscripts-updated"));
-    return entry;
-  }
-
-  function updateScriptCode(id, newCode) {
-    const codeStr = String(newCode || "");
-    const meta = parseMeta(codeStr);
-    const scan = scanScriptForCheats(codeStr, meta);
-    if (scan.blocked) {
-      warnBlockedScript(scan);
-      return { blocked: true, name: scan.name, reasons: scan.reasons, categories: scan.categories };
-    }
-    const list = loadStoredList();
-    const entry = list.find((s) => s.id === id);
-    if (!entry) return null;
-    entry.code = codeStr;
-    entry.meta = meta;
-    entry.lastError = "";
-    saveStoredList(list);
-    if (entry.source === "disk" && window.ipc) {
-      try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "save_userscript_file", filename: entry.filename, code: entry.code }));
-      } catch (_) {}
-    }
-    if (entry.enabled) executeEntry(entry, true);
-    document.dispatchEvent(new Event("sh:userscripts-updated"));
+    const next = previous ? entries.map(s => s === previous ? entry : s) : [...entries, entry];
+    if (!commit(next)) return { blocked: true, reasons: ["Storage failed. The script was not saved."] };
+    stop(entry.id);
+    failures.delete(entry.id);
+    if (entry.enabled) schedule(entry);
+    changed();
     return entry;
   }
 
   function setEnabled(id, enabled) {
-    const list = loadStoredList();
-    const entry = list.find((s) => s.id === id);
+    const entry = get(id);
     if (!entry) return false;
-    entry.enabled = !!enabled;
-    saveStoredList(list);
-    if (!entry.enabled) {
-      removeScriptStyles(id);
-      menuCommands.set(id, []);
-      ranScripts.delete(id);
-      loadingScripts.delete(id);
-    } else {
-      executeEntry(entry, true);
+    if (enabled && entry.reviewRequired) { notify("Review this imported script in Userscripts before enabling it."); return false; }
+    if (enabled && entry.issues.length) { notify(entry.issues.join(" ")); return false; }
+    const next = { ...entry, enabled: !!enabled };
+    if (!commit(entries.map(s => s === entry ? next : s))) {
+      if (!enabled) {
+        entry.enabled = false;
+        stop(id);
+        notify("Stopped for this page only. Storage failed, so it may run again after reload.");
+        changed();
+      }
+      return false;
     }
-    document.dispatchEvent(new Event("sh:userscripts-updated"));
+    stop(id);
+    failures.delete(id);
+    if (next.enabled) schedule(next);
+    changed();
+    return true;
+  }
+  function setBind(id, bind) {
+    const entry = get(id);
+    if (!entry) return false;
+    const old = entry.bind;
+    entry.bind = String(bind || "");
+    if (!commit(entries)) { entry.bind = old; return false; }
+    changed();
+    return true;
+  }
+  function remove(id) {
+    if (!get(id) || !commit(entries.filter(s => s.id !== id))) return false;
+    stop(id);
+    failures.delete(id);
+    try { localStorage.removeItem(GM_PREFIX + id); } catch (_) { notify("Could not clear this script's saved values."); }
+    changed();
     return true;
   }
 
-  function setBind(id, bindCode) {
-    const list = loadStoredList();
-    const entry = list.find((s) => s.id === id);
-    if (!entry) return false;
-    entry.bind = String(bindCode || "");
-    saveStoredList(list);
-    document.dispatchEvent(new Event("sh:userscripts-updated"));
+  function stop(id) {
+    const run = runs.get(id);
+    if (!run) return;
+    runs.delete(id);
+    run.controller.abort();
+    run.observer?.disconnect();
+    clearTimeout(run.timeout);
+    clearTimeout(run.idleTimer);
+    if (run.idle != null) window.cancelIdleCallback?.(run.idle);
+    run.port?.close();
+    run.frame?.remove();
+    if (run.blob) URL.revokeObjectURL(run.blob);
+    for (const el of run.styles.values()) el.remove();
+    run.commands.clear();
+  }
+  function active(run) {
+    return runs.get(run.entry.id) === run && run.entry.enabled && urlMatches(run.entry.meta);
+  }
+  function fail(run, error) {
+    if (runs.get(run.entry.id) !== run) return;
+    const text = String(error?.message || error || "Execution failed").slice(0, 320);
+    stop(run.entry.id);
+    failures.set(run.entry.id, text);
+    notify(run.entry.meta.name + " · " + text);
+    changed();
+  }
+  function status(entry) {
+    const run = runs.get(entry.id);
+    if (entry.issues.length) return "Unsupported";
+    if (!entry.enabled) return "Disabled";
+    if (!urlMatches(entry.meta)) return "URL excluded";
+    if (failures.has(entry.id)) return "Error";
+    return run?.state || "Waiting";
+  }
+
+  // One generation owns every listener, fetch, frame and style for a script.
+  // A removed or replaced generation must never start after a delayed callback.
+  function schedule(entry) {
+    if (!entry.enabled || entry.issues.length || !urlMatches(entry.meta) || runs.has(entry.id)) return false;
+    const run = { entry, controller: new AbortController(), styles: new Map(), commands: new Map(),
+      requests: new Map(), state: "Waiting" };
+    runs.set(entry.id, run);
+    const { signal } = run.controller;
+    const phase = entry.meta.runAt;
+    const begin = () => {
+      if (!active(run)) return;
+      run.state = "Loading";
+      changed();
+      start(run).catch(e => fail(run, e));
+    };
+    const afterDOM = () => {
+      if (!active(run)) return;
+      if (phase !== "document-idle") return begin();
+      if (window.requestIdleCallback) run.idle = window.requestIdleCallback(begin, { timeout: 750 });
+      else run.idleTimer = setTimeout(begin, 0);
+    };
+    if (phase === "document-start" || phase === "document-body") {
+      const ready = () => phase === "document-start" ? document.documentElement : document.body;
+      if (ready()) begin();
+      else {
+        run.observer = new MutationObserver(() => {
+          if (ready()) { run.observer.disconnect(); begin(); }
+        });
+        run.observer.observe(document, { childList: true, subtree: true });
+      }
+    } else if (document.readyState === "complete" ||
+      (document.readyState === "interactive" && performance.getEntriesByType?.("navigation")[0]?.domContentLoadedEventStart)) {
+      afterDOM();
+    } else document.addEventListener("DOMContentLoaded", afterDOM, { once: true, signal });
     return true;
   }
 
-  function removeScript(id) {
-    removeScriptStyles(id);
-    menuCommands.delete(id);
-    ranScripts.delete(id);
-    loadingScripts.delete(id);
-    valueListeners.forEach((rec, lid) => {
-      if (rec.scriptId === id) valueListeners.delete(lid);
-    });
-    const list = loadStoredList();
-    const target = list.find((s) => s.id === id);
-    const next = list.filter((s) => s.id !== id);
-    saveStoredList(next);
-    if (target && target.source === "disk" && window.ipc) {
-      try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "delete_userscript_file", filename: target.filename }));
-      } catch (_) {}
+  // Use the web platform's normal CORS policy. No cookies, custom headers,
+  // redirects, local URLs, or native network/file bridge.
+  async function readAsset(input, signal, timeout = 12000) {
+    const url = assetURL(input);
+    const expected = url.hash.slice(8).toLowerCase();
+    url.hash = "";
+    const ctrl = new AbortController();
+    const abort = () => ctrl.abort();
+    if (signal.aborted) throw new Error("Cancelled.");
+    signal.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(abort, Math.max(1, Math.min(timeout || 12000, 15000)));
+    try {
+      const response = await fetch(url.href, {
+        method: "GET", mode: "cors", credentials: "omit", redirect: "error",
+        referrerPolicy: "no-referrer", signal: ctrl.signal
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      if (!response.body) throw new Error("Missing response.");
+      if (Number(response.headers.get("content-length")) > maxBytes) {
+        await response.body.cancel();
+        throw new Error("Asset exceeds 512 KiB.");
+      }
+      const reader = response.body.getReader();
+      const chunks = [];
+      let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > maxBytes) { await reader.cancel(); throw new Error("Asset exceeds 512 KiB."); }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+      if (expected) {
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+        const hex = Array.from(hash, n => n.toString(16).padStart(2, "0")).join("");
+        if (hex !== expected) throw new Error("SHA-256 mismatch.");
+      }
+      return { response, bytes, text: new TextDecoder().decode(bytes) };
+    } catch (e) {
+      if (ctrl.signal.aborted) throw new Error(signal.aborted ? "Request cancelled." : "Request timed out.");
+      throw new Error(url.hostname + " · " + (e.message === "Failed to fetch" ? "Network or CORS rejected the request." : e.message));
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
     }
-    document.dispatchEvent(new Event("sh:userscripts-updated"));
+  }
+  function resourceData(asset) {
+    const mime = (asset.response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+    const type = /^(?:image\/(?:png|webp|jpeg|gif)|text\/(?:css|plain)|application\/json)$/.test(mime) ? mime : "text/plain";
+    let binary = "";
+    for (let i = 0; i < asset.bytes.length; i += 8192) binary += String.fromCharCode(...asset.bytes.subarray(i, i + 8192));
+    return { text: asset.text, url: "data:" + type + ";base64," + btoa(binary) };
+  }
+  async function handleGet(run, msg) {
+    const { id, method, responseType, url } = msg;
+    const { meta } = run.entry;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const signal = run.controller.signal;
+    signal.addEventListener("abort", cancel, { once: true });
+    run.requests.set(id, controller);
+    try {
+      if (method !== "GET" || !["json", "text", "arraybuffer", "blob"].includes(responseType)) {
+        throw new Error("Use an anonymous GET with text, json, blob or arraybuffer.");
+      }
+      if (!meta.connects.some(h => h.toLowerCase() === assetURL(url).hostname)) {
+        throw new Error("This host was not approved by @connect.");
+      }
+      const asset = await readAsset(url, controller.signal, msg.timeout);
+      if (!active(run)) return;
+      const response = responseType === "json" ? JSON.parse(asset.text)
+        : responseType === "arraybuffer" ? asset.bytes.buffer
+        : responseType === "blob" ? new Blob([asset.bytes], { type: "application/octet-stream" }) : asset.text;
+      run.port.postMessage({ type: "response", id, result: { status: asset.response.status,
+        statusText: asset.response.statusText, readyState: 4, finalUrl: asset.response.url,
+        responseText: asset.text, response, responseHeaders: "content-type: " + (asset.response.headers.get("content-type") || "") } });
+    } catch (e) {
+      if (active(run)) run.port.postMessage({ type: "response", id, error: e.message,
+        event: controller.signal.aborted ? "onabort" : e.message === "Request timed out." ? "ontimeout" : "onerror" });
+    } finally {
+      signal.removeEventListener("abort", cancel);
+      run.requests.delete(id);
+    }
   }
 
-  // Boot scripts immediately according to @run-at
-  scheduleAll();
+  // The overlay owns its full CSS. Project only a narrow presentation subset
+  // onto game elements. Never pass raw selectors or declarations to the page.
+  function themeCSS(css) {
+    if (!css || typeof CSSStyleSheet !== "function" || !CSSStyleSheet.prototype.replaceSync) return "";
+    const sheet = new CSSStyleSheet();
+    if (/[\\@]/.test(css)) return "";
+    sheet.replaceSync(css);
+    const output = [];
+    for (const rule of sheet.cssRules) {
+      if (rule.type !== 1 || rule.cssRules?.length) continue;
+      const selector = rule.selectorText;
+      if (!/^[a-zA-Z0-9_.#, >*-]+$/.test(selector) && selector !== ":root") continue;
+      const declarations = [];
+      for (const property of rule.style) {
+        if (!/^(?:color|background-color|border(?:-(?:top|bottom|left|right))?-color|outline(?:-color)?|text-shadow|box-shadow|font-weight|font-style|--ss-[a-zA-Z0-9_-]+)$/.test(property)) continue;
+        const value = rule.style.getPropertyValue(property).trim();
+        if (!/^[\w#%.,() +\-]+$/.test(value) || /(?:url|image|attr|paint|element|expression|src|var|env)\s*\(/i.test(value)) continue;
+        declarations.push(property + ":" + value + (rule.style.getPropertyPriority(property) ? " !important" : ""));
+      }
+      if (declarations.length) {
+        const scope = ":not(#sh-client-root, #sh-client-root *, #sh-toast-stack, #sh-toast-stack *, iframe, input, textarea, select, form, form *)";
+        output.push(":is(" + selector + ")" + scope + "{" + declarations.join(";") + "}");
+      }
+    }
+    return output.join("\n");
+  }
+  function applyStyle(run, id, css) {
+    if (typeof css !== "string" || css.length > 131072 || (!run.styles.has(id) && run.styles.size >= 32)) {
+      throw new Error("Too many styles or style exceeds 128 KiB.");
+    }
+    const text = themeCSS(css);
+    let el = run.styles.get(id);
+    if (!text) {
+      el?.remove();
+      run.styles.delete(id);
+      return;
+    }
+    if (!el) {
+      el = document.createElement("style");
+      el.setAttribute("data-sh-userscript", run.entry.id);
+      (document.head || document.documentElement).appendChild(el);
+      run.styles.set(id, el);
+    }
+    el.textContent = text;
+  }
+
+  function handleMessage(run, msg) {
+    if (!active(run) || !msg || typeof msg !== "object") return;
+    const { entry } = run;
+    const { meta } = entry;
+    const can = name => allowed(meta, "GM_" + name) || allowed(meta, "GM." + name);
+    const id = msg.id;
+    const validId = Number.isSafeInteger(id) && id > 0;
+    switch (msg.type) {
+      case "running":
+        clearTimeout(run.timeout);
+        run.state = "Running";
+        changed();
+        return;
+      case "error":
+        throw new Error(typeof msg.message === "string" ? msg.message : "Script failed.");
+      case "store": {
+        const op = msg.remove ? "deleteValue" : "setValue";
+        if (!can(op) && !can(op + "s")) break;
+        if (typeof msg.json !== "string" || msg.json.length > 131072 || new TextEncoder().encode(msg.json).length > 131072) break;
+        const value = JSON.parse(msg.json);
+        if (!value || typeof value !== "object" || Array.isArray(value)) break;
+        if (!window.__shLSWrite(GM_PREFIX + entry.id, msg.json, "gm.store")) throw new Error("Could not save script values.");
+        return;
+      }
+      case "style":
+        if (!can("addStyle") || !validId) break;
+        applyStyle(run, id, msg.css);
+        return;
+      case "menu":
+        if (!can("registerMenuCommand") || !validId || typeof msg.caption !== "string" || run.commands.size >= 40) break;
+        run.commands.set(id, { id, caption: msg.caption.slice(0, 100),
+          fn: () => { if (active(run)) run.port.postMessage({ type: "command", id }); } });
+        changed();
+        return;
+      case "unmenu":
+        if (!can("unregisterMenuCommand") || !validId) break;
+        run.commands.delete(id);
+        changed();
+        return;
+      case "toast":
+        if (!can("notification") || typeof msg.text !== "string") break;
+        notify(meta.name + " · " + msg.text.slice(0, 240), "ok");
+        return;
+      case "get":
+        if ((!can("xmlhttpRequest") && !allowed(meta, "GM.xmlHttpRequest")) || !validId ||
+          run.requests.has(id) || run.requests.size >= 6 || typeof msg.url !== "string") break;
+        handleGet(run, msg);
+        return;
+      case "abort":
+        run.requests.get(id)?.abort();
+        return;
+    }
+    throw new Error("Unsupported or unauthorized overlay request.");
+  }
+
+  function mountOverlay(run, payload) {
+    const frame = document.createElement("iframe");
+    if (!("sandbox" in frame) || typeof MessageChannel !== "function") throw new Error("This WebView cannot isolate userscripts.");
+    run.frame = frame;
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("aria-hidden", "true");
+    frame.setAttribute("inert", "");
+    frame.setAttribute("tabindex", "-1");
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    frame.setAttribute("data-solas-overlay", run.entry.id);
+    frame.title = "Solas overlay · " + run.entry.meta.name;
+    frame.style.cssText = "position:fixed!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;pointer-events:none!important;background:transparent!important;z-index:2147480000!important;";
+    const nonce = crypto.randomUUID().replaceAll("-", "");
+    const csp = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; connect-src 'none'; " +
+      "img-src data:; style-src 'unsafe-inline'; script-src 'nonce-" + nonce + "'";
+    const html = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp +
+      '"><meta name="referrer" content="no-referrer"><style>body{margin:0;color:white;font:14px system-ui}</style>' +
+      '<body><script nonce="' + nonce + '">(' + solasOverlayGuest.toString() + ')();<\/script>';
+    run.blob = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    const { signal } = run.controller;
+    const ready = event => {
+      if (!event.isTrusted || event.source !== frame.contentWindow || event.origin !== "null" || event.data !== "solas:overlay-ready" ||
+          event.ports?.length !== 1 || !active(run) || run.port) return;
+      window.removeEventListener("message", ready);
+      URL.revokeObjectURL(run.blob);
+      run.blob = null;
+      run.port = event.ports[0];
+      run.port.onmessage = e => {
+        try { handleMessage(run, e.data); } catch (err) { fail(run, err); }
+      };
+      run.port.onmessageerror = () => fail(run, "Invalid overlay message.");
+      run.port.postMessage(payload);
+    };
+    window.addEventListener("message", ready, { signal });
+    let loaded = false;
+    frame.addEventListener("load", () => {
+      if (loaded) fail(run, "Overlay navigation is not supported.");
+      loaded = true;
+    }, { signal });
+    frame.addEventListener("error", () => fail(run, "The site blocked the isolated overlay."), { signal });
+    run.timeout = setTimeout(() => fail(run, run.port
+      ? "The script did not finish starting within 15 seconds."
+      : "The site or WebView blocked the isolated overlay. No page fallback was used."), 15000);
+    frame.src = run.blob;
+    (document.body || document.documentElement).appendChild(frame);
+  }
+
+  async function start(run) {
+    const { entry } = run;
+    const { meta, code } = entry;
+    const { signal } = run.controller;
+    const requirements = [], resources = Object.create(null);
+    for (const url of meta.requires) {
+      const { text } = await readAsset(url, signal);
+      if (!active(run)) return;
+      const scan = scanScriptForCheats(text);
+      if (scan.blocked) throw new Error("Blocked @require · " + scan.reasons.join(", "));
+      requirements.push(text);
+    }
+    for (const [name, url] of Object.entries(meta.resources)) {
+      const asset = await readAsset(url, signal);
+      if (!active(run)) return;
+      resources[name] = resourceData(asset);
+    }
+    if (!active(run)) return;
+    const source = [...requirements, code].join("\n;\n");
+    if (requirements.length) {
+      const scan = scanScriptForCheats(source);
+      if (scan.blocked) throw new Error("Blocked dependency combination · " + scan.reasons.join(", "));
+    }
+    const info = {
+      scriptHandler: "Solas", version: window.SH_VERSION,
+      scriptMetaStr: code.slice(0, code.search(/==\/UserScript==/i) + "==/UserScript==".length),
+      script: { ...meta, grant: meta.grants, "run-at": meta.runAt }
+    };
+    const grants = solasScriptPolicy.apiNames.flatMap(k => ["GM_" + k, "GM." + k])
+      .concat("GM.getResourceUrl", "GM.xmlHttpRequest").filter(g => allowed(meta, g));
+    const values = window.__shLSJson(GM_PREFIX + entry.id, {});
+    mountOverlay(run, { type: "init", source, info, grants, values, resources });
+  }
+
+  function reconcile() {
+    for (const entry of entries) {
+      if (!urlMatches(entry.meta)) stop(entry.id);
+      else if (!failures.has(entry.id)) schedule(entry);
+    }
+    changed();
+  }
+  window.addEventListener("pagehide", () => { for (const id of runs.keys()) stop(id); });
+  window.addEventListener("pageshow", e => { if (e.persisted) reconcile(); });
+  window.addEventListener("popstate", reconcile);
+  window.addEventListener("hashchange", reconcile);
+  window.navigation?.addEventListener("currententrychange", reconcile);
+  for (const entry of entries) schedule(entry);
 
   return {
-    parseMeta,
-    parseAllMetas,
-    list: () => loadStoredList(),
-    install: installScript,
-    updateCode: updateScriptCode,
-    setEnabled,
-    setBind,
-    remove: removeScript,
-    runNow: (id) => {
-      const entry = loadStoredList().find((s) => s.id === id);
-      return entry ? executeEntry(entry, true) : false;
+    parseMeta, parseAllMetas, inspect, urlMatches, scanScript: scanScriptForCheats, maxBytes,
+    list: () => entries.map(s => ({ ...s, status: status(s), lastError: failures.get(s.id) || s.issues.join(" ") })),
+    diskImports: () => disk.filter(f => f?.filename && f?.code && !entries.some(s => s.code === f.code.replace(/\r\n?/g, "\n").trim())),
+    install: (code, opts = {}) => saveScript(code, { filename: opts.filename, enabled: opts.enabled }),
+    updateCode: (id, code, enabled = false) => get(id) ? saveScript(code, { id, enabled }) : null,
+    setEnabled, setBind, remove,
+    runNow(id) {
+      const entry = get(id);
+      if (!entry?.enabled || !urlMatches(entry.meta)) return false;
+      stop(id);
+      failures.delete(id);
+      return schedule(entry);
     },
-    getMenuCommands: (id) => menuCommands.get(id) || [],
-    isRunning: (id) => ranScripts.has(id),
-    isLoading: (id) => loadingScripts.has(id),
-    scanScript: scanScriptForCheats,
-    getBlockedScripts: () => blockedDiskScripts.slice()
+    getMenuCommands: id => Array.from(runs.get(id)?.commands.values() || []),
+    isRunning: id => runs.get(id)?.state === "Running",
+    isLoading: id => runs.get(id)?.state === "Loading"
   };
 })();
