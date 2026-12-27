@@ -320,9 +320,9 @@
     const safeUrl = (u.startsWith("https://accounts.spotify.com/") || u.startsWith("https://open.spotify.com/"))
       ? u
       : LOGIN_URL;
-    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+    if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
       try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "open_spotify_window", url: safeUrl }));
+        solasHost.ipc.postMessage(JSON.stringify({ cmd: "open_spotify_window", url: safeUrl }));
         return true;
       } catch (_) {}
     }
@@ -335,9 +335,9 @@
 
   function sendMediaKey(action) {
     if (!ALLOWED_ACTIONS.has(action)) return false;
-    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+    if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
       try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "spotify_media_key", action }));
+        solasHost.ipc.postMessage(JSON.stringify({ cmd: "spotify_media_key", action }));
         return true;
       } catch (_) {}
     }

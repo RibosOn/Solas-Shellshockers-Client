@@ -17,11 +17,24 @@ function bundleCore() {
     .filter((f) => /^\d{2}[a-z]?-.*\.js$/.test(f) && f !== "00-header.user.js")
     .sort();
 
+  // Derive the exact game sites from the same header used by Tampermonkey.
+  const hosts = [...header.matchAll(/^\/\/\s+@match\s+\*:\/\/\*\.([a-z0-9.-]+)\/\*\s*$/gm)].map(m => m[1]);
+  if (!hosts.includes("shellshock.io")) throw new Error("Missing game host metadata");
   const parts = [
     header,
     "(function () {",
     '"use strict";',
     "if (typeof window !== \"undefined\" && window.top && window.self && window.self !== window.top) return;",
+    `const solasGameHosts = new Set(${JSON.stringify(hosts)});`,
+    "function solasGameURL(href) {",
+    "  let u; try { u = new URL(href); } catch (_) { return null; }",
+    "  if (u.protocol !== 'https:' || u.port || u.username || u.password) return null;",
+    "  return solasGameHosts.has(u.hostname.replace(/^www\\./, '')) ? u : null;",
+    "}",
+    "if (!solasGameURL(location.href)) return;",
+    "const solasHost = typeof __solasNativeHost !== 'undefined' ? __solasNativeHost : window;",
+    "if (solasHost !== window) window.__SH_NATIVE_CLIENT__ = solasHost.info;",
+    `const solasUserscriptSample = ${JSON.stringify(fs.readFileSync(path.join(ROOT, "examples", "overlay-badge.user.js"), "utf8"))};`,
     `const __SOLAS_SUN_ICON__ = ${JSON.stringify(sunDataUri)};`,
     ""
   ];

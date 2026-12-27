@@ -1482,7 +1482,7 @@
           r.innerHTML = `<div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong style="font-size:11.5px;">${String(it.label).replace(/</g, "&lt;")}</strong> <span class="solas-lhud-mono" style="font-size:10.5px;color:var(--solas-muted);">${String(it.target).replace(/</g, "&lt;")}</span></div><div style="display:flex;gap:4px;"><button type="button" class="sh-btn sh-btn-xs sh-btn-gold" data-act="go">Open</button><button type="button" class="sh-btn sh-btn-xs" data-act="copy">Copy</button><button type="button" class="sh-btn sh-btn-xs" data-act="del">X</button></div>`;
           r.querySelector('[data-act="go"]').onclick = () => {
             if (/^https?:\/\//i.test(it.target)) {
-              if (window.__SH_NATIVE_CLIENT__ && window.ipc) window.ipc.postMessage(JSON.stringify({ cmd: "navigate", url: it.target }));
+              if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc) solasHost.ipc.postMessage(JSON.stringify({ cmd: "navigate", url: it.target }));
               else location.href = it.target;
             } else {
               if (window.__shCopyText) window.__shCopyText(it.target);

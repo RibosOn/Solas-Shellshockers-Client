@@ -89,6 +89,16 @@
 (function () {
 "use strict";
 if (typeof window !== "undefined" && window.top && window.self && window.self !== window.top) return;
+const solasGameHosts = new Set(["shellshock.io","algebra.best","algebra.vip","biologyclass.club","deadlyegg.com","deathegg.world","eggboy.club","eggboy.xyz","eggcombat.com","egg.dance","eggfacts.fun","egghead.institute","eggisthenewblack.com","eggsarecool.com","geometry.best","geometry.monster","geometry.pw","geometry.report","hardboiled.life","hardshell.life","humanorganising.org","mathactivity.xyz","mathactivity.club","mathdrills.info","mathdrills.life","mathfun.rocks","mathgames.world","math.international","mathlete.fun","mathlete.pro","overeasy.club","risenegg.com","scrambled.tech","scrambled.today","scrambled.us","scrambled.world","shellshockers.club","shellshockers.life","shellshockers.site","shellshockers.us","shellshockers.world","shellshockers.xyz","shellsocks.com","softboiled.club","urbanegger.com","violentegg.club","violentegg.fun","yolk.best","yolk.life","yolk.rocks","yolk.tech","yolk.quest","yolk.today","zygote.cafe","shellshockers.best","eggboy.me","algebra.monster","combateggs.com","deathegg.life","eggbattle.com","egggames.best","eggshock.com","eggshock.me","eggshock.net","eggshooter.best","eggshooter.com","eggwarfare.com","eggwars.io","scrambled.best","shellgame.me","shellplay.live","shellshock.guru","shellshockers.ca","shellshockers.today","shellshockers.website","shellshockers.wiki","yolk.monster"]);
+function solasGameURL(href) {
+  let u; try { u = new URL(href); } catch (_) { return null; }
+  if (u.protocol !== 'https:' || u.port || u.username || u.password) return null;
+  return solasGameHosts.has(u.hostname.replace(/^www\./, '')) ? u : null;
+}
+if (!solasGameURL(location.href)) return;
+const solasHost = typeof __solasNativeHost !== 'undefined' ? __solasNativeHost : window;
+if (solasHost !== window) window.__SH_NATIVE_CLIENT__ = solasHost.info;
+const solasUserscriptSample = "// ==UserScript==\n// @name         Solas session badge\n// @namespace    https://github.com/RibosOn/Solas-Shellshockers-Client/examples\n// @version      1.0\n// @description  A small badge with a run counter and a menu command.\n// @match        https://shellshock.io/*\n// @match        https://www.shellshock.io/*\n// @run-at       document-end\n// @noframes\n// @grant        GM_getValue\n// @grant        GM_setValue\n// @grant        GM_addStyle\n// @grant        GM_addElement\n// @grant        GM_registerMenuCommand\n// @grant        GM_notification\n// ==/UserScript==\n\nconst runs = GM_getValue(\"runs\", 0) + 1;\nGM_setValue(\"runs\", runs);\nGM_addStyle(`#custom-session-badge {\n  position: fixed; bottom: 18px; left: 18px; border-radius: 8px;\n  padding: 8px 12px; color: #c8faff; background: #102334;\n  font: 600 13px system-ui; border: 1px solid #3d8092;\n}`);\nconst badge = GM_addElement(document.body, \"div\", {\n  id: \"custom-session-badge\", textContent: \"Overlay ready · Run \" + runs\n});\nGM_registerMenuCommand(\"Toggle badge\", () => {\n  badge.hidden = !badge.hidden;\n  GM_notification(badge.hidden ? \"Badge hidden\" : \"Badge visible\");\n});\n";
 const __SOLAS_SUN_ICON__ = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAALcUlEQVR42u2be4xcdRXHP7/7mNfO7HuBtvQBpVQUYoAoVKJEBRFBSE3ECCSYCP6hIf5l1Ghi5GEMGh4xBhSIiJKg0cSoMQEUiGkbqCX4wAIVaJd22263233MzmPnPn7+ce5l7tzu7L0z2+6COMnkzuPeO+d3zvd8z+N3RgGaFXgowDCar7UGT6+MHCuigLfLw1p2jSux9po+uPUjYvWcBXuOwE92LL9FrJWC3EgRbr4YGj70ZuHZ/4gC/ucRED5cH45VwfHBdWF2/l3iAlEkmAb4wdFUb2MFmEbkzQqxdSccY0SUqTX4eokK8Px3Dqt3Gk6tJLbuy8E3LoOcLUg4UoYfPgMNV77vFgw6UGz49JeIqhCl566CL22BqgPFDGzbC4/tElQs9BuJCChk4LoLoJQF24DXJuCOJ5t+3LXvKejPCwmWMlDMLk0BIUqHe+ALFwnBDhfks8d2tZc1UQGehmMVcLyAuEx44DoYm4a7npbP0yBBEfimAhMYnYYvPi7XWgZMzLUSoSYdKkLLn7cKbtkCgwU4NAM1R+5dnl8iCRqBpXpzMFMXS33uAtgzDrd3gAQdKDPU1FQV/vDS0n0+tPxAAW66SIxVcyBvw1BB3GBJqXDOhg+dAaeW4JuXSdamgco87NoPB6bhe09JXI/fzAgYWWtY1Qdf+1hTG0rJM3wfcoIfZIa7x+H+7U0uIoaI0KfPWwVf+bAY6cK10PDESDvegF/sEqT+42D7hSYioO7A03sEAbddKVnbzDwUc/DZ8+HVcfj+nxe+1o+EINuAredG4BARKFyg1qKEUhaezMKPt7U3jwpWtKoXbrgQpmoia9YU35+swp92tyKwKxcIqzbPh1t+BaeV4FuXg23C5JxAOWoVFVjmtF5BjGmA48JQHxRXh5qJCRUqIECAbcL5Cu6+RgTImfDPg/DT55uIMBR4iMWPVmBuXoy0Yy88shMOlwN+SAiLVtpwVWlIvj6QhzuvgoItgvbmWgkzXIyp4Jr3iRCuC9kCDPTHFKBbf0j7weIMsBV8+hw5tdeGjAEPPNe8v+8FyDJhMC8KGeoRJDzxykkoh0MkZC344DpZmKFEMTtHYbgI375CoO64MFiCK7cEiPDA7IHS5sXxqP2AHwxoTMPsK3KqbcL+CfjL30WQvAUvjsFDO+V3379aOMg2JQLsHk+fsVqdJi7VBjz72sIKuvocEcJ1IJuH/oHwQqAIDCYoOUSQAVkDBnpBB0S6Abhys7hIbxb8wF2OlOGpV5e5IWIakbK2RzhhpA+uuFhQ4rtgFqB4TkR7JqieRbQbPzbAn5WXyoTGFEzvaRLqviPw/Mvw4iH42a6mPEm5/wmpBj2/GYZyNlz1XigVoX8oOKEB9AADsUX6CQqIvrfBGGoqLwMMlAQdhgEbFAwHJnzIb5/qntRy2FAi30wNtA2DDqgcsDGwuBvDWpLl/cgxqjAHlA3WJvDK4B6CegOma5Lzh9GH5VRAmP7WGgFxhb6uQA3EFkQH0G+DCGWBOShE6Xlyb6Xlta+776NZ3fb0hovw3U+K7595NthFUGeLv4aKSAX1+DFqeR37zAUzC8bZMDAlGePH83B/DnYdhId3tmaOJ0cBgTx5Gz6xWXy/NACqAPSfAMvrxb9XFqh+yPpgFGGthsFNUPe7Y3Wrmzo+9P3pmtxhyAHDDXzeSFiwjvl83OIkfB98ph3wXJh3RI56ozsusLr1/boT8f1QUNWF5XUXiKBVQYpmXtApF1gd+34P3PkpGO6DszaD3QPGZoHmcQrwY0ed4nOV8H2gcDMPubNgaFoyw8tzUgTtHIOH/5Y+LHaMgKwNl26Evl4o9YKR5Ptxq+gE1tcpzgujQgmyLlCA1QPQeybMNpaAAKWSEaA1zNbBzMCQK4xvRH1/MR+PJ0T+IohIOi9wOe1JrdFwYbYWhOUU6wl7EFbcvxfz/Xijo22So1NkfGmQsRgSYpyjIuU4pM8KrdCyvTm4Z6t0VtxoHA/q88NluPW3QjY6LF2DJ36AgHZxPMmyuk008Be5PnLOW7LopmEuOQO+fpkUb1Ek+L6s9XcvwYM7IgiwDbhovezZOV7zIq2lBB49liLG6hTsn8QBi32exC8Ru40Uhatm51vR6vnSK/z3eIwDNNJVyVnHK6BhwVxjgd0WndKn0yCg0+tDDvCb3BRtwTmecFV5AQXYRhDG4xyQteQZ9aUQARkzwdBpLJs2P0jy/RTxPmzeNLzjFZC1pRUPYIXkNlOH6x8Vf9e6lQOUkhuFZbCO8UDb+N0Nu6flCh35zTA71OLjANteh8vvD97H9gotA47MxRDg+fDyeLpaoPuNuw7OS4MA1f4npmowNdZhHmAk5AGe3+y6hCmxjpTBi/qyTunzOqEqTIgCOtKU1Uk61jEFLBY71SJb0B35Lh1EgTTltG7Kp1SL56bKBTruo9gmrOuHNf1w32egtwRrzgAjD/b6JSIgre8DTgXqEzA1A5PjsH0U7t0uHaJD5ZNYDToevD4J03WoVCSk+JVIR1eljN9JGWA7TgjDnwtuFRo1qNVlc/X1Y8vUEVLIxshbe38qwsgqRUaXNgNs5/uqiV+lJORZZjN8dzLQ0VVP0I8kHVp3Udd30iJrhwwdCX2Ro7Fcg5K2Cat74fR+uG8rlHrg9A1Sp2fXpsjpSVHtLaBcpwK1CZgqw9HDsONNuHsb1FwYn1vGrrDjw+iUkE61Knt5XjWwQJwL0uT6OuH8SPnr1pu+P1mBfdMs/5hcGHbykdRZmbIrVHlVure5dScoL1Dg1mDusMR7I9iXNA0h4W58f0kKUJEBZ19LZPCCRMT3wK+3Ib1Os0a/uVfoe2J1pSSV9X0p28PfVV3685JHcy0DTi3CugH40VZhY8+BXB42bAzSbBesHOTXpOgPRCxePhTMJSmYLcPeA/J1wRLfv+uvUHfhaHWZXEBFKq1oIjg2K9vT5aqQo9OQrWm32lSASmpwcLzFnXoQVRXU6zAb3M+3ZTjjwGzTCNEI1cn4Xvr5gKBzNFKER66XjRHLhH2TcPPjcpNTi+KPrg8bBuC+a4MJEQfyBdiwfmES9KN5vZZrynOwd7+8z9vw/H6445nA34F5Tyy/ZT384FrpZfTlZSzmtifSL8zqhPBMJVNXm0aaCtCRBsSBmdbrZiuymIYTIKIW6y8GcI8rwDdgvibXa8DNiMUXSnELGdh8imSmQwUZiLIMkdf1kpVgpbX8UB5+foP0DD0tkyGFjCw8Xk1qYKICN/46GJHx4cxBuOfqBRQQRUBAqrkMvDAG33mqmXnW3dbenmnIAn0tHWHXl1mhD6yF7V+FP+6G21MgwUqb9BSzsHFYEFB1hX0brjRK4rtGISKiFsuYMFNtVYCKKEBHFNBwxeKH55K71L6WJMjzwLBEzpEirBlrdrGiMqbmgOhO0KM3iuUHCmLlfAZGJ+Gmx8T3JuYWvkloPR0Q1WA+1jbQx7tZeN28K7CO9/EXcoG+HFx6Fty9Febqcn15Xoz0+3/JQGfXs8KWAesHpZVcc+SmNQfKdXhjcvEuURwR8VQ1Gk26nUivOdL6Pjgjx4YHGQt6MjK+M1JcXMZUY3KuLwvIWbB/Cm78pWjYVEHk0p3N8vsa3nMKPPR5uXfRhp1vwpd/E0FI2lAW9Cxf2A+X3Asf3QT3bpUdY8dPVqyVZje4Gmw9W4a0mkePySI6zaKibbSwsRJOi49ORSZGO20zaqlJKg04PCst/EpDOGDe7VIBoTBHK3DNg02Gd/1WjljKiM28KwrIGEJ8LLHhqhQ8t0+QEM4xVBuRIc5uEOBrITlO0t9bos8lN5y1hMv6iW6JxYXTb+P/DB0nrz4BecDJWvBb7XV9Yv8sqfU75G9ztin9RNtsLWh4t/xxcqoKjpZp8nJ95QyxIh5tGs1RexUkSuX5//97fNkf/wWP5Dyv0DkH3QAAAABJRU5ErkJggg==";
 
 // ===== 01-engine-patches.js =====
@@ -2353,86 +2363,403 @@ window.__shFpsDiagnostic = async function () {
   window.WebSocket.prototype.__shSvcObserved = true;
 })();
 
-// ===== 02-userscript-runtime.js =====
-// 02-userscript-runtime.js — Core Mod Built-In Tampermonkey/Violentmonkey-Compatible Userscript Engine
+// ===== 01b-userscript-policy.js =====
+// Metadata shared by the editor, the disk import list and every execution.
+// Matching narrows the built-in HTTPS game allowlist. No directive can expand it.
+const solasScriptPolicy = (() => {
+  const maxBytes = 512 * 1024;
+  const phases = new Set(["document-start", "document-body", "document-end", "document-idle"]);
+  const assetHosts = new Set([
+    "cdn.jsdelivr.net", "cdnjs.cloudflare.com", "unpkg.com", "code.jquery.com",
+    "ajax.googleapis.com", "raw.githubusercontent.com", "update.greasyfork.org"
+  ]);
+  const apiNames = [
+    "getValue", "setValue", "deleteValue", "listValues", "getValues", "setValues", "deleteValues",
+    "addValueChangeListener", "removeValueChangeListener", "addStyle", "addElement",
+    "registerMenuCommand", "unregisterMenuCommand", "notification", "log",
+    "getResourceText", "getResourceURL", "xmlhttpRequest"
+  ];
+  const supported = new Set(["GM_info", "GM.info", "GM.getResourceUrl", "GM.xmlHttpRequest",
+    ...apiNames.flatMap(key => ["GM_" + key, "GM." + key])]);
 
-window.ShellHelperGM = (function () {
-  const STORE_KEY = "sh-userscripts-v1";
-  const GM_PREFIX = "sh-gm-store:";
-  const REQ_CACHE_PREFIX = "sh-gm-req:";
-  const liveStyles = new Map(); // scriptId -> Set<HTMLStyleElement>
-  const menuCommands = new Map(); // scriptId -> Array<{ id, caption, fn }>
-  const valueListeners = new Map(); // listenerId -> { scriptId, key, fn }
-  let nextValListenerId = 1;
-  const memAssetCache = new Map(); // url -> string
-  const loadingScripts = new Set();
-  const ranScripts = new Set();
-  let blockedDiskScripts = [];
-  let earlyBodyStaging = null;
-
-  // ---------------------------------------------------------------------------
-  // 1. Metadata Parser (supports multi-header detection, @require, @resource)
-  // ---------------------------------------------------------------------------
-  function parseMetaBlock(blockText) {
+  function parseMetaBlock(text) {
     const meta = {
-      name: "Untitled Userscript",
-      namespace: "shell-helper",
-      version: "1.6.0",
-      description: "",
-      author: "Custom",
-      supportUrl: "",
-      icon: "",
-      matches: [],
-      excludes: [],
-      requires: [],
-      resources: {},
-      runAt: "document-end",
-      grants: []
+      name: "", namespace: "", version: "", description: "", author: "", supportUrl: "", icon: "",
+      matches: [], includes: [], excludes: [], excludeMatches: [], requires: [],
+      resources: Object.create(null), grants: [], connects: [], noframes: false,
+      runAt: "document-idle", problems: []
     };
-    const lines = String(blockText || "").split(/\r?\n/);
-    for (const line of lines) {
-      const kv = /^\s*\/\/\s*@(\S+)\s+(.+?)\s*$/.exec(line);
-      if (!kv) continue;
-      const k = kv[1].toLowerCase();
-      const v = kv[2].trim();
-      if (k === "name") meta.name = v;
-      else if (k === "namespace") meta.namespace = v;
-      else if (k === "version") meta.version = v;
-      else if (k === "description") meta.description = v;
-      else if (k === "author") meta.author = v;
-      else if (k === "supporturl" || k === "homepage" || k === "homepageurl") meta.supportUrl = v;
-      else if (k === "icon" || k === "icon64") meta.icon = v;
-      else if (k === "match" || k === "include") meta.matches.push(v);
-      else if (k === "exclude") meta.excludes.push(v);
-      else if (k === "require") {
-        if (v && !meta.requires.includes(v)) meta.requires.push(v);
-      } else if (k === "resource") {
-        const rm = /^(\S+)\s+(\S+)$/.exec(v);
-        if (rm) meta.resources[rm[1]] = rm[2];
-      } else if (k === "run-at") meta.runAt = v;
-      else if (k === "grant") meta.grants.push(v);
+    const multi = new Map([
+      ["match", "matches"], ["include", "includes"], ["exclude", "excludes"],
+      ["exclude-match", "excludeMatches"], ["grant", "grants"], ["require", "requires"],
+      ["connect", "connects"]
+    ]);
+    const names = new Map([
+      ["name", "name"], ["description", "description"], ["namespace", "namespace"],
+      ["version", "version"], ["author", "author"], ["icon", "icon"], ["icon64", "icon"],
+      ["supporturl", "supportUrl"], ["homepage", "supportUrl"], ["homepageurl", "supportUrl"]
+    ]);
+    let count = 0;
+    for (const line of String(text).split(/\r\n?|\n/)) {
+      const match = /^\s*\/\/\s*@([^\s]+)(?:\s+(.+?))?\s*$/.exec(line);
+      if (!match) continue;
+      if (++count > 256 || line.length > 8192) {
+        meta.problems.push("Use up to 256 metadata entries of at most 8,192 characters each.");
+        break;
+      }
+      const key = match[1].toLowerCase(), value = (match[2] || "").trim();
+      if (names.has(key)) meta[names.get(key)] = value;
+      else if (/^(name|description):[a-z-]+$/.test(key)) {
+        const field = key.split(":")[0];
+        if (!meta[field]) meta[field] = value;
+      } else if (multi.has(key)) {
+        const list = meta[multi.get(key)];
+        if (!value) meta.problems.push("Missing @" + key + " value.");
+        else if (!list.includes(value)) list.push(value);
+      } else if (key === "run-at") meta.runAt = value.toLowerCase();
+      else if (key === "noframes") meta.noframes = true;
+      else if (key === "resource") {
+        const parts = /^(\S+)\s+(\S+)$/.exec(value);
+        if (!parts || Object.hasOwn(meta.resources, parts[1])) meta.problems.push("Invalid or duplicate @resource name.");
+        else meta.resources[parts[1]] = parts[2];
+      } else if (["unwrap", "webrequest", "run-in"].includes(key)
+        || (key === "inject-into" && !["auto", "content"].includes(value.toLowerCase()))
+        || (key === "sandbox" && !/^(?:DOM|JavaScript)$/i.test(value))) {
+        meta.problems.push("Unsupported @" + key + ". Scripts run in the Solas overlay only.");
+      }
     }
     return meta;
   }
 
+  function headers(code) {
+    return String(code).matchAll(/^[\t \uFEFF]*\/\/\s*==UserScript==[ \t]*\r?$([\s\S]*?)^[ \t]*\/\/\s*==\/UserScript==[ \t]*\r?$/gmi);
+  }
+  function parseAllMetas(code) {
+    return Array.from(headers(code), m => parseMetaBlock(m[1]));
+  }
   function parseMeta(code) {
-    const m = /\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/.exec(String(code || ""));
-    return m ? parseMetaBlock(m[1]) : parseMetaBlock("");
+    const first = headers(code).next().value;
+    return parseMetaBlock(first ? first[1] : "");
   }
 
-  function parseAllMetas(code) {
-    const src = String(code || "");
-    const rx = /\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/g;
-    const out = [];
-    let m;
-    while ((m = rx.exec(src)) !== null) {
-      out.push(parseMetaBlock(m[1]));
+  // Literal text plus '*' globs. Do not compile user-controlled regular expressions
+  // on the client UI thread. A wildcard in the host never consumes path characters.
+  function glob(pattern, input) {
+    let p = 0, i = 0, star = -1, mark = 0;
+    while (i < input.length) {
+      if (pattern[p] === "*") { star = p++; mark = i; }
+      else if (pattern[p] === input[i]) { ++p; ++i; }
+      else if (star !== -1) { p = star + 1; i = ++mark; }
+      else return false;
     }
-    return out;
+    while (pattern[p] === "*") ++p;
+    return p === pattern.length;
   }
+
+  function splitPattern(pattern, include) {
+    if (pattern.length > 1024 || /[\s\\#]/.test(pattern)) return null;
+    if (pattern === "<all_urls>" || pattern === "*") return { any: true };
+    if (pattern.startsWith("/")) return null;
+    if (include) pattern = pattern.replace(/^http\*:\/\//i, "*://");
+    const parts = /^(\*|https?):\/\/([^/]+)(\/.*)?$/i.exec(pattern);
+    if (!parts) return include && !pattern.includes("://") ? { glob: pattern } : null;
+    const [, scheme, rawHost, path] = parts;
+    const host = rawHost.toLowerCase();
+    if (!path && !include) return null;
+    if (include ? !/^[a-z0-9*.-]+$/.test(host) :
+      host !== "*" && !/^(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*$/.test(host)) return null;
+    return { scheme: scheme.toLowerCase(), host, path: path || "/*" };
+  }
+  function matches(pattern, u, include) {
+    const parsed = splitPattern(pattern, include);
+    if (!parsed) return false;
+    if (parsed.any) return true;
+    if (parsed.glob) return glob(parsed.glob, u.origin + u.pathname + u.search);
+    if (parsed.scheme !== "*" && parsed.scheme + ":" !== u.protocol) return false;
+    const h = parsed.host;
+    const hostOK = h === "*" || h === u.hostname ||
+      (!include && h.startsWith("*.") && (u.hostname === h.slice(2) || u.hostname.endsWith(h.slice(1)))) ||
+      (include && glob(h, u.hostname));
+    return hostOK && glob(parsed.path, u.pathname + u.search);
+  }
+  function sensitiveURL(u) {
+    // Account callbacks may carry encoded paths or credentials in the fragment.
+    let path, params;
+    try {
+      path = decodeURIComponent(u.pathname);
+      params = decodeURIComponent(u.search + u.hash);
+    } catch (_) { return true; }
+    return /(?:^|\/)(?:auth|oauth2?|login|sign-?in|account|password|reset|payment|checkout|__)(?:\/|$)/i.test(path)
+      || /(?:[?#&]|^)(?:code|(?:access_|id_|refresh_|auth_)?token|password|secret|api_?key)=/i.test(params);
+  }
+  function urlMatches(meta, href = location.href) {
+    const u = solasGameURL(href);
+    if (!u || (window.top && window.self !== window.top) || sensitiveURL(u)) return false;
+    if (meta.excludes.some(p => matches(p, u, true)) || meta.excludeMatches.some(p => matches(p, u, false))) return false;
+    return (!meta.matches.length && !meta.includes.length) ||
+      meta.matches.some(p => matches(p, u, false)) || meta.includes.some(p => matches(p, u, true));
+  }
+
+  function assetURL(input) {
+    let url;
+    try { url = new URL(input); } catch (_) { throw new Error("Expected an absolute HTTPS asset URL."); }
+    if (url.protocol !== "https:" || url.username || url.password || url.port || !assetHosts.has(url.hostname)) {
+      throw new Error("Only supported public HTTPS asset hosts are allowed.");
+    }
+    if (sensitiveURL(url)) throw new Error("Do not use account or credential URLs for assets.");
+    if (url.hash && !/^#sha256=[a-f\d]{64}$/i.test(url.hash)) throw new Error("Use a SHA-256 hex digest for asset integrity.");
+    return url;
+  }
+
+  function check(code, meta) {
+    const first = headers(code).next().value;
+    const errors = [...meta.problems];
+    if (!first || code.slice(0, first.index).trim()) {
+      errors.push("Paste a complete // ==UserScript== header followed by the script.");
+    } else if (headers(code.slice(first.index + first[0].length)).next().value) {
+      errors.push("Import one userscript at a time.");
+    } else if (!code.slice(first.index + first[0].length).trim()) errors.push("The script has no code below its header.");
+    if (!meta.name) errors.push("Add a nonempty @name.");
+    if (!phases.has(meta.runAt)) errors.push("Unsupported @run-at " + meta.runAt + ".");
+    for (const [directive, list, include] of [
+      ["match", meta.matches, false], ["exclude-match", meta.excludeMatches, false],
+      ["include", meta.includes, true], ["exclude", meta.excludes, true]
+    ]) {
+      if (list.some(p => !splitPattern(p, include))) errors.push("Invalid @" + directive + ". Use an HTTP(S) wildcard pattern without a fragment or regular expression.");
+    }
+    if (meta.grants.includes("none") && meta.grants.length !== 1) errors.push("Use @grant none on its own.");
+    for (const g of meta.grants) {
+      if (g !== "none" && !supported.has(g)) errors.push("Unsupported @grant " + g + ". No privileged or page access.");
+    }
+    if (meta.connects.some(h => !assetHosts.has(h.toLowerCase()))) {
+      errors.push("@connect must name a supported public asset host. Wildcards are disabled.");
+    }
+    if (meta.grants.some(g => /^GM[._]xmlhttprequest$/i.test(g)) && !meta.connects.length) {
+      errors.push("Add an explicit @connect for the public asset host.");
+    }
+    const urls = [...meta.requires, ...Object.values(meta.resources)];
+    if (urls.length > 12) errors.push("Use at most 12 dependencies.");
+    for (const raw of urls) {
+      try { assetURL(raw); } catch (e) { errors.push(e.message); }
+    }
+    return [...new Set(errors)];
+  }
+  function allowed(meta, grant) {
+    // Existing header-only Solas scripts keep the non-network GM helpers.
+    if (!meta.grants.length) return !/xmlhttprequest/i.test(grant);
+    return meta.grants.includes(grant);
+  }
+  return { maxBytes, parseMeta, parseAllMetas, check, urlMatches, assetURL, allowed, apiNames };
+})();
+
+// ===== 01c-userscript-guest.js =====
+// This function is serialized as the trusted bootstrap of a sandboxed, opaque
+// document. No userscript source ever runs in Solas' own JavaScript realm.
+function solasOverlayGuest() {
+  "use strict";
+  const nonce = document.currentScript.nonce;
+  const channel = new MessageChannel();
+  const port = channel.port1;
+  const send = port.postMessage.bind(port);
+  const commands = new Map(), listeners = new Map(), requests = new Map();
+  let seq = 1;
+  let domReady = false, loaded = false;
+  document.addEventListener("DOMContentLoaded", () => { domReady = true; }, { once: true });
+  window.addEventListener("load", () => { loaded = true; }, { once: true });
+
+  const fail = reason => send({ type: "error", message: String(reason?.message || reason || "Script failed").slice(0, 320) });
+  window.addEventListener("error", e => { e.preventDefault(); fail(e.error || e.message); });
+  window.addEventListener("unhandledrejection", e => { e.preventDefault(); fail(e.reason); });
+  port.onmessage = event => {
+    const payload = event.data;
+    if (payload.type !== "init") return;
+
+    const { info, resources, source, grants } = payload;
+    const store = Object.assign(Object.create(null), payload.values);
+    const clone = x => x === undefined ? undefined : JSON.parse(JSON.stringify(x));
+    const get = (key, fallback) => Object.hasOwn(store, key) ? clone(store[key]) : fallback;
+    function put(key, value, remove = false) {
+      key = String(key);
+      const oldValue = get(key);
+      if (remove) delete store[key];
+      else {
+        if (value === undefined) throw new TypeError("GM values must be JSON data.");
+        store[key] = clone(value);
+      }
+      const json = JSON.stringify(store);
+      if (json.length > 131072 || new TextEncoder().encode(json).length > 131072) {
+        if (oldValue === undefined) delete store[key];
+        else store[key] = oldValue;
+        throw new Error("Script storage exceeds 128 KiB.");
+      }
+      send({ type: "store", json, remove });
+      for (const listener of listeners.values()) {
+        if (listener.key === key && oldValue !== value) listener.fn(key, oldValue, get(key), false);
+      }
+    }
+
+    function addStyle(css) {
+      const el = document.createElement("style");
+      el.textContent = String(css);
+      document.head.appendChild(el);
+      const id = seq++;
+      let last;
+      const sync = () => {
+        const current = el.isConnected && !el.disabled ? el.textContent : "";
+        if (last !== current) send({ type: "style", id, css: current });
+        last = current;
+      };
+      sync();
+      const observer = new MutationObserver(sync);
+      observer.observe(el, { childList: true, characterData: true, subtree: true });
+      observer.observe(document.head, { childList: true });
+      return el;
+    }
+    function addElement(parent, tag, attrs) {
+      if (typeof parent === "string") {
+        attrs = tag;
+        tag = parent;
+        parent = tag.toLowerCase() === "style" ? document.head : document.body;
+      }
+      if (!/^(?:div|span|p|b|strong|i|em|small|section|aside|header|footer|h[1-6]|ul|li|ol|br|pre|code|canvas|img|style)$/i.test(tag)) {
+        throw new Error("GM_addElement only supports presentation elements in the overlay.");
+      }
+      const el = document.createElement(tag);
+      for (const [key, value] of Object.entries(attrs || {})) {
+        if (key === "textContent") el.textContent = String(value);
+        else if (/^(?:id|class|style|title|alt|width|height|role|data-[\w-]+|aria-[\w-]+)$/i.test(key)
+          || (key === "src" && /^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(value))) el.setAttribute(key, String(value));
+        else throw new Error("Unsupported GM_addElement attribute: " + key);
+      }
+      (parent || document.body).appendChild(el);
+      return el;
+    }
+
+    function request(details, modern) {
+      const id = seq++;
+      const d = details || {};
+      let resolve, reject;
+      const result = modern ? new Promise((ok, err) => { resolve = ok; reject = err; }) : {};
+      requests.set(id, { d, resolve, reject });
+      result.abort = () => send({ type: "abort", id });
+      if (d.data != null || d.headers || d.user || d.password || d.cookie || d.anonymous === false) {
+        requests.delete(id);
+        throw new Error("Only anonymous GET without custom headers is supported.");
+      }
+      send({ type: "get", id, url: String(d.url || ""), method: String(d.method || "GET").toUpperCase(),
+        responseType: d.responseType || "text", timeout: Number(d.timeout || 0) });
+      return result;
+    }
+
+    const api = {
+      getValue: get,
+      setValue: (key, value) => put(key, value),
+      deleteValue: key => put(key, undefined, true),
+      listValues: () => Object.keys(store),
+      getValues(keys) {
+        if (keys == null) return clone(store);
+        const pairs = Array.isArray(keys) ? keys.map(k => [k, undefined]) : Object.entries(keys);
+        return Object.fromEntries(pairs.map(([k, fallback]) => [k, get(k, fallback)]));
+      },
+      setValues: values => { for (const [k, v] of Object.entries(values)) put(k, v); },
+      deleteValues: keys => { for (const k of keys) put(k, undefined, true); },
+      addValueChangeListener(key, fn) {
+        const id = seq++;
+        listeners.set(id, { key: String(key), fn });
+        return id;
+      },
+      removeValueChangeListener: id => listeners.delete(Number(id)),
+      addStyle, addElement,
+      getResourceText: name => Object.hasOwn(resources, name) ? resources[name].text : undefined,
+      getResourceURL: name => Object.hasOwn(resources, name) ? resources[name].url : undefined,
+      registerMenuCommand(caption, fn) {
+        if (typeof fn !== "function") throw new TypeError("Menu commands need a callback.");
+        const id = seq++;
+        commands.set(id, fn);
+        send({ type: "menu", id, caption: String(caption) });
+        return id;
+      },
+      unregisterMenuCommand(id) {
+        commands.delete(Number(id));
+        send({ type: "unmenu", id: Number(id) });
+      },
+      notification(value, title) {
+        const msg = typeof value === "string" ? [title, value] : [value?.title, value?.text];
+        send({ type: "toast", text: msg.filter(Boolean).join(" · ") });
+      },
+      log: (...args) => console.log("[" + info.script.name + "]", ...args),
+      xmlhttpRequest: d => request(d, false)
+    };
+
+    const modern = { info };
+    Object.defineProperty(window, "GM_info", { value: info });
+    for (const grant of grants) {
+      const key = grant.slice(3);
+      const fn = api[key === "getResourceUrl" ? "getResourceURL" : key];
+      if (grant.startsWith("GM_")) Object.defineProperty(window, grant, { value: fn });
+      else if (key === "xmlHttpRequest" || key === "xmlhttpRequest") modern[key] = d => request(d, true);
+      else modern[key] = async (...args) => fn(...args);
+    }
+    if (!info.script.grant.includes("none")) Object.defineProperty(window, "GM", { value: Object.freeze(modern) });
+
+    port.onmessage = ({ data }) => {
+      if (data.type === "command") {
+        const fn = commands.get(data.id);
+        if (fn) Promise.resolve().then(() => fn()).catch(fail);
+      } else if (data.type === "response") {
+        const pending = requests.get(data.id);
+        if (!pending) return;
+        requests.delete(data.id);
+        const { d, resolve, reject } = pending;
+        if (data.error) {
+          const err = new Error(data.error);
+          if (reject) reject(err);
+          const handler = d[data.event] || d.onerror;
+          if (handler) handler(err);
+          else if (!reject) fail(err);
+        } else {
+          if (resolve) resolve(data.result);
+          if (d.onload) d.onload(data.result);
+        }
+      }
+    };
+
+    // Never concatenate user text into the host document or into srcdoc markup.
+    // The nonce is valid only in this opaque, network-restricted frame.
+    const script = document.createElement("script");
+    script.nonce = nonce;
+    script.textContent = "(async function () {\n" + source + "\n}).call(window)";
+    const report = result => {
+      Promise.resolve(result).then(() => send({ type: "running" }), fail);
+    };
+    Object.defineProperty(window, "__solasReport", { value: report, configurable: true });
+    script.textContent = "window.__solasReport(" + script.textContent + ");";
+    document.head.appendChild(script);
+    script.remove();
+    delete window.__solasReport;
+    // Frame creation can finish after early scripts' DOM-ready events.
+    if (["document-start", "document-body"].includes(info.script["run-at"])) {
+      if (domReady) document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
+      if (loaded) window.dispatchEvent(new Event("load"));
+    }
+  };
+  window.parent.postMessage("solas:overlay-ready", "*", [channel.port2]);
+}
+
+// ===== 02-userscript-runtime.js =====
+// 02-userscript-runtime.js — private controller for the Right Shift Userscripts tab.
+const ShellHelperGM = (function () {
+  const { parseMeta, parseAllMetas, urlMatches, assetURL, maxBytes, allowed } = solasScriptPolicy;
+  const STORE_KEY = "sh-userscripts-v2";
+  const GM_PREFIX = "sh-gm-store:";
+  const runs = new Map();
+  const failures = new Map();
+  const disk = solasHost === window ? [] : (solasHost.diskScripts || []);
+  const changed = () => document.dispatchEvent(new Event("sh:userscripts-updated"));
+  const notify = (text, type = "err") => window.__shToast?.(text, { type });
 
   // ---------------------------------------------------------------------------
-  // 2. Function & Call-Site Anti-Cheat Scanner
+  // Function & Call-Site Anti-Cheat Scanner
   //    Strips JS comments & CSS/HTML template blobs first so words in comments
   //    or theme CSS never trigger false positives, while accurately detecting
   //    scripts that implement or invoke Aimbot, ESP/Wallhack, Silent-Aim,
@@ -2644,738 +2971,492 @@ window.ShellHelperGM = (function () {
     };
   }
 
-  function warnBlockedScript(scan) {
-    const msg = `Blocked by Solas Anti-Cheat: "${scan.name}" cannot be added as a script (${scan.reasons.join("; ")}).`;
-    if (window.__shToast) window.__shToast(msg, { type: "err", ms: 8000 });
-    try { console.warn("[Solas Anti-Cheat]", msg); } catch (_) {}
-  }
-
-  // ---------------------------------------------------------------------------
-  // 3. URL Matching & Persistent Script Storage
-  // ---------------------------------------------------------------------------
-  function matchPatternToRegex(pat) {
-    if (pat === "*" || pat === "<all_urls>") return /^https?:\/\/.*/i;
-    if (pat.startsWith("/") && pat.endsWith("/") && pat.length > 2) {
-      try { return new RegExp(pat.slice(1, -1), "i"); } catch (_) {}
+  // Always parse the actual source again. Never trust serialized metadata, status
+  // flags or a previous scan result when deciding which permissions to grant.
+  function inspect(raw) {
+    const code = String(raw ?? "").trim();
+    if (!code || code.length > maxBytes || new TextEncoder().encode(code).length > maxBytes) {
+      return { blocked: true, reasons: [code ? "Scripts are limited to 512 KiB." : "Paste or choose a userscript first."] };
     }
-    const esc = pat
-      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-      .replace(/:\/\/\*\\\./g, "://(?:[^/]+\\.)?")
-      .replace(/\*/g, ".*");
-    return new RegExp("^" + esc + "$", "i");
-  }
-
-  function urlMatches(meta, href) {
-    const url = String(href || (typeof location !== "undefined" ? location.href : ""));
-    if (!url) return true;
-    for (const ex of meta.excludes || []) {
-      if (matchPatternToRegex(ex).test(url)) return false;
-    }
-    if (!meta.matches || !meta.matches.length) return true;
-    return meta.matches.some((p) => matchPatternToRegex(p).test(url));
-  }
-
-  function loadStoredList() {
-    const arr = window.__shLSJson(STORE_KEY, []);
-    return Array.isArray(arr) ? arr : [];
-  }
-
-  function saveStoredList(list) {
-    window.__shLSWrite(STORE_KEY, JSON.stringify(list), "gm.list");
+    const meta = parseMeta(code);
     try {
-      if (window.ipc && typeof window.ipc.postMessage === "function") {
-        window.ipc.postMessage(JSON.stringify({ cmd: "sync_userscripts", count: list.length }));
-      }
-    } catch (_) {}
+      const scan = scanScriptForCheats(code, meta);
+      const reasons = [...scan.reasons, ...solasScriptPolicy.check(code, meta)];
+      return { meta, name: meta.name, reasons, categories: scan.categories, blocked: reasons.length > 0,
+        matchesPage: !reasons.length && urlMatches(meta) };
+    } catch (_) {
+      return { blocked: true, reasons: ["Could not safely inspect this script. Check the source and metadata."] };
+    }
   }
 
-  function mergeDiskScripts() {
-    const nativeInfo = window.__SH_NATIVE_CLIENT__;
-    if (!nativeInfo || !Array.isArray(nativeInfo.diskScripts) || !nativeInfo.diskScripts.length) {
-      return loadStoredList();
+  function loadScripts() {
+    const current = window.__shLSJson(STORE_KEY, null);
+    const saved = current ?? window.__shLSJson("sh-userscripts-v1", []);
+    const list = [];
+    if (!Array.isArray(saved)) return list;
+    for (const item of saved) {
+      if (!item || typeof item.code !== "string" || typeof item.id !== "string" || !item.id) continue;
+      const code = item.code.replace(/\r\n?/g, "\n").trim();
+      if (list.some(x => x.id === item.id || x.code === code)) continue;
+      const check = inspect(code);
+      // Old versions silently enabled disk imports. Retain the code and keybinds,
+      // but require one explicit approval under the new permission model.
+      const reviewRequired = !current || item.reviewRequired === true;
+      list.push({ id: item.id, code, filename: String(item.filename || ""), bind: String(item.bind || ""),
+        reviewRequired, enabled: !reviewRequired && item.enabled === true && !check.blocked, meta: check.meta || parseMeta(""),
+        issues: check.reasons });
     }
-    const list = loadStoredList();
-    const byId = new Map(list.map((s) => [s.id, s]));
-    const nextBlocked = [];
-    let changed = false;
-    for (const d of nativeInfo.diskScripts) {
-      if (!d || !d.filename || !d.code) continue;
-      const meta = parseMeta(d.code);
-      const scan = scanScriptForCheats(d.code, meta);
-      if (scan.blocked) {
-        nextBlocked.push({ filename: d.filename, name: scan.name, reasons: scan.reasons, categories: scan.categories });
-        if (byId.has("disk:" + d.filename)) {
-          const rmIdx = list.findIndex((s) => s.id === "disk:" + d.filename);
-          if (rmIdx >= 0) { list.splice(rmIdx, 1); changed = true; }
-        }
-        warnBlockedScript(scan);
-        continue;
-      }
-      const id = "disk:" + d.filename;
-      const prev = byId.get(id);
-      if (!prev) {
-        list.push({
-          id,
-          filename: d.filename,
-          source: "disk",
-          enabled: true,
-          bind: "",
-          code: d.code,
-          meta
-        });
-        changed = true;
-      } else if (prev.code !== d.code) {
-        prev.code = d.code;
-        prev.meta = meta;
-        changed = true;
-      }
-    }
-    blockedDiskScripts = nextBlocked;
-    if (changed) saveStoredList(list);
     return list;
   }
-
-  function getScriptStore(scriptId) {
-    const raw = window.__shLSJson(GM_PREFIX + scriptId, {});
-    return raw && typeof raw === "object" ? raw : {};
-  }
-
-  function setScriptStore(scriptId, obj) {
-    window.__shLSWrite(GM_PREFIX + scriptId, JSON.stringify(obj), "gm.store." + scriptId);
-  }
-
-  function notifyValueListeners(scriptId, key, oldVal, newVal, remote) {
-    valueListeners.forEach((rec) => {
-      if (rec.scriptId === scriptId && rec.key === key && typeof rec.fn === "function") {
-        try { rec.fn(key, oldVal, newVal, !!remote); } catch (_) {}
-      }
-    });
-  }
-
-  function removeScriptStyles(scriptId) {
-    const set = liveStyles.get(scriptId);
-    if (!set) return;
-    set.forEach((el) => {
-      try { el.disabled = true; el.remove(); } catch (_) {}
-    });
-    set.clear();
-  }
-
-  // ---------------------------------------------------------------------------
-  // 4. @require & @resource Asset Caching + Early document-start Body Shim
-  // ---------------------------------------------------------------------------
-  function readCachedAsset(url) {
-    if (memAssetCache.has(url)) return memAssetCache.get(url);
-    const stored = window.__shLSRead ? window.__shLSRead(REQ_CACHE_PREFIX + url, null) : null;
-    if (typeof stored === "string" && stored.length > 0) {
-      memAssetCache.set(url, stored);
-      return stored;
-    }
-    return null;
-  }
-
-  function writeCachedAsset(url, text) {
-    const str = String(text || "");
-    memAssetCache.set(url, str);
-    if (str.length > 0 && str.length <= 180000 && window.__shLSWrite) {
-      window.__shLSWrite(REQ_CACHE_PREFIX + url, str, "gm.req");
-    }
-  }
-
-  async function fetchAssetText(url) {
-    const hit = readCachedAsset(url);
-    if (hit !== null) return hit;
-    const res = await fetch(url);
-    if (!res || !res.ok) throw new Error(`Failed to load ${url} (HTTP ${(res && res.status) || 0})`);
-    const txt = await res.text();
-    writeCachedAsset(url, txt);
-    return txt;
-  }
-
-  function ensureEarlyBodyProxy() {
-    if (typeof document === "undefined" || document.body || typeof Proxy !== "function") return document;
-    if (!earlyBodyStaging) {
-      earlyBodyStaging = document.createElement("div");
-      earlyBodyStaging.id = "sh-early-body-staging";
-      const flushStaging = () => {
-        if (!earlyBodyStaging || !document.body) return;
-        while (earlyBodyStaging.firstChild) {
-          document.body.appendChild(earlyBodyStaging.firstChild);
-        }
-        earlyBodyStaging = null;
-      };
-      document.addEventListener("DOMContentLoaded", flushStaging, { once: true });
-      setTimeout(flushStaging, 50);
-    }
-    return new Proxy(document, {
-      get(target, prop) {
-        if (prop === "body") return target.body || earlyBodyStaging;
-        const v = target[prop];
-        return typeof v === "function" ? v.bind(target) : v;
-      },
-      set(target, prop, val) {
-        target[prop] = val;
-        return true;
-      }
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 5. Full Tampermonkey / Violentmonkey GM_* & GM.* Context Builder
-  // ---------------------------------------------------------------------------
-  function buildGMContext(entry, resourceMap) {
-    const scriptId = entry.id;
-    const meta = entry.meta || parseMeta(entry.code);
-    const resTextMap = resourceMap || {};
-    let cmdSeq = 1;
-    if (!menuCommands.has(scriptId)) menuCommands.set(scriptId, []);
-
-    const gmInfo = {
-      scriptHandler: "Solas Userscript Runtime",
-      version: window.SH_VERSION || "1.6.0",
-      scriptMetaStr: "",
-      script: {
-        name: meta.name,
-        namespace: meta.namespace,
-        version: meta.version,
-        description: meta.description,
-        author: meta.author,
-        matches: meta.matches,
-        excludes: meta.excludes,
-        requires: meta.requires || [],
-        resources: meta.resources || {},
-        "run-at": meta.runAt
-      }
-    };
-
-    function GM_getValue(key, def) {
-      const store = getScriptStore(scriptId);
-      return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : def;
-    }
-    function GM_setValue(key, val) {
-      const store = getScriptStore(scriptId);
-      const had = Object.prototype.hasOwnProperty.call(store, key);
-      const oldVal = had ? store[key] : undefined;
-      store[key] = val;
-      setScriptStore(scriptId, store);
-      if (!had || oldVal !== val) notifyValueListeners(scriptId, key, oldVal, val, false);
-    }
-    function GM_deleteValue(key) {
-      const store = getScriptStore(scriptId);
-      const had = Object.prototype.hasOwnProperty.call(store, key);
-      const oldVal = had ? store[key] : undefined;
-      delete store[key];
-      setScriptStore(scriptId, store);
-      if (had) notifyValueListeners(scriptId, key, oldVal, undefined, false);
-    }
-    function GM_listValues() {
-      return Object.keys(getScriptStore(scriptId));
-    }
-    function GM_addValueChangeListener(key, fn) {
-      const id = nextValListenerId++;
-      valueListeners.set(id, { scriptId, key: String(key), fn });
-      return id;
-    }
-    function GM_removeValueChangeListener(id) {
-      valueListeners.delete(Number(id));
-    }
-    function GM_addStyle(css) {
-      const style = document.createElement("style");
-      style.setAttribute("data-sh-userscript", scriptId);
-      style.textContent = String(css || "");
-      const parent = document.head || document.documentElement;
-      if (parent) parent.appendChild(style);
-      else document.addEventListener("DOMContentLoaded", () => {
-        (document.head || document.documentElement).appendChild(style);
-      }, { once: true });
-      if (!liveStyles.has(scriptId)) liveStyles.set(scriptId, new Set());
-      liveStyles.get(scriptId).add(style);
-      return style;
-    }
-    function GM_addElement(parentOrTag, tagOrAttrs, maybeAttrs) {
-      let parent = null;
-      let tag = "";
-      let attrs = {};
-      if (typeof parentOrTag === "string") {
-        tag = parentOrTag;
-        attrs = (tagOrAttrs && typeof tagOrAttrs === "object") ? tagOrAttrs : {};
-        parent = document.head || document.body || document.documentElement;
-      } else {
-        parent = parentOrTag || document.head || document.body || document.documentElement;
-        tag = String(tagOrAttrs || "div");
-        attrs = (maybeAttrs && typeof maybeAttrs === "object") ? maybeAttrs : {};
-      }
-      const el = document.createElement(tag);
-      if (tag.toLowerCase() === "style") {
-        el.setAttribute("data-sh-userscript", scriptId);
-        if (!liveStyles.has(scriptId)) liveStyles.set(scriptId, new Set());
-        liveStyles.get(scriptId).add(el);
-      }
-      Object.keys(attrs).forEach((k) => {
-        if (k === "textContent") el.textContent = attrs[k];
-        else if (k === "innerHTML") el.innerHTML = attrs[k];
-        else if (typeof attrs[k] === "function" && k.startsWith("on")) el.addEventListener(k.slice(2), attrs[k]);
-        else if (attrs[k] !== undefined && attrs[k] !== null) el.setAttribute(k, String(attrs[k]));
-      });
-      if (parent && typeof parent.appendChild === "function") parent.appendChild(el);
-      return el;
-    }
-    function GM_getResourceText(name) {
-      if (Object.prototype.hasOwnProperty.call(resTextMap, name)) return resTextMap[name];
-      const url = meta.resources && meta.resources[name];
-      if (url) {
-        const cached = readCachedAsset(url);
-        if (cached !== null) return cached;
-      }
-      return "";
-    }
-    function GM_getResourceURL(name) {
-      const txt = GM_getResourceText(name);
-      const url = (meta.resources && meta.resources[name]) || "";
-      if (txt && typeof btoa === "function") {
-        try {
-          const mime = /\.css(?:[?#]|$)/i.test(url) ? "text/css" : /\.json(?:[?#]|$)/i.test(url) ? "application/json" : "text/plain";
-          return `data:${mime};base64,${btoa(unescape(encodeURIComponent(txt)))}`;
-        } catch (_) {}
-      }
-      return url;
-    }
-    function GM_setClipboard(text) {
-      const str = String(text ?? "");
-      if (typeof window.__shCopyText === "function") {
-        window.__shCopyText(str);
-        return;
-      }
-      if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(str).catch(() => {});
-      }
-    }
-    function GM_openInTab(url, opts) {
-      const cleanUrl = String(url || "").trim();
-      if (!cleanUrl) return { closed: true, close() {} };
-      const active = typeof opts === "boolean" ? !opts : !(opts && opts.active === false);
-      let win = null;
-      try {
-        if (typeof window.open === "function") {
-          win = window.open(cleanUrl, "_blank", active ? "noopener" : "noopener,noreferrer");
-        }
-      } catch (_) {}
-      return {
-        get closed() { return !win || !!win.closed; },
-        close() { try { if (win && typeof win.close === "function") win.close(); } catch (_) {} },
-        onclose: null
-      };
-    }
-    function GM_download(detailsOrUrl, filename) {
-      const details = typeof detailsOrUrl === "string"
-        ? { url: detailsOrUrl, name: filename || "download" }
-        : (detailsOrUrl || {});
-      const targetUrl = String(details.url || "");
-      const targetName = String(details.name || filename || "download");
-      if (!targetUrl) return { abort() {} };
-      fetch(targetUrl, { headers: details.headers || {} })
-        .then((r) => r.blob())
-        .then((blob) => {
-          const objUrl = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = objUrl;
-          a.download = targetName;
-          (document.body || document.documentElement).appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
-          if (typeof details.onload === "function") details.onload({ finalUrl: targetUrl });
-        })
-        .catch((err) => {
-          try {
-            const a = document.createElement("a");
-            a.href = targetUrl;
-            a.download = targetName;
-            a.target = "_blank";
-            a.click();
-          } catch (_) {}
-          if (typeof details.onerror === "function") details.onerror(err);
-        });
-      return { abort() {} };
-    }
-    function GM_notification(textOrOpts, title, _image, onclick) {
-      const msg = typeof textOrOpts === "string"
-        ? (title ? `${title}: ${textOrOpts}` : textOrOpts)
-        : [textOrOpts && textOrOpts.title, textOrOpts && textOrOpts.text].filter(Boolean).join(": ");
-      const cb = typeof textOrOpts === "object" && textOrOpts ? textOrOpts.onclick : onclick;
-      if (msg && window.__shToast) {
-        const el = window.__shToast(msg);
-        if (el && typeof cb === "function") el.addEventListener("click", cb);
-      }
-    }
-    function GM_registerMenuCommand(caption, fn) {
-      const id = "cmd_" + (cmdSeq++);
-      const list = menuCommands.get(scriptId);
-      list.push({ id, caption: String(caption), fn });
-      document.dispatchEvent(new Event("sh:userscripts-updated"));
-      return id;
-    }
-    function GM_unregisterMenuCommand(id) {
-      const list = menuCommands.get(scriptId);
-      if (!list) return;
-      const idx = list.findIndex((c) => c.id === id);
-      if (idx >= 0) list.splice(idx, 1);
-      document.dispatchEvent(new Event("sh:userscripts-updated"));
-    }
-    function GM_xmlhttpRequest(details) {
-      details = details || {};
-      const method = (details.method || "GET").toUpperCase();
-      const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-      const timer = ctrl && details.timeout ? setTimeout(() => ctrl.abort(), details.timeout) : null;
-      const init = {
-        method,
-        headers: details.headers || {},
-        body: method === "GET" || method === "HEAD" ? undefined : details.data,
-        signal: ctrl ? ctrl.signal : undefined
-      };
-      fetch(details.url, init)
-        .then(async (res) => {
-          if (timer) clearTimeout(timer);
-          let responseText = "";
-          let response = null;
-          if (details.responseType === "arraybuffer") {
-            response = await res.arrayBuffer();
-          } else if (details.responseType === "blob") {
-            response = await res.blob();
-          } else {
-            responseText = await res.text();
-            response = responseText;
-            if (details.responseType === "json") {
-              try { response = JSON.parse(responseText); } catch (_) {}
-            }
-          }
-          let headersStr = "";
-          if (res.headers && typeof res.headers.forEach === "function") {
-            res.headers.forEach((v, k) => { headersStr += `${k}: ${v}\r\n`; });
-          }
-          const payload = {
-            status: res.status,
-            statusText: res.statusText,
-            responseHeaders: headersStr,
-            responseText,
-            response,
-            finalUrl: res.url,
-            readyState: 4
-          };
-          if (typeof details.onload === "function") details.onload(payload);
-          return payload;
-        })
-        .catch((err) => {
-          if (timer) clearTimeout(timer);
-          if (err && err.name === "AbortError" && typeof details.ontimeout === "function") details.ontimeout(err);
-          else if (typeof details.onerror === "function") details.onerror(err);
-        });
-      return { abort() { if (ctrl) ctrl.abort(); } };
-    }
-    function GM_log() {
-      console.log(`[Userscript: ${meta.name}]`, ...arguments);
-    }
-
-    const GM = {
-      info: gmInfo,
-      getValue: (k, d) => Promise.resolve(GM_getValue(k, d)),
-      setValue: (k, v) => Promise.resolve(GM_setValue(k, v)),
-      deleteValue: (k) => Promise.resolve(GM_deleteValue(k)),
-      listValues: () => Promise.resolve(GM_listValues()),
-      addValueChangeListener: (k, f) => Promise.resolve(GM_addValueChangeListener(k, f)),
-      removeValueChangeListener: (i) => Promise.resolve(GM_removeValueChangeListener(i)),
-      addStyle: (css) => Promise.resolve(GM_addStyle(css)),
-      addElement: (a, b, c) => Promise.resolve(GM_addElement(a, b, c)),
-      getResourceText: (n) => Promise.resolve(GM_getResourceText(n)),
-      getResourceUrl: (n) => Promise.resolve(GM_getResourceURL(n)),
-      setClipboard: (t) => Promise.resolve(GM_setClipboard(t)),
-      openInTab: (u, o) => Promise.resolve(GM_openInTab(u, o)),
-      download: (d, n) => Promise.resolve(GM_download(d, n)),
-      notification: (o, t) => Promise.resolve(GM_notification(o, t)),
-      registerMenuCommand: (c, f) => Promise.resolve(GM_registerMenuCommand(c, f)),
-      unregisterMenuCommand: (i) => Promise.resolve(GM_unregisterMenuCommand(i)),
-      xmlHttpRequest: (d) => new Promise((resolve, reject) => {
-        GM_xmlhttpRequest(Object.assign({}, d, {
-          onload: (r) => { if (d && d.onload) d.onload(r); resolve(r); },
-          onerror: (e) => { if (d && d.onerror) d.onerror(e); reject(e); }
-        }));
-      })
-    };
-
-    return {
-      unsafeWindow: window,
-      GM,
-      GM_info: gmInfo,
-      GM_getValue,
-      GM_setValue,
-      GM_deleteValue,
-      GM_listValues,
-      GM_addValueChangeListener,
-      GM_removeValueChangeListener,
-      GM_addStyle,
-      GM_addElement,
-      GM_getResourceText,
-      GM_getResourceURL,
-      GM_setClipboard,
-      GM_openInTab,
-      GM_download,
-      GM_notification,
-      GM_registerMenuCommand,
-      GM_unregisterMenuCommand,
-      GM_xmlhttpRequest,
-      GM_log
-    };
-  }
-
-  function persistScriptError(scriptId, errMsg) {
-    const list = loadStoredList();
-    const target = list.find((s) => s.id === scriptId);
-    if (target && target.lastError !== errMsg) {
-      target.lastError = errMsg;
-      saveStoredList(list);
-    }
-  }
-
-  function runWithResolvedAssets(entry, meta, reqBodies, resMap) {
-    ranScripts.add(entry.id);
-    loadingScripts.delete(entry.id);
-    removeScriptStyles(entry.id);
-    menuCommands.set(entry.id, []);
-
-    const ctx = buildGMContext(entry, resMap);
-    const keys = Object.keys(ctx);
-    const vals = keys.map((k) => ctx[k]);
-    const docArg = ensureEarlyBodyProxy();
-    const combinedSource = reqBodies.length
-      ? `${reqBodies.join("\n;\n")}\n;\n${entry.code}`
-      : entry.code;
-
-    try {
-      const fn = new Function("window", "document", ...keys, `${combinedSource}\n//# sourceURL=solas-userscript-${encodeURIComponent(meta.name || entry.id)}.js`);
-      fn.call(window, window, docArg, ...vals);
-      entry.lastError = "";
-      persistScriptError(entry.id, "");
-      return true;
-    } catch (e) {
-      entry.lastError = String((e && e.message) || e);
-      persistScriptError(entry.id, entry.lastError);
-      window.__shErr("gm.exec." + entry.id, e);
-      if (window.__shToast) window.__shToast(`Userscript error (${meta.name}): ${entry.lastError}`, { type: "err" });
-      document.dispatchEvent(new Event("sh:userscripts-updated"));
+  let entries = loadScripts();
+  function commit(next) {
+    const data = next.map(({ id, code, filename, bind, enabled, reviewRequired }) =>
+      ({ id, code, filename, bind, enabled, reviewRequired }));
+    if (!window.__shLSWrite(STORE_KEY, JSON.stringify(data), "gm.list")) {
+      notify("Could not save userscripts. Check site storage or free some space.");
       return false;
     }
-  }
-
-  function executeEntry(entry, force) {
-    if (!entry || !entry.enabled) return false;
-    if (!force && (ranScripts.has(entry.id) || loadingScripts.has(entry.id))) return false;
-    const meta = entry.meta || parseMeta(entry.code);
-    entry.meta = meta;
-    const scan = scanScriptForCheats(entry.code, meta);
-    if (scan.blocked) {
-      entry.enabled = false;
-      entry.lastError = "Blocked by Solas Anti-Cheat: " + scan.reasons.join("; ");
-      warnBlockedScript(scan);
-      return false;
-    }
-    if (!urlMatches(meta)) return false;
-
-    const reqUrls = Array.isArray(meta.requires) ? meta.requires : [];
-    const resEntries = meta.resources && typeof meta.resources === "object" ? Object.entries(meta.resources) : [];
-
-    // Fast synchronous path when no @require/@resource or all assets are already cached
-    const syncReqs = [];
-    const syncRes = {};
-    let needsAsyncFetch = false;
-    for (const u of reqUrls) {
-      const hit = readCachedAsset(u);
-      if (hit === null) { needsAsyncFetch = true; break; }
-      syncReqs.push(hit);
-    }
-    if (!needsAsyncFetch) {
-      for (const [rName, rUrl] of resEntries) {
-        const hit = readCachedAsset(rUrl);
-        if (hit === null) { needsAsyncFetch = true; break; }
-        syncRes[rName] = hit;
-      }
-    }
-
-    if (!needsAsyncFetch) {
-      return runWithResolvedAssets(entry, meta, syncReqs, syncRes);
-    }
-
-    // Async path: fetch external @require and @resource dependencies, cache them, then run
-    loadingScripts.add(entry.id);
-    Promise.all([
-      Promise.all(reqUrls.map((u) => fetchAssetText(u))),
-      Promise.all(resEntries.map(([rName, rUrl]) => fetchAssetText(rUrl).then((txt) => [rName, txt]).catch(() => [rName, ""])))
-    ])
-      .then(([loadedReqs, loadedResPairs]) => {
-        const resMap = {};
-        for (const [k, v] of loadedResPairs) resMap[k] = v;
-        runWithResolvedAssets(entry, meta, loadedReqs, resMap);
-        document.dispatchEvent(new Event("sh:userscripts-updated"));
-      })
-      .catch((err) => {
-        loadingScripts.delete(entry.id);
-        entry.lastError = String((err && err.message) || err);
-        persistScriptError(entry.id, entry.lastError);
-        if (window.__shToast) window.__shToast(`Userscript @require failed (${meta.name}): ${entry.lastError}`, { type: "err" });
-        document.dispatchEvent(new Event("sh:userscripts-updated"));
-      });
+    entries = next;
     return true;
   }
+  const get = id => entries.find(s => s.id === id);
+  const sameScript = (a, b) => a.name === b.name && a.namespace === b.namespace;
 
-  function scheduleAll() {
-    const list = mergeDiskScripts();
-    const ready = typeof document !== "undefined" ? document.readyState : "complete";
-    for (const entry of list) {
-      if (!entry.enabled || ranScripts.has(entry.id)) continue;
-      const runAt = ((entry.meta && entry.meta.runAt) || "document-end").toLowerCase();
-      if (runAt === "document-start" || ready === "complete" || (ready === "interactive" && runAt !== "document-idle")) {
-        executeEntry(entry);
-      } else if (typeof document !== "undefined") {
-        const ev = runAt === "document-idle" ? "load" : "DOMContentLoaded";
-        const target = ev === "load" ? window : document;
-        target.addEventListener(ev, () => executeEntry(entry), { once: true });
-      }
+  function saveScript(raw, opts = {}) {
+    const review = inspect(raw);
+    if (review.blocked) return review;
+    const { meta } = review;
+    const previous = opts.id && get(opts.id);
+    if (opts.id && !previous) return { blocked: true, reasons: ["This script is no longer installed."] };
+    if (entries.some(s => s !== previous && sameScript(s.meta, meta))) {
+      return { blocked: true, reasons: ["Already installed. Use Edit on the existing script to update it."] };
     }
-  }
-
-  function installScript(code, opts) {
-    opts = opts || {};
-    const meta = parseMeta(code);
-    const scan = scanScriptForCheats(code, meta);
-    if (scan.blocked) {
-      warnBlockedScript(scan);
-      document.dispatchEvent(new Event("sh:userscripts-updated"));
-      return { blocked: true, name: scan.name, reasons: scan.reasons, categories: scan.categories };
-    }
-    const list = loadStoredList();
-    const id = opts.id || ("usr:" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     const entry = {
-      id,
-      filename: opts.filename || (meta.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".user.js"),
-      source: opts.source || "local",
-      enabled: opts.enabled !== false,
-      bind: opts.bind || "",
-      code: String(code || ""),
-      lastError: "",
-      meta
+      id: previous?.id || "usr:" + crypto.randomUUID(),
+      filename: String(opts.filename || previous?.filename || ""),
+      code: String(raw).replace(/\r\n?/g, "\n").trim(), bind: previous?.bind || "", enabled: opts.enabled === true, meta, issues: []
     };
-    const idx = list.findIndex((s) => s.id === id || (s.meta && s.meta.name === meta.name && s.source === "local"));
-    if (idx >= 0) {
-      entry.id = list[idx].id;
-      entry.bind = list[idx].bind || entry.bind;
-      list[idx] = entry;
-    } else {
-      list.push(entry);
-    }
-    saveStoredList(list);
-    if (entry.enabled) executeEntry(entry, true);
-    if (opts.saveToDisk && window.ipc) {
-      try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "save_userscript_file", filename: entry.filename, code: entry.code }));
-      } catch (_) {}
-    }
-    document.dispatchEvent(new Event("sh:userscripts-updated"));
-    return entry;
-  }
-
-  function updateScriptCode(id, newCode) {
-    const codeStr = String(newCode || "");
-    const meta = parseMeta(codeStr);
-    const scan = scanScriptForCheats(codeStr, meta);
-    if (scan.blocked) {
-      warnBlockedScript(scan);
-      return { blocked: true, name: scan.name, reasons: scan.reasons, categories: scan.categories };
-    }
-    const list = loadStoredList();
-    const entry = list.find((s) => s.id === id);
-    if (!entry) return null;
-    entry.code = codeStr;
-    entry.meta = meta;
-    entry.lastError = "";
-    saveStoredList(list);
-    if (entry.source === "disk" && window.ipc) {
-      try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "save_userscript_file", filename: entry.filename, code: entry.code }));
-      } catch (_) {}
-    }
-    if (entry.enabled) executeEntry(entry, true);
-    document.dispatchEvent(new Event("sh:userscripts-updated"));
+    const next = previous ? entries.map(s => s === previous ? entry : s) : [...entries, entry];
+    if (!commit(next)) return { blocked: true, reasons: ["Storage failed. The script was not saved."] };
+    stop(entry.id);
+    failures.delete(entry.id);
+    if (entry.enabled) schedule(entry);
+    changed();
     return entry;
   }
 
   function setEnabled(id, enabled) {
-    const list = loadStoredList();
-    const entry = list.find((s) => s.id === id);
+    const entry = get(id);
     if (!entry) return false;
-    entry.enabled = !!enabled;
-    saveStoredList(list);
-    if (!entry.enabled) {
-      removeScriptStyles(id);
-      menuCommands.set(id, []);
-      ranScripts.delete(id);
-      loadingScripts.delete(id);
-    } else {
-      executeEntry(entry, true);
+    if (enabled && entry.reviewRequired) { notify("Review this imported script in Userscripts before enabling it."); return false; }
+    if (enabled && entry.issues.length) { notify(entry.issues.join(" ")); return false; }
+    const next = { ...entry, enabled: !!enabled };
+    if (!commit(entries.map(s => s === entry ? next : s))) {
+      if (!enabled) {
+        entry.enabled = false;
+        stop(id);
+        notify("Stopped for this page only. Storage failed, so it may run again after reload.");
+        changed();
+      }
+      return false;
     }
-    document.dispatchEvent(new Event("sh:userscripts-updated"));
+    stop(id);
+    failures.delete(id);
+    if (next.enabled) schedule(next);
+    changed();
+    return true;
+  }
+  function setBind(id, bind) {
+    const entry = get(id);
+    if (!entry) return false;
+    const old = entry.bind;
+    entry.bind = String(bind || "");
+    if (!commit(entries)) { entry.bind = old; return false; }
+    changed();
+    return true;
+  }
+  function remove(id) {
+    if (!get(id) || !commit(entries.filter(s => s.id !== id))) return false;
+    stop(id);
+    failures.delete(id);
+    try { localStorage.removeItem(GM_PREFIX + id); } catch (_) { notify("Could not clear this script's saved values."); }
+    changed();
     return true;
   }
 
-  function setBind(id, bindCode) {
-    const list = loadStoredList();
-    const entry = list.find((s) => s.id === id);
-    if (!entry) return false;
-    entry.bind = String(bindCode || "");
-    saveStoredList(list);
-    document.dispatchEvent(new Event("sh:userscripts-updated"));
+  function stop(id) {
+    const run = runs.get(id);
+    if (!run) return;
+    runs.delete(id);
+    run.controller.abort();
+    run.observer?.disconnect();
+    clearTimeout(run.timeout);
+    clearTimeout(run.idleTimer);
+    if (run.idle != null) window.cancelIdleCallback?.(run.idle);
+    run.port?.close();
+    run.frame?.remove();
+    if (run.blob) URL.revokeObjectURL(run.blob);
+    for (const el of run.styles.values()) el.remove();
+    run.commands.clear();
+  }
+  function active(run) {
+    return runs.get(run.entry.id) === run && run.entry.enabled && urlMatches(run.entry.meta);
+  }
+  function fail(run, error) {
+    if (runs.get(run.entry.id) !== run) return;
+    const text = String(error?.message || error || "Execution failed").slice(0, 320);
+    stop(run.entry.id);
+    failures.set(run.entry.id, text);
+    notify(run.entry.meta.name + " · " + text);
+    changed();
+  }
+  function status(entry) {
+    const run = runs.get(entry.id);
+    if (entry.issues.length) return "Unsupported";
+    if (!entry.enabled) return "Disabled";
+    if (!urlMatches(entry.meta)) return "URL excluded";
+    if (failures.has(entry.id)) return "Error";
+    return run?.state || "Waiting";
+  }
+
+  // One generation owns every listener, fetch, frame and style for a script.
+  // A removed or replaced generation must never start after a delayed callback.
+  function schedule(entry) {
+    if (!entry.enabled || entry.issues.length || !urlMatches(entry.meta) || runs.has(entry.id)) return false;
+    const run = { entry, controller: new AbortController(), styles: new Map(), commands: new Map(),
+      requests: new Map(), state: "Waiting" };
+    runs.set(entry.id, run);
+    const { signal } = run.controller;
+    const phase = entry.meta.runAt;
+    const begin = () => {
+      if (!active(run)) return;
+      run.state = "Loading";
+      changed();
+      start(run).catch(e => fail(run, e));
+    };
+    const afterDOM = () => {
+      if (!active(run)) return;
+      if (phase !== "document-idle") return begin();
+      if (window.requestIdleCallback) run.idle = window.requestIdleCallback(begin, { timeout: 750 });
+      else run.idleTimer = setTimeout(begin, 0);
+    };
+    if (phase === "document-start" || phase === "document-body") {
+      const ready = () => phase === "document-start" ? document.documentElement : document.body;
+      if (ready()) begin();
+      else {
+        run.observer = new MutationObserver(() => {
+          if (ready()) { run.observer.disconnect(); begin(); }
+        });
+        run.observer.observe(document, { childList: true, subtree: true });
+      }
+    } else if (document.readyState === "complete" ||
+      (document.readyState === "interactive" && performance.getEntriesByType?.("navigation")[0]?.domContentLoadedEventStart)) {
+      afterDOM();
+    } else document.addEventListener("DOMContentLoaded", afterDOM, { once: true, signal });
     return true;
   }
 
-  function removeScript(id) {
-    removeScriptStyles(id);
-    menuCommands.delete(id);
-    ranScripts.delete(id);
-    loadingScripts.delete(id);
-    valueListeners.forEach((rec, lid) => {
-      if (rec.scriptId === id) valueListeners.delete(lid);
-    });
-    const list = loadStoredList();
-    const target = list.find((s) => s.id === id);
-    const next = list.filter((s) => s.id !== id);
-    saveStoredList(next);
-    if (target && target.source === "disk" && window.ipc) {
-      try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "delete_userscript_file", filename: target.filename }));
-      } catch (_) {}
+  // Use the web platform's normal CORS policy. No cookies, custom headers,
+  // redirects, local URLs, or native network/file bridge.
+  async function readAsset(input, signal, timeout = 12000) {
+    const url = assetURL(input);
+    const expected = url.hash.slice(8).toLowerCase();
+    url.hash = "";
+    const ctrl = new AbortController();
+    const abort = () => ctrl.abort();
+    if (signal.aborted) throw new Error("Cancelled.");
+    signal.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(abort, Math.max(1, Math.min(timeout || 12000, 15000)));
+    try {
+      const response = await fetch(url.href, {
+        method: "GET", mode: "cors", credentials: "omit", redirect: "error",
+        referrerPolicy: "no-referrer", signal: ctrl.signal
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      if (!response.body) throw new Error("Missing response.");
+      if (Number(response.headers.get("content-length")) > maxBytes) {
+        await response.body.cancel();
+        throw new Error("Asset exceeds 512 KiB.");
+      }
+      const reader = response.body.getReader();
+      const chunks = [];
+      let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > maxBytes) { await reader.cancel(); throw new Error("Asset exceeds 512 KiB."); }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+      if (expected) {
+        const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+        const hex = Array.from(hash, n => n.toString(16).padStart(2, "0")).join("");
+        if (hex !== expected) throw new Error("SHA-256 mismatch.");
+      }
+      return { response, bytes, text: new TextDecoder().decode(bytes) };
+    } catch (e) {
+      if (ctrl.signal.aborted) throw new Error(signal.aborted ? "Request cancelled." : "Request timed out.");
+      throw new Error(url.hostname + " · " + (e.message === "Failed to fetch" ? "Network or CORS rejected the request." : e.message));
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
     }
-    document.dispatchEvent(new Event("sh:userscripts-updated"));
+  }
+  function resourceData(asset) {
+    const mime = (asset.response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+    const type = /^(?:image\/(?:png|webp|jpeg|gif)|text\/(?:css|plain)|application\/json)$/.test(mime) ? mime : "text/plain";
+    let binary = "";
+    for (let i = 0; i < asset.bytes.length; i += 8192) binary += String.fromCharCode(...asset.bytes.subarray(i, i + 8192));
+    return { text: asset.text, url: "data:" + type + ";base64," + btoa(binary) };
+  }
+  async function handleGet(run, msg) {
+    const { id, method, responseType, url } = msg;
+    const { meta } = run.entry;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const signal = run.controller.signal;
+    signal.addEventListener("abort", cancel, { once: true });
+    run.requests.set(id, controller);
+    try {
+      if (method !== "GET" || !["json", "text", "arraybuffer", "blob"].includes(responseType)) {
+        throw new Error("Use an anonymous GET with text, json, blob or arraybuffer.");
+      }
+      if (!meta.connects.some(h => h.toLowerCase() === assetURL(url).hostname)) {
+        throw new Error("This host was not approved by @connect.");
+      }
+      const asset = await readAsset(url, controller.signal, msg.timeout);
+      if (!active(run)) return;
+      const response = responseType === "json" ? JSON.parse(asset.text)
+        : responseType === "arraybuffer" ? asset.bytes.buffer
+        : responseType === "blob" ? new Blob([asset.bytes], { type: "application/octet-stream" }) : asset.text;
+      run.port.postMessage({ type: "response", id, result: { status: asset.response.status,
+        statusText: asset.response.statusText, readyState: 4, finalUrl: asset.response.url,
+        responseText: asset.text, response, responseHeaders: "content-type: " + (asset.response.headers.get("content-type") || "") } });
+    } catch (e) {
+      if (active(run)) run.port.postMessage({ type: "response", id, error: e.message,
+        event: controller.signal.aborted ? "onabort" : e.message === "Request timed out." ? "ontimeout" : "onerror" });
+    } finally {
+      signal.removeEventListener("abort", cancel);
+      run.requests.delete(id);
+    }
   }
 
-  // Boot scripts immediately according to @run-at
-  scheduleAll();
+  // The overlay owns its full CSS. Project only a narrow presentation subset
+  // onto game elements. Never pass raw selectors or declarations to the page.
+  function themeCSS(css) {
+    if (!css || typeof CSSStyleSheet !== "function" || !CSSStyleSheet.prototype.replaceSync) return "";
+    const sheet = new CSSStyleSheet();
+    if (/[\\@]/.test(css)) return "";
+    sheet.replaceSync(css);
+    const output = [];
+    for (const rule of sheet.cssRules) {
+      if (rule.type !== 1 || rule.cssRules?.length) continue;
+      const selector = rule.selectorText;
+      if (!/^[a-zA-Z0-9_.#, >*-]+$/.test(selector) && selector !== ":root") continue;
+      const declarations = [];
+      for (const property of rule.style) {
+        if (!/^(?:color|background-color|border(?:-(?:top|bottom|left|right))?-color|outline(?:-color)?|text-shadow|box-shadow|font-weight|font-style|--ss-[a-zA-Z0-9_-]+)$/.test(property)) continue;
+        const value = rule.style.getPropertyValue(property).trim();
+        if (!/^[\w#%.,() +\-]+$/.test(value) || /(?:url|image|attr|paint|element|expression|src|var|env)\s*\(/i.test(value)) continue;
+        declarations.push(property + ":" + value + (rule.style.getPropertyPriority(property) ? " !important" : ""));
+      }
+      if (declarations.length) {
+        const scope = ":not(#sh-client-root, #sh-client-root *, #sh-toast-stack, #sh-toast-stack *, iframe, input, textarea, select, form, form *)";
+        output.push(":is(" + selector + ")" + scope + "{" + declarations.join(";") + "}");
+      }
+    }
+    return output.join("\n");
+  }
+  function applyStyle(run, id, css) {
+    if (typeof css !== "string" || css.length > 131072 || (!run.styles.has(id) && run.styles.size >= 32)) {
+      throw new Error("Too many styles or style exceeds 128 KiB.");
+    }
+    const text = themeCSS(css);
+    let el = run.styles.get(id);
+    if (!text) {
+      el?.remove();
+      run.styles.delete(id);
+      return;
+    }
+    if (!el) {
+      el = document.createElement("style");
+      el.setAttribute("data-sh-userscript", run.entry.id);
+      (document.head || document.documentElement).appendChild(el);
+      run.styles.set(id, el);
+    }
+    el.textContent = text;
+  }
+
+  function handleMessage(run, msg) {
+    if (!active(run) || !msg || typeof msg !== "object") return;
+    const { entry } = run;
+    const { meta } = entry;
+    const can = name => allowed(meta, "GM_" + name) || allowed(meta, "GM." + name);
+    const id = msg.id;
+    const validId = Number.isSafeInteger(id) && id > 0;
+    switch (msg.type) {
+      case "running":
+        clearTimeout(run.timeout);
+        run.state = "Running";
+        changed();
+        return;
+      case "error":
+        throw new Error(typeof msg.message === "string" ? msg.message : "Script failed.");
+      case "store": {
+        const op = msg.remove ? "deleteValue" : "setValue";
+        if (!can(op) && !can(op + "s")) break;
+        if (typeof msg.json !== "string" || msg.json.length > 131072 || new TextEncoder().encode(msg.json).length > 131072) break;
+        const value = JSON.parse(msg.json);
+        if (!value || typeof value !== "object" || Array.isArray(value)) break;
+        if (!window.__shLSWrite(GM_PREFIX + entry.id, msg.json, "gm.store")) throw new Error("Could not save script values.");
+        return;
+      }
+      case "style":
+        if (!can("addStyle") || !validId) break;
+        applyStyle(run, id, msg.css);
+        return;
+      case "menu":
+        if (!can("registerMenuCommand") || !validId || typeof msg.caption !== "string" || run.commands.size >= 40) break;
+        run.commands.set(id, { id, caption: msg.caption.slice(0, 100),
+          fn: () => { if (active(run)) run.port.postMessage({ type: "command", id }); } });
+        changed();
+        return;
+      case "unmenu":
+        if (!can("unregisterMenuCommand") || !validId) break;
+        run.commands.delete(id);
+        changed();
+        return;
+      case "toast":
+        if (!can("notification") || typeof msg.text !== "string") break;
+        notify(meta.name + " · " + msg.text.slice(0, 240), "ok");
+        return;
+      case "get":
+        if ((!can("xmlhttpRequest") && !allowed(meta, "GM.xmlHttpRequest")) || !validId ||
+          run.requests.has(id) || run.requests.size >= 6 || typeof msg.url !== "string") break;
+        handleGet(run, msg);
+        return;
+      case "abort":
+        run.requests.get(id)?.abort();
+        return;
+    }
+    throw new Error("Unsupported or unauthorized overlay request.");
+  }
+
+  function mountOverlay(run, payload) {
+    const frame = document.createElement("iframe");
+    if (!("sandbox" in frame) || typeof MessageChannel !== "function") throw new Error("This WebView cannot isolate userscripts.");
+    run.frame = frame;
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("aria-hidden", "true");
+    frame.setAttribute("inert", "");
+    frame.setAttribute("tabindex", "-1");
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    frame.setAttribute("data-solas-overlay", run.entry.id);
+    frame.title = "Solas overlay · " + run.entry.meta.name;
+    frame.style.cssText = "position:fixed!important;inset:0!important;width:100%!important;height:100%!important;border:0!important;pointer-events:none!important;background:transparent!important;z-index:2147480000!important;";
+    const nonce = crypto.randomUUID().replaceAll("-", "");
+    const csp = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; connect-src 'none'; " +
+      "img-src data:; style-src 'unsafe-inline'; script-src 'nonce-" + nonce + "'";
+    const html = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp +
+      '"><meta name="referrer" content="no-referrer"><style>body{margin:0;color:white;font:14px system-ui}</style>' +
+      '<body><script nonce="' + nonce + '">(' + solasOverlayGuest.toString() + ')();<\/script>';
+    run.blob = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    const { signal } = run.controller;
+    const ready = event => {
+      if (!event.isTrusted || event.source !== frame.contentWindow || event.origin !== "null" || event.data !== "solas:overlay-ready" ||
+          event.ports?.length !== 1 || !active(run) || run.port) return;
+      window.removeEventListener("message", ready);
+      URL.revokeObjectURL(run.blob);
+      run.blob = null;
+      run.port = event.ports[0];
+      run.port.onmessage = e => {
+        try { handleMessage(run, e.data); } catch (err) { fail(run, err); }
+      };
+      run.port.onmessageerror = () => fail(run, "Invalid overlay message.");
+      run.port.postMessage(payload);
+    };
+    window.addEventListener("message", ready, { signal });
+    let loaded = false;
+    frame.addEventListener("load", () => {
+      if (loaded) fail(run, "Overlay navigation is not supported.");
+      loaded = true;
+    }, { signal });
+    frame.addEventListener("error", () => fail(run, "The site blocked the isolated overlay."), { signal });
+    run.timeout = setTimeout(() => fail(run, run.port
+      ? "The script did not finish starting within 15 seconds."
+      : "The site or WebView blocked the isolated overlay. No page fallback was used."), 15000);
+    frame.src = run.blob;
+    (document.body || document.documentElement).appendChild(frame);
+  }
+
+  async function start(run) {
+    const { entry } = run;
+    const { meta, code } = entry;
+    const { signal } = run.controller;
+    const requirements = [], resources = Object.create(null);
+    for (const url of meta.requires) {
+      const { text } = await readAsset(url, signal);
+      if (!active(run)) return;
+      const scan = scanScriptForCheats(text);
+      if (scan.blocked) throw new Error("Blocked @require · " + scan.reasons.join(", "));
+      requirements.push(text);
+    }
+    for (const [name, url] of Object.entries(meta.resources)) {
+      const asset = await readAsset(url, signal);
+      if (!active(run)) return;
+      resources[name] = resourceData(asset);
+    }
+    if (!active(run)) return;
+    const source = [...requirements, code].join("\n;\n");
+    if (requirements.length) {
+      const scan = scanScriptForCheats(source);
+      if (scan.blocked) throw new Error("Blocked dependency combination · " + scan.reasons.join(", "));
+    }
+    const info = {
+      scriptHandler: "Solas", version: window.SH_VERSION,
+      scriptMetaStr: code.slice(0, code.search(/==\/UserScript==/i) + "==/UserScript==".length),
+      script: { ...meta, grant: meta.grants, "run-at": meta.runAt }
+    };
+    const grants = solasScriptPolicy.apiNames.flatMap(k => ["GM_" + k, "GM." + k])
+      .concat("GM.getResourceUrl", "GM.xmlHttpRequest").filter(g => allowed(meta, g));
+    const values = window.__shLSJson(GM_PREFIX + entry.id, {});
+    mountOverlay(run, { type: "init", source, info, grants, values, resources });
+  }
+
+  function reconcile() {
+    for (const entry of entries) {
+      if (!urlMatches(entry.meta)) stop(entry.id);
+      else if (!failures.has(entry.id)) schedule(entry);
+    }
+    changed();
+  }
+  window.addEventListener("pagehide", () => { for (const id of runs.keys()) stop(id); });
+  window.addEventListener("pageshow", e => { if (e.persisted) reconcile(); });
+  window.addEventListener("popstate", reconcile);
+  window.addEventListener("hashchange", reconcile);
+  window.navigation?.addEventListener("currententrychange", reconcile);
+  for (const entry of entries) schedule(entry);
 
   return {
-    parseMeta,
-    parseAllMetas,
-    list: () => loadStoredList(),
-    install: installScript,
-    updateCode: updateScriptCode,
-    setEnabled,
-    setBind,
-    remove: removeScript,
-    runNow: (id) => {
-      const entry = loadStoredList().find((s) => s.id === id);
-      return entry ? executeEntry(entry, true) : false;
+    parseMeta, parseAllMetas, inspect, urlMatches, scanScript: scanScriptForCheats, maxBytes,
+    list: () => entries.map(s => ({ ...s, status: status(s), lastError: failures.get(s.id) || s.issues.join(" ") })),
+    diskImports: () => disk.filter(f => f?.filename && f?.code && !entries.some(s => s.code === f.code.replace(/\r\n?/g, "\n").trim())),
+    install: (code, opts = {}) => saveScript(code, { filename: opts.filename, enabled: opts.enabled }),
+    updateCode: (id, code, enabled = false) => get(id) ? saveScript(code, { id, enabled }) : null,
+    setEnabled, setBind, remove,
+    runNow(id) {
+      const entry = get(id);
+      if (!entry?.enabled || !urlMatches(entry.meta)) return false;
+      stop(id);
+      failures.delete(id);
+      return schedule(entry);
     },
-    getMenuCommands: (id) => menuCommands.get(id) || [],
-    isRunning: (id) => ranScripts.has(id),
-    isLoading: (id) => loadingScripts.has(id),
-    scanScript: scanScriptForCheats,
-    getBlockedScripts: () => blockedDiskScripts.slice()
+    getMenuCommands: id => Array.from(runs.get(id)?.commands.values() || []),
+    isRunning: id => runs.get(id)?.state === "Running",
+    isLoading: id => runs.get(id)?.state === "Loading"
   };
 })();
 
@@ -3394,7 +3475,7 @@ window.ShellHelperRegistry = (function () {
     { id: "friends", group: "SOCIAL", label: "Friends", desc: "Direct friend chat & messaging — credits to saad" },
     { id: "spotify", group: "STUDIO", label: "Spotify", desc: "Link Spotify playlists/tracks, in-game mini-player & media keys" },
     { id: "themes", group: "STUDIO", label: "Themes", desc: "Minimal presets, custom .css/.json themes & wallpapers" },
-    { id: "userscripts", group: "STUDIO", label: "Userscripts", desc: "Built-in Tampermonkey core runtime & GM_* manager" },
+    { id: "userscripts", group: "STUDIO", label: "Userscripts", desc: "Import Tampermonkey scripts for themes and HUD overlays" },
     { id: "performance", group: "SYSTEM", label: "Performance", desc: "FPS uncap, GPU/WebGL, audio optimizer & Rust client" }
   ];
 
@@ -3635,12 +3716,12 @@ window.ShellHelperRegistry = (function () {
     }
 
     // Match installed userscripts with a keybind
-    if (window.ShellHelperGM) {
-      const scripts = window.ShellHelperGM.list();
+    if (e.isTrusted) {
+      const scripts = ShellHelperGM.list();
       for (const s of scripts) {
         if (s.bind === code) {
           e.preventDefault();
-          window.ShellHelperGM.setEnabled(s.id, !s.enabled);
+          if (!ShellHelperGM.setEnabled(s.id, !s.enabled)) return;
           if (window.__shToast) window.__shToast(`${s.meta.name}: ${!s.enabled ? "ON" : "OFF"}`);
           return;
         }
@@ -7157,9 +7238,9 @@ window.ShellHelperRegistry = (function () {
       native.browserDetectorAutoLaunch = autoLaunch;
       native.browserDetectorStartup = startup;
     }
-    if (native && window.ipc && typeof window.ipc.postMessage === "function") {
+    if (native && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
       try {
-        window.ipc.postMessage(JSON.stringify({
+        solasHost.ipc.postMessage(JSON.stringify({
           cmd: "set_browser_detector",
           enabled: !!enabled,
           autoLaunch,
@@ -7348,7 +7429,7 @@ window.ShellHelperRegistry = (function () {
     dismissBanner: removeBrowserHandoffBanner
   };
 
-  R.registerMod({
+  if (!window.__SH_NATIVE_CLIENT__?.dev) R.registerMod({
     id: BH_ID,
     section: "automation",
     name: "Browser Auto-Launcher",
@@ -14722,7 +14803,7 @@ copies or substantial portions of the Software.
           r.innerHTML = `<div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong style="font-size:11.5px;">${String(it.label).replace(/</g, "&lt;")}</strong> <span class="solas-lhud-mono" style="font-size:10.5px;color:var(--solas-muted);">${String(it.target).replace(/</g, "&lt;")}</span></div><div style="display:flex;gap:4px;"><button type="button" class="sh-btn sh-btn-xs sh-btn-gold" data-act="go">Open</button><button type="button" class="sh-btn sh-btn-xs" data-act="copy">Copy</button><button type="button" class="sh-btn sh-btn-xs" data-act="del">X</button></div>`;
           r.querySelector('[data-act="go"]').onclick = () => {
             if (/^https?:\/\//i.test(it.target)) {
-              if (window.__SH_NATIVE_CLIENT__ && window.ipc) window.ipc.postMessage(JSON.stringify({ cmd: "navigate", url: it.target }));
+              if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc) solasHost.ipc.postMessage(JSON.stringify({ cmd: "navigate", url: it.target }));
               else location.href = it.target;
             } else {
               if (window.__shCopyText) window.__shCopyText(it.target);
@@ -15455,8 +15536,8 @@ copies or substantial portions of the Software.
       wrap.querySelectorAll(".sh-mirror-btn").forEach((b) => {
         b.onclick = () => {
           const url = "https://" + b.dataset.host + "/";
-          if (window.ipc && typeof window.ipc.postMessage === "function") {
-            window.ipc.postMessage(JSON.stringify({ cmd: "navigate", url }));
+          if (solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+            solasHost.ipc.postMessage(JSON.stringify({ cmd: "navigate", url }));
           } else {
             location.href = url;
           }
@@ -16666,9 +16747,9 @@ window.SolasThemes = (function () {
     const safeUrl = (u.startsWith("https://accounts.spotify.com/") || u.startsWith("https://open.spotify.com/"))
       ? u
       : LOGIN_URL;
-    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+    if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
       try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "open_spotify_window", url: safeUrl }));
+        solasHost.ipc.postMessage(JSON.stringify({ cmd: "open_spotify_window", url: safeUrl }));
         return true;
       } catch (_) {}
     }
@@ -16681,9 +16762,9 @@ window.SolasThemes = (function () {
 
   function sendMediaKey(action) {
     if (!ALLOWED_ACTIONS.has(action)) return false;
-    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+    if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
       try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "spotify_media_key", action }));
+        solasHost.ipc.postMessage(JSON.stringify({ cmd: "spotify_media_key", action }));
         return true;
       } catch (_) {}
     }
@@ -17727,16 +17808,16 @@ window.SolasThemes = (function () {
 
 (function () {
   const R = window.ShellHelperRegistry;
-  const GM = window.ShellHelperGM;
+  const GM = ShellHelperGM;
   const T = window.SolasThemes;
 
   // ---------------------------------------------------------------------------
   // 1. Performance & Client Section Mods
   // ---------------------------------------------------------------------------
   function syncNativeUncap(on) {
-    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+    if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
       try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "set_uncap_fps", enabled: !!on }));
+        solasHost.ipc.postMessage(JSON.stringify({ cmd: "set_uncap_fps", enabled: !!on }));
       } catch (_) {}
     }
   }
@@ -17835,8 +17916,8 @@ window.SolasThemes = (function () {
       const rlBtn = info.querySelector("#sh-uncap-relaunch");
       if (rlBtn) {
         rlBtn.onclick = () => {
-          if (window.ipc && typeof window.ipc.postMessage === "function") {
-            window.ipc.postMessage(JSON.stringify({ cmd: "relaunch_client", enabled: !!mod.enabled }));
+          if (solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+            solasHost.ipc.postMessage(JSON.stringify({ cmd: "relaunch_client", enabled: !!mod.enabled }));
           }
         };
       }
@@ -17917,15 +17998,15 @@ window.SolasThemes = (function () {
   function applyRamLimit(mb, forceTrim) {
     const clamped = Math.max(300, Math.min(MAX_SYS_RAM_MB, Math.round(Number(mb) || DEFAULT_RAM_MB)));
     window.__shPerfState.maxRamMb = clamped;
-    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
-      try { window.ipc.postMessage(JSON.stringify({ cmd: "set_ram_limit", ram_limit_mb: clamped })); } catch (_) {}
+    if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+      try { solasHost.ipc.postMessage(JSON.stringify({ cmd: "set_ram_limit", ram_limit_mb: clamped })); } catch (_) {}
     }
     const pm = typeof performance !== "undefined" && performance.memory;
     const heapOver = !!(pm && pm.usedJSHeapSize > clamped * 1024 * 1024 * 0.85);
     if (forceTrim || heapOver) {
       if (window.__shClearThumbCaches) window.__shClearThumbCaches();
-      if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
-        try { window.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
+      if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+        try { solasHost.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
       }
     }
     const label = typeof document !== "undefined" ? document.getElementById("sh-ram-cap-lbl") : null;
@@ -17948,8 +18029,8 @@ window.SolasThemes = (function () {
       if (shouldTrimHidden || heapHigh) {
         if (shouldTrimHidden) trimmedWhileHidden = true;
         if (window.__shClearThumbCaches) window.__shClearThumbCaches();
-        if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
-          try { window.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
+        if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+          try { solasHost.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
         }
       }
     }, 30000);
@@ -18026,8 +18107,8 @@ window.SolasThemes = (function () {
       });
       box.querySelector("#sh-trim-ram-btn").onclick = () => {
         if (window.__shClearThumbCaches) window.__shClearThumbCaches();
-        if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
-          try { window.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
+        if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+          try { solasHost.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
         }
         if (window.__shToast) window.__shToast("Memory caches cleared & RAM trimmed.", { type: "ok" });
       };
@@ -18523,9 +18604,10 @@ window.SolasThemes = (function () {
         `;
         container.appendChild(box);
         box.querySelectorAll("button[data-cmd]").forEach((btn) => {
-          btn.onclick = () => {
-            if (window.ipc && typeof window.ipc.postMessage === "function") {
-              window.ipc.postMessage(JSON.stringify({ cmd: btn.dataset.cmd }));
+          const command = btn.dataset.cmd;
+          btn.onclick = event => {
+            if (event.isTrusted && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+              solasHost.ipc.postMessage(JSON.stringify({ cmd: command }));
             }
           };
         });
@@ -18609,6 +18691,7 @@ window.SolasThemes = (function () {
   }
 
   function triggerNativeUpdate(url, version, sha256) {
+    if (window.__SH_NATIVE_CLIENT__?.dev) return false;
     const cleanUrl = String(url || "").trim();
     if (!cleanUrl.startsWith(DOWNLOAD_PREFIX) || !cleanUrl.endsWith(".zip")) {
       updState.statusText = "Blocked invalid update URL.";
@@ -18617,12 +18700,12 @@ window.SolasThemes = (function () {
       return false;
     }
     const cleanSha = String(sha256 || (updState.latest && updState.latest.sha256) || "").trim().toLowerCase();
-    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+    if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
       try {
         updState.statusText = `Launching verified updater for v${version || "latest"}...`;
         updState.statusErr = false;
         syncUpdaterUi();
-        window.ipc.postMessage(JSON.stringify({
+        solasHost.ipc.postMessage(JSON.stringify({
           cmd: "install_update",
           url: cleanUrl,
           version: String(version || ""),
@@ -18637,6 +18720,7 @@ window.SolasThemes = (function () {
   }
 
   async function checkForUpdates(manual) {
+    if (window.__SH_NATIVE_CLIENT__?.dev) return null;
     if (updState.checking) return updState.latest;
     updState.checking = true;
     updState.statusErr = false;
@@ -18686,7 +18770,7 @@ window.SolasThemes = (function () {
   };
 
   let autoCheckScheduled = false;
-  R.registerMod({
+  if (!window.__SH_NATIVE_CLIENT__?.dev) R.registerMod({
     id: "auto-updater",
     section: "performance",
     name: "In-App Auto-Updater",
@@ -18747,6 +18831,7 @@ window.SolasThemes = (function () {
     return Math.round(Math.max(0.85, Math.min(1.32, raw)) * 100) / 100;
   }
 
+  let rootEl = null;
   let resReadoutEl = null;
 
   function computeGuiMetrics() {
@@ -18871,8 +18956,8 @@ window.SolasThemes = (function () {
         fitBtn.className = "sh-btn sh-btn-sm";
         fitBtn.textContent = "Fit Window to Screen";
         fitBtn.onclick = () => {
-          if (window.ipc && typeof window.ipc.postMessage === "function") {
-            window.ipc.postMessage(JSON.stringify({ cmd: "fit_screen" }));
+          if (solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+            solasHost.ipc.postMessage(JSON.stringify({ cmd: "fit_screen" }));
           }
         };
         row.appendChild(fitBtn);
@@ -18925,10 +19010,7 @@ window.SolasThemes = (function () {
   let activeFilter = "all"; // "all" | "enabled" | "pinned" | "bound"
   const expandedCards = new Set();
   const editingCssIds = new Set();
-  const editingScriptIds = new Set();
-  let lastAnticheatWarning = null;
-  let lastScanCleanVerdict = null;
-  let rootEl = null;
+  let scriptDraft = { code: "", filename: "" };
   let pillEl = null;
   let styleEl = null;
   let profileModalEl = null;
@@ -19572,6 +19654,37 @@ window.SolasThemes = (function () {
       padding: 10px 13px;
       font-size: 12px; line-height: 1.45;
     }
+
+    /* Userscript source and permission review */
+    .sh-us-editor, .sh-us-item { overflow-wrap: anywhere; content-visibility: visible; }
+    .sh-us-row, .sh-us-tools, .sh-us-heading {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+    }
+    .sh-us-row { justify-content: space-between; }
+    .sh-us-row > .sh-card-info { flex: 1 1 200px; }
+    .sh-us-heading { grid-column: 1 / -1; margin: 6px 1px 0; }
+    .sh-us-tools[hidden], #sh-gm-review[hidden], #sh-gm-file { display: none !important; }
+    .sh-us-editor .sh-card-desc { margin-top: 0 !important; }
+    .sh-us-editor button:disabled, .sh-us-item button:disabled { opacity: 0.42; cursor: default; }
+    .sh-us-editor.sh-us-drop { border-color: var(--solas-accent); }
+    #sh-client-root #sh-gm-code {
+      box-sizing: border-box !important; width: 100% !important; height: 138px; min-height: 94px; max-height: 52vh;
+      padding: 10px 12px; resize: vertical; tab-size: 2; white-space: pre; overflow: auto;
+      font: 12px/1.52 "JetBrains Mono", Consolas, monospace !important; text-align: left !important;
+    }
+    #sh-gm-source { max-width: 100%; overflow-wrap: anywhere; }
+    #sh-gm-review { font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .sh-us-review {
+      padding: 10px 12px; border-radius: 8px; border: 1px solid var(--solas-border);
+      background: rgba(0,0,0,0.22); color: var(--solas-text);
+    }
+    .sh-us-scope { color: var(--solas-accent); font-weight: 600; margin: 5px 0 2px; }
+    .sh-us-caution { color: #ffce72; margin-top: 5px; }
+    #sh-client-root .sh-us-status[data-state="Running"] { color: #67e8bb; border-color: rgba(52,211,153,0.35); }
+    #sh-client-root .sh-us-status[data-state="Error"], #sh-client-root .sh-us-status[data-state="Unsupported"],
+    .sh-us-error { color: #fca5a5; font-size: 12px; overflow-wrap: anywhere; }
+    .sh-us-item .sh-switch:focus-within { outline: 2px solid var(--solas-accent); border-radius: 12px; }
+    .sh-us-item .sh-us-tools .sh-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
     /* Card Controls */
     .sh-card.span-2 { grid-column: 1 / -1; }
@@ -20389,261 +20502,252 @@ window.SolasThemes = (function () {
   }
 
   function renderUserscriptsSection(container) {
-    const blockedDisk = typeof GM.getBlockedScripts === "function" ? GM.getBlockedScripts() : [];
-    if (lastAnticheatWarning || blockedDisk.length) {
-      const alertCard = document.createElement("div");
-      alertCard.className = "sh-card span-2 sh-anticheat-alert";
-      const items = [];
-      if (lastAnticheatWarning) items.push(lastAnticheatWarning);
-      for (const b of blockedDisk) {
-        if (!items.some((x) => x.name === b.name)) items.push(b);
+    const card = document.createElement("div");
+    card.className = "sh-card span-2 sh-us-editor";
+    card.innerHTML = `
+      <div class="sh-us-row">
+        <label class="sh-card-title" for="sh-gm-code">${scriptDraft.id ? "Edit userscript" : "Add a userscript"}</label>
+        <div class="sh-us-tools">
+          <button type="button" class="sh-btn sh-btn-sm" id="sh-gm-upload">Choose file</button>
+          <input type="file" id="sh-gm-file" accept=".js,.user.js,text/javascript,application/javascript" hidden>
+          <button type="button" class="sh-btn sh-btn-sm" id="sh-gm-sample">Load example</button>
+        </div>
+      </div>
+      <div class="sh-card-desc">Paste the complete Tampermonkey source or drop a .user.js file here. Check the code and permissions before enabling it.</div>
+      <textarea id="sh-gm-code" class="sh-input" spellcheck="false" autocomplete="off" rows="6" placeholder="// ==UserScript==&#10;// @name    My overlay&#10;// @match   https://shellshock.io/*&#10;// ==/UserScript=="></textarea>
+      <div class="sh-us-row">
+        <span class="sh-card-desc" id="sh-gm-source"></span>
+        <div class="sh-us-tools">
+          <button type="button" class="sh-btn" id="sh-gm-clear">${scriptDraft.id ? "Cancel edit" : "Clear"}</button>
+          <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-scan">${SOLAS_ICONS.shield} Review script</button>
+        </div>
+      </div>
+      <div id="sh-gm-review" role="status" aria-live="polite" hidden></div>
+      <div class="sh-us-tools" id="sh-gm-actions" hidden>
+        <button type="button" class="sh-btn" id="sh-gm-install">${scriptDraft.id ? "Save disabled" : "Install disabled"}</button>
+        <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-enable">${scriptDraft.id ? "Save & enable" : "Install & enable"}</button>
+      </div>`;
+    container.appendChild(card);
+    const find = id => card.querySelector("#sh-gm-" + id);
+    const area = find("code"), review = find("review"), file = find("file");
+    const button = (label, onclick, style = "sh-btn sh-btn-sm") => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = style;
+      b.textContent = label;
+      b.onclick = event => { if (event.isTrusted) onclick(); };
+      return b;
+    };
+    const text = (parent, tag, value, cls = "") => {
+      const el = document.createElement(tag);
+      el.className = cls;
+      el.textContent = value;
+      parent.appendChild(el);
+      return el;
+    };
+    const reset = () => { scriptDraft = { code: "", filename: "" }; };
+    const warn = message => {
+      scriptDraft.error = message;
+      scriptDraft.reviewed = false;
+      review.hidden = false;
+      review.className = "sh-anticheat-alert";
+      review.textContent = message;
+      find("actions").hidden = true;
+    };
+    function renderReview() {
+      const source = scriptDraft.code;
+      find("source").textContent = scriptDraft.filename || (source ? "Pasted source" : "One script · 512 KiB max");
+      find("clear").disabled = !source && !scriptDraft.id;
+      find("scan").disabled = !source.trim();
+      find("actions").hidden = true;
+      review.hidden = true;
+      if (scriptDraft.error) return warn(scriptDraft.error);
+      if (!scriptDraft.reviewed) return;
+      const check = GM.inspect(source);
+      if (check.blocked) {
+        const reason = check.categories?.length ? "Blocked by Solas Anti-Cheat. " : "";
+        return warn(reason + check.reasons.join(" "));
       }
-      alertCard.innerHTML = `
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
-          <div>
-            <b>Solas Function Anti-Cheat Warning</b> — Script blocked due to cheat function / hook calls:
-            <ul style="margin:6px 0 0 18px;padding:0;">
-              ${items.map((it) => `<li><b>${String(it.name).replace(/</g, "&lt;")}</b> — ${String((it.reasons || []).join("; ")).replace(/</g, "&lt;")}</li>`).join("")}
-            </ul>
-          </div>
-          ${lastAnticheatWarning ? `<button type="button" class="sh-btn sh-btn-xs" id="sh-ac-dismiss">Dismiss</button>` : ""}
-        </div>
-      `;
-      const disBtn = alertCard.querySelector("#sh-ac-dismiss");
-      if (disBtn) disBtn.onclick = () => { lastAnticheatWarning = null; renderContent(); };
-      container.appendChild(alertCard);
-    } else if (lastScanCleanVerdict) {
-      const okCard = document.createElement("div");
-      okCard.className = "sh-card span-2 sh-anticheat-ok";
-      okCard.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-          <div><b>Verified Clean: ${String(lastScanCleanVerdict.name).replace(/</g, "&lt;")}</b> — 0 Aimbot, ESP, Wallhack, or Exploit function calls detected (${lastScanCleanVerdict.summary}).</div>
-          <button type="button" class="sh-btn sh-btn-xs" id="sh-ac-ok-dismiss">Dismiss</button>
-        </div>
-      `;
-      okCard.querySelector("#sh-ac-ok-dismiss").onclick = () => { lastScanCleanVerdict = null; renderContent(); };
-      container.appendChild(okCard);
+      const m = check.meta;
+      if (GM.list().some(s => s.id !== scriptDraft.id && s.meta.name === m.name && s.meta.namespace === m.namespace)) {
+        return warn("Already installed. Choose Edit on the existing script to update it.");
+      }
+      review.hidden = false;
+      review.className = "sh-us-review";
+      review.textContent = "";
+      text(review, "strong", m.name + (m.version ? " · v" + m.version : ""));
+      if (m.description) text(review, "div", m.description, "sh-card-desc");
+      text(review, "div", (check.matchesPage ? "Matches this page" : "Does not match this page") + " · " + m.runAt, "sh-us-scope");
+      const scopes = [...m.matches, ...m.includes];
+      const exclusions = [...m.excludes, ...m.excludeMatches];
+      text(review, "div", "Where · " + (scopes.join(", ") || "Supported game sites") +
+        (exclusions.length ? " · Except " + exclusions.join(", ") : ""));
+      text(review, "div", "Grants · " + (m.grants.join(", ") || "Standard Solas helpers, no network grant"));
+      const dependencies = [...m.requires, ...Object.values(m.resources)];
+      if (m.connects.length) text(review, "div", "Anonymous GET · " + m.connects.join(", "));
+      if (dependencies.length) {
+        text(review, "div", "External assets load on each run. Only enable sources you trust.", "sh-us-caution");
+        for (const url of m.requires) text(review, "div", "@require · " + url);
+        for (const [name, url] of Object.entries(m.resources)) text(review, "div", "@resource " + name + " · " + url);
+      }
+      text(review, "div", "Scripts see their own overlay document. They can’t read the game page, login or native tools.", "sh-card-desc");
+      find("actions").hidden = false;
+    }
+    function fill(code, filename, id = null) {
+      // Textareas normalize CRLF (including Windows .user.js files) to LF.
+      scriptDraft = { code: code.replace(/\r\n?/g, "\n"), filename, id, reviewed: true };
+      renderContent();
+      const input = rootEl.querySelector("#sh-gm-code");
+      input?.scrollIntoView?.({ block: "nearest" });
     }
 
-    const installer = document.createElement("div");
-    installer.className = "sh-card span-2 on";
-    installer.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-        <div class="sh-card-title">Userscript Studio (Full GM_* + @require Runtime)</div>
-        <span class="sh-badge" style="color:var(--solas-accent);">${SOLAS_ICONS.shield} Function Anti-Cheat Active</span>
-      </div>
-      <div class="sh-card-desc" style="margin-bottom:9px;">Paste or drag-and-drop any <code>==UserScript==</code> below, upload a <code>.user.js</code> file, or drop scripts into <code>userscripts/</code>. Supports <code>@require</code>, <code>@resource</code>, <code>GM_xmlhttpRequest</code>, <code>GM_addElement</code>, <code>GM_openInTab</code>, and early <code>document-start</code> hooks. Only scripts calling ESP, Aimbot, Silent-Aim, or exploit functions are blocked.</div>
-      <textarea id="sh-gm-code" class="sh-input" rows="5" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;margin-bottom:9px;" placeholder="// ==UserScript==&#10;// @name Custom Theme or HUD Script&#10;// @match *://*.shellshock.io/*&#10;// ==/UserScript=="></textarea>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-install">Install & Run Script</button>
-        <button type="button" class="sh-btn" id="sh-gm-scan">${SOLAS_ICONS.shield} Verify Anti-Cheat</button>
-        <button type="button" class="sh-btn" id="sh-gm-upload">Upload .user.js</button>
-        <input type="file" id="sh-gm-file" accept=".js,.user.js,text/javascript" style="display:none;">
-        <button type="button" class="sh-btn" id="sh-gm-sample">Load Sample Script</button>
-      </div>
-    `;
-    container.appendChild(installer);
-
-    const codeArea = installer.querySelector("#sh-gm-code");
-
-    function handleInstall(code, filename) {
-      if (!code || !code.trim()) return;
-      lastScanCleanVerdict = null;
-      const res = GM.install(code, { saveToDisk: !!window.__SH_NATIVE_CLIENT__, filename });
-      if (res && res.blocked) {
-        lastAnticheatWarning = { name: res.name, reasons: res.reasons };
-        renderContent();
-        return;
+    area.value = scriptDraft.code;
+    area.oninput = () => {
+      scriptDraft.code = area.value;
+      scriptDraft.error = "";
+      scriptDraft.reviewed = false;
+      renderReview();
+    };
+    find("clear").onclick = () => { reset(); renderContent(); };
+    find("scan").onclick = () => {
+      scriptDraft.code = area.value;
+      scriptDraft.error = "";
+      scriptDraft.reviewed = true;
+      renderReview();
+      review.scrollIntoView?.({ block: "nearest" });
+    };
+    find("sample").onclick = () => fill(solasUserscriptSample, "overlay-badge.user.js");
+    find("upload").onclick = () => file.click();
+    async function readFile(files) {
+      if (!files?.length) return;
+      if (files.length !== 1) return warn("Choose one userscript at a time.");
+      const f = files[0];
+      if (!/\.js$/i.test(f.name) || f.size > GM.maxBytes) return warn("Choose a .user.js or .js file up to 512 KiB.");
+      const draft = scriptDraft, original = draft.code;
+      try {
+        const source = await f.text();
+        if (draft === scriptDraft && original === draft.code) fill(source, f.name, draft.id);
+      } catch (_) { warn("Could not read that file. Try pasting its source."); }
+    }
+    file.onchange = () => { readFile(Array.from(file.files)); file.value = ""; };
+    card.addEventListener("dragover", e => {
+      if (Array.from(e.dataTransfer?.types || []).includes("Files")) { e.preventDefault(); card.classList.add("sh-us-drop"); }
+    });
+    card.addEventListener("dragleave", () => card.classList.remove("sh-us-drop"));
+    card.addEventListener("drop", e => {
+      card.classList.remove("sh-us-drop");
+      if (e.dataTransfer?.files?.length) {
+        e.preventDefault();
+        e.stopPropagation();
+        readFile(Array.from(e.dataTransfer.files));
       }
-      lastAnticheatWarning = null;
-      codeArea.value = "";
-      if (window.__shToast) window.__shToast(`Installed userscript: ${res.meta.name}`, { type: "ok" });
+    });
+    function save(event, enabled) {
+      if (!event.isTrusted || !scriptDraft.reviewed || scriptDraft.code !== area.value) return;
+      const { id, code, filename } = scriptDraft;
+      const result = id ? GM.updateCode(id, code, enabled) : GM.install(code, { filename, enabled });
+      if (!result || result.blocked) return warn(result?.reasons?.join(" ") || "This script was removed.");
+      reset();
+      window.__shToast?.((id ? "Saved " : "Installed ") + result.meta.name + (enabled ? "" : " · Disabled"), { type: "ok" });
       renderSidebar();
       renderContent();
     }
+    find("install").onclick = e => save(e, false);
+    find("enable").onclick = e => save(e, true);
+    renderReview();
 
-    installer.querySelector("#sh-gm-scan").onclick = () => {
-      const raw = codeArea.value || "";
-      if (!raw.trim()) {
-        if (window.__shToast) window.__shToast("Paste a userscript first to verify it.", { type: "warn" });
+    // Status changes should not replace the textarea or interrupt typing, file
+    // selection, undo history and screen-reader focus while a script starts.
+    card.addEventListener("sh:refresh-scripts", renderInventory);
+    renderInventory();
+    function renderInventory() {
+      while (card.nextElementSibling) card.nextElementSibling.remove();
+      const imports = GM.diskImports();
+      if (imports.length) {
+        const shelf = document.createElement("div");
+        shelf.className = "sh-card span-2";
+        text(shelf, "div", "Available from userscripts/", "sh-card-title");
+        text(shelf, "div", "Review a file to import a copy. The original stays on disk.", "sh-card-desc");
+        for (const f of imports) {
+          const row = text(shelf, "div", "", "sh-us-row");
+          text(row, "span", f.filename, "sh-card-desc");
+          row.appendChild(button("Review file", () => fill(f.code, f.filename)));
+        }
+        container.appendChild(shelf);
+      }
+
+      const scripts = GM.list();
+      const heading = text(container, "div", "", "sh-us-heading");
+      text(heading, "span", "Installed scripts", "sh-card-title");
+      text(heading, "span", String(scripts.length), "sh-badge");
+      if (!scripts.length) {
+        text(container, "div", "No scripts yet. Load the example to try a small on-screen badge.", "sh-card span-2 sh-card-desc");
         return;
       }
-      const meta = GM.parseMeta(raw);
-      const scan = GM.scanScript(raw, meta);
-      if (scan.blocked) {
-        lastScanCleanVerdict = null;
-        lastAnticheatWarning = { name: scan.name, reasons: scan.reasons };
-      } else {
-        lastAnticheatWarning = null;
-        const reqCnt = Array.isArray(meta.requires) ? meta.requires.length : 0;
-        lastScanCleanVerdict = {
-          name: scan.name,
-          summary: `@run-at ${meta.runAt}${reqCnt ? `, ${reqCnt} @require lib(s)` : ""}`
+      for (const s of scripts) {
+        const item = text(container, "div", "", "sh-card span-2 sh-us-item" + (s.enabled ? " on" : ""));
+        const row = text(item, "div", "", "sh-us-row");
+        const info = text(row, "div", "", "sh-card-info");
+        const title = text(info, "div", "", "sh-card-title");
+        const name = s.meta.name || s.filename || "Untitled script";
+        text(title, "span", name);
+        if (s.meta.version) text(title, "span", "v" + s.meta.version, "sh-badge");
+        const badge = text(title, "span", s.status, "sh-badge sh-us-status");
+        badge.setAttribute("data-state", s.status);
+        text(info, "div", [s.meta.runAt, s.meta.description || s.filename].filter(Boolean).join(" · "), "sh-card-desc");
+        const tools = text(row, "div", "", "sh-us-tools");
+        const runBtn = button("", () => GM.runNow(s.id), "sh-gear");
+        runBtn.innerHTML = SOLAS_ICONS.play;
+        runBtn.title = "Run again";
+        runBtn.setAttribute("aria-label", "Run " + name + " again");
+        runBtn.disabled = !s.enabled || !GM.urlMatches(s.meta) || GM.isLoading(s.id);
+        const editBtn = button("", () => fill(s.code, s.filename, s.id), "sh-gear");
+        editBtn.innerHTML = SOLAS_ICONS.edit;
+        editBtn.title = "Edit";
+        editBtn.setAttribute("aria-label", "Edit " + name);
+        const bindBtn = button(s.bind ? R.formatKeyCode(s.bind) : "Bind", () => {
+          bindBtn.textContent = "...";
+          bindBtn.classList.add("recording");
+          R.startBindCapture(code => GM.setBind(s.id, code));
+        }, "sh-bind" + (s.bind ? " bound" : ""));
+        bindBtn.title = "Press a key to toggle this script. Escape clears the binding.";
+        const delBtn = button("", () => {
+          const bar = text(item, "div", "", "sh-us-row sh-us-remove");
+          text(bar, "span", "Remove this copy and its saved values?", "sh-card-desc");
+          const actions = text(bar, "div", "", "sh-us-tools");
+          actions.append(button("Cancel", () => { bar.remove(); delBtn.disabled = false; }),
+            button("Remove", () => {
+              if (GM.remove(s.id) && scriptDraft.id === s.id) { reset(); renderContent(); }
+            }));
+          delBtn.disabled = true;
+        }, "sh-gear");
+        delBtn.innerHTML = SOLAS_ICONS.trash;
+        delBtn.title = "Remove";
+        delBtn.setAttribute("aria-label", "Remove " + name);
+        const sw = document.createElement("label");
+        sw.className = "sh-switch";
+        sw.innerHTML = '<input class="sh-sw-inp" type="checkbox"><span class="sh-slider"></span>';
+        const checkbox = sw.querySelector("input");
+        checkbox.checked = s.enabled;
+        checkbox.disabled = s.reviewRequired || s.issues.length > 0;
+        checkbox.setAttribute("aria-label", "Enable " + name);
+        checkbox.onclick = e => {
+          if (!e.isTrusted || !GM.setEnabled(s.id, e.target.checked)) e.preventDefault();
         };
+        tools.append(runBtn, editBtn, bindBtn, delBtn, sw);
+        if (s.reviewRequired) {
+          const note = text(item, "div", "Imported from an older version. Review before enabling. ", "sh-us-caution");
+          note.appendChild(button("Review copy", () => fill(s.code, s.filename, s.id)));
+        }
+        if (s.lastError) text(item, "div", s.lastError, "sh-us-error");
+        if (s.status === "URL excluded") text(item, "div", "Enabled, but this page is outside the script’s scope.", "sh-card-desc");
+        const commands = GM.getMenuCommands(s.id);
+        if (commands.length) {
+          const bar = text(item, "div", "", "sh-us-tools");
+          for (const cmd of commands) bar.appendChild(button(cmd.caption, cmd.fn));
+        }
       }
-      renderContent();
-      const restored = rootEl && rootEl.querySelector("#sh-gm-code");
-      if (restored) restored.value = raw;
-    };
-
-    installer.querySelector("#sh-gm-sample").onclick = () => {
-      codeArea.value =
-        `// ==UserScript==\n// @name         Solas Demo Script\n// @version      1.0\n// @description  Verifies GM_addStyle, GM_setValue, and GM_registerMenuCommand.\n// @match        *://*.shellshock.io/*\n// ==/UserScript==\nconst n = (GM_getValue("runs", 0) || 0) + 1;\nGM_setValue("runs", n);\nGM_addStyle("#sh-demo-badge{position:fixed;bottom:14px;left:14px;z-index:99999;background:#0b0b0d;color:#ededf0;padding:5px 10px;border-radius:6px;font:500 11px monospace;border:1px solid rgba(255,255,255,0.16);}");\nGM_registerMenuCommand("Ping Demo Script", () => GM_notification("Demo ran " + n + " time(s)"));`;
-    };
-    installer.querySelector("#sh-gm-install").onclick = () => {
-      handleInstall(codeArea.value);
-    };
-    codeArea.addEventListener("dragover", (e) => { e.preventDefault(); });
-    codeArea.addEventListener("drop", (e) => {
-      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (!f) return;
-      e.preventDefault();
-      const reader = new FileReader();
-      reader.onload = () => handleInstall(String(reader.result || ""), f.name);
-      reader.readAsText(f);
-    });
-    const fileInp = installer.querySelector("#sh-gm-file");
-    installer.querySelector("#sh-gm-upload").onclick = () => fileInp.click();
-    fileInp.onchange = () => {
-      const f = fileInp.files && fileInp.files[0];
-      if (!f) return;
-      const reader = new FileReader();
-      reader.onload = () => handleInstall(String(reader.result || ""), f.name);
-      reader.readAsText(f);
-      fileInp.value = "";
-    };
-
-    const scripts = GM.list();
-    if (!scripts.length) {
-      const empty = document.createElement("div");
-      empty.className = "sh-card span-2";
-      empty.innerHTML = `<div class="sh-card-desc">No custom userscripts installed yet. Paste a script or drop a <code>.user.js</code> file above to run it immediately.</div>`;
-      container.appendChild(empty);
-      return;
     }
-
-    scripts.forEach((s) => {
-      const card = document.createElement("div");
-      card.className = "sh-card span-2" + (s.enabled ? " on" : "");
-      const row = document.createElement("div");
-      row.className = "sh-card-row";
-      const running = GM.isRunning(s.id);
-      const loading = typeof GM.isLoading === "function" && GM.isLoading(s.id);
-      const reqCount = s.meta && Array.isArray(s.meta.requires) ? s.meta.requires.length : 0;
-      const statusBadge = s.lastError
-        ? `<span class="sh-badge" style="color:#f87171;border-color:rgba(248,113,113,0.4);">Error</span>`
-        : loading
-        ? `<span class="sh-badge" style="color:#fbbf24;">Loading @require...</span>`
-        : running
-        ? `<span class="sh-badge" style="color:#34d399;border-color:rgba(52,211,153,0.35);">Running</span>`
-        : `<span class="sh-badge">Idle</span>`;
-      const reqBadge = reqCount > 0 ? `<span class="sh-badge">${reqCount} @require</span>` : "";
-
-      row.innerHTML = `
-        <div class="sh-card-info">
-          <div class="sh-card-title">
-            <span>${String((s.meta && s.meta.name) || s.filename).replace(/</g, "&lt;")}</span>
-            <span class="sh-badge">v${String((s.meta && s.meta.version) || "1.0").replace(/</g, "&lt;")}</span>
-            ${statusBadge}
-            ${reqBadge}
-          </div>
-          <div class="sh-card-desc">${String((s.meta && s.meta.description) || s.filename).replace(/</g, "&lt;")}</div>
-          ${s.lastError ? `<div style="margin-top:4px;font-size:11px;color:#f87171;font-family:'JetBrains Mono',Consolas,monospace;">Error: ${String(s.lastError).replace(/</g, "&lt;")}</div>` : ""}
-        </div>
-      `;
-
-      const runBtn = document.createElement("button");
-      runBtn.type = "button";
-      runBtn.className = "sh-gear";
-      runBtn.innerHTML = SOLAS_ICONS.play;
-      runBtn.title = "Re-run script now";
-      runBtn.onclick = () => {
-        if (!s.enabled) GM.setEnabled(s.id, true);
-        else GM.runNow(s.id);
-        renderContent();
-      };
-
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "sh-gear" + (editingScriptIds.has(s.id) ? " open" : "");
-      editBtn.innerHTML = SOLAS_ICONS.edit;
-      editBtn.title = "Edit userscript source";
-      editBtn.onclick = () => {
-        if (editingScriptIds.has(s.id)) editingScriptIds.delete(s.id);
-        else editingScriptIds.add(s.id);
-        renderContent();
-      };
-
-      const bindBtn = document.createElement("button");
-      bindBtn.type = "button";
-      bindBtn.className = "sh-bind" + (s.bind ? " bound" : "");
-      bindBtn.textContent = s.bind ? R.formatKeyCode(s.bind) : "—";
-      bindBtn.onclick = () => {
-        bindBtn.textContent = "...";
-        bindBtn.classList.add("recording");
-        R.startBindCapture((code) => { GM.setBind(s.id, code); renderContent(); });
-      };
-
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "sh-gear";
-      delBtn.innerHTML = SOLAS_ICONS.trash;
-      delBtn.title = "Uninstall userscript";
-      delBtn.onclick = () => { editingScriptIds.delete(s.id); GM.remove(s.id); renderSidebar(); renderContent(); };
-
-      const sw = document.createElement("label");
-      sw.className = "sh-switch";
-      sw.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${s.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
-      sw.querySelector("input").onchange = (e) => { GM.setEnabled(s.id, e.target.checked); renderSidebar(); renderContent(); };
-
-      row.append(runBtn, editBtn, bindBtn, delBtn, sw);
-      card.appendChild(row);
-
-      if (editingScriptIds.has(s.id) && typeof GM.updateCode === "function") {
-        const edDrawer = document.createElement("div");
-        edDrawer.className = "sh-drawer";
-        edDrawer.innerHTML = `
-          <textarea class="sh-input sh-usr-edit-ta" rows="7" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;"></textarea>
-          <div style="display:flex;justify-content:flex-end;gap:6px;">
-            <button type="button" class="sh-btn sh-btn-sm sh-usr-cancel">Close</button>
-            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold sh-usr-save">Save & Re-Run</button>
-          </div>
-        `;
-        const ta = edDrawer.querySelector(".sh-usr-edit-ta");
-        ta.value = s.code || "";
-        edDrawer.querySelector(".sh-usr-cancel").onclick = () => { editingScriptIds.delete(s.id); renderContent(); };
-        edDrawer.querySelector(".sh-usr-save").onclick = () => {
-          const updated = GM.updateCode(s.id, ta.value);
-          if (updated && updated.blocked) {
-            lastAnticheatWarning = { name: updated.name, reasons: updated.reasons };
-            renderContent();
-            return;
-          }
-          editingScriptIds.delete(s.id);
-          if (window.__shToast) window.__shToast(`Saved & reloaded ${s.meta.name}`, { type: "ok" });
-          renderContent();
-        };
-        card.appendChild(edDrawer);
-      }
-
-      const cmds = GM.getMenuCommands(s.id);
-      if (cmds.length) {
-        const bar = document.createElement("div");
-        bar.className = "sh-drawer";
-        bar.style.flexDirection = "row";
-        bar.style.flexWrap = "wrap";
-        cmds.forEach((c) => {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "sh-btn sh-btn-sm";
-          b.textContent = c.caption;
-          b.onclick = () => { try { c.fn(); } catch (err) { window.__shErr("gm.cmd", err); } };
-          bar.appendChild(b);
-        });
-        card.appendChild(bar);
-      }
-      container.appendChild(card);
-    });
   }
 
   function renderSidebar() {
@@ -20925,7 +21029,7 @@ window.SolasThemes = (function () {
     if (!rootEl || !rootEl.isConnected) {
       rootEl = document.createElement("div");
       rootEl.id = "sh-client-root";
-      const nativeLabel = window.__SH_NATIVE_CLIENT__
+      const nativeLabel = window.__SH_NATIVE_CLIENT__?.dev ? "Dev" : window.__SH_NATIVE_CLIENT__
         ? (window.__shPerfState && window.__shPerfState.isLaptop ? "Laptop" : "Native")
         : "Browser";
       rootEl.innerHTML = `
@@ -21376,7 +21480,11 @@ window.SolasThemes = (function () {
   window.__shCloseGui = () => setGuiOpen(false);
   window.__shIsGuiOpen = () => guiOpen;
   document.addEventListener("sh:mods-changed", () => { if (guiOpen) { applyGuiResolution(); renderSidebar(); renderContent(); } });
-  document.addEventListener("sh:userscripts-updated", () => { if (guiOpen) { renderSidebar(); renderContent(); } });
+  document.addEventListener("sh:userscripts-updated", () => {
+    if (!guiOpen) return;
+    renderSidebar();
+    rootEl?.querySelector(".sh-us-editor")?.dispatchEvent(new Event("sh:refresh-scripts"));
+  });
   document.addEventListener("solas:theme-changed", () => { if (guiOpen) { renderSidebar(); } });
   document.addEventListener("pointerlockchange", syncDockVisibility);
 

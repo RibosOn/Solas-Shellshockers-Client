@@ -2,16 +2,16 @@
 
 (function () {
   const R = window.ShellHelperRegistry;
-  const GM = window.ShellHelperGM;
+  const GM = ShellHelperGM;
   const T = window.SolasThemes;
 
   // ---------------------------------------------------------------------------
   // 1. Performance & Client Section Mods
   // ---------------------------------------------------------------------------
   function syncNativeUncap(on) {
-    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+    if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
       try {
-        window.ipc.postMessage(JSON.stringify({ cmd: "set_uncap_fps", enabled: !!on }));
+        solasHost.ipc.postMessage(JSON.stringify({ cmd: "set_uncap_fps", enabled: !!on }));
       } catch (_) {}
     }
   }
@@ -110,8 +110,8 @@
       const rlBtn = info.querySelector("#sh-uncap-relaunch");
       if (rlBtn) {
         rlBtn.onclick = () => {
-          if (window.ipc && typeof window.ipc.postMessage === "function") {
-            window.ipc.postMessage(JSON.stringify({ cmd: "relaunch_client", enabled: !!mod.enabled }));
+          if (solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+            solasHost.ipc.postMessage(JSON.stringify({ cmd: "relaunch_client", enabled: !!mod.enabled }));
           }
         };
       }
@@ -192,15 +192,15 @@
   function applyRamLimit(mb, forceTrim) {
     const clamped = Math.max(300, Math.min(MAX_SYS_RAM_MB, Math.round(Number(mb) || DEFAULT_RAM_MB)));
     window.__shPerfState.maxRamMb = clamped;
-    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
-      try { window.ipc.postMessage(JSON.stringify({ cmd: "set_ram_limit", ram_limit_mb: clamped })); } catch (_) {}
+    if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+      try { solasHost.ipc.postMessage(JSON.stringify({ cmd: "set_ram_limit", ram_limit_mb: clamped })); } catch (_) {}
     }
     const pm = typeof performance !== "undefined" && performance.memory;
     const heapOver = !!(pm && pm.usedJSHeapSize > clamped * 1024 * 1024 * 0.85);
     if (forceTrim || heapOver) {
       if (window.__shClearThumbCaches) window.__shClearThumbCaches();
-      if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
-        try { window.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
+      if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+        try { solasHost.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
       }
     }
     const label = typeof document !== "undefined" ? document.getElementById("sh-ram-cap-lbl") : null;
@@ -223,8 +223,8 @@
       if (shouldTrimHidden || heapHigh) {
         if (shouldTrimHidden) trimmedWhileHidden = true;
         if (window.__shClearThumbCaches) window.__shClearThumbCaches();
-        if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
-          try { window.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
+        if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+          try { solasHost.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
         }
       }
     }, 30000);
@@ -301,8 +301,8 @@
       });
       box.querySelector("#sh-trim-ram-btn").onclick = () => {
         if (window.__shClearThumbCaches) window.__shClearThumbCaches();
-        if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
-          try { window.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
+        if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+          try { solasHost.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
         }
         if (window.__shToast) window.__shToast("Memory caches cleared & RAM trimmed.", { type: "ok" });
       };
@@ -798,9 +798,10 @@
         `;
         container.appendChild(box);
         box.querySelectorAll("button[data-cmd]").forEach((btn) => {
-          btn.onclick = () => {
-            if (window.ipc && typeof window.ipc.postMessage === "function") {
-              window.ipc.postMessage(JSON.stringify({ cmd: btn.dataset.cmd }));
+          const command = btn.dataset.cmd;
+          btn.onclick = event => {
+            if (event.isTrusted && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+              solasHost.ipc.postMessage(JSON.stringify({ cmd: command }));
             }
           };
         });
@@ -884,6 +885,7 @@
   }
 
   function triggerNativeUpdate(url, version, sha256) {
+    if (window.__SH_NATIVE_CLIENT__?.dev) return false;
     const cleanUrl = String(url || "").trim();
     if (!cleanUrl.startsWith(DOWNLOAD_PREFIX) || !cleanUrl.endsWith(".zip")) {
       updState.statusText = "Blocked invalid update URL.";
@@ -892,12 +894,12 @@
       return false;
     }
     const cleanSha = String(sha256 || (updState.latest && updState.latest.sha256) || "").trim().toLowerCase();
-    if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
+    if (window.__SH_NATIVE_CLIENT__ && solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
       try {
         updState.statusText = `Launching verified updater for v${version || "latest"}...`;
         updState.statusErr = false;
         syncUpdaterUi();
-        window.ipc.postMessage(JSON.stringify({
+        solasHost.ipc.postMessage(JSON.stringify({
           cmd: "install_update",
           url: cleanUrl,
           version: String(version || ""),
@@ -912,6 +914,7 @@
   }
 
   async function checkForUpdates(manual) {
+    if (window.__SH_NATIVE_CLIENT__?.dev) return null;
     if (updState.checking) return updState.latest;
     updState.checking = true;
     updState.statusErr = false;
@@ -961,7 +964,7 @@
   };
 
   let autoCheckScheduled = false;
-  R.registerMod({
+  if (!window.__SH_NATIVE_CLIENT__?.dev) R.registerMod({
     id: "auto-updater",
     section: "performance",
     name: "In-App Auto-Updater",
@@ -1022,6 +1025,7 @@
     return Math.round(Math.max(0.85, Math.min(1.32, raw)) * 100) / 100;
   }
 
+  let rootEl = null;
   let resReadoutEl = null;
 
   function computeGuiMetrics() {
@@ -1146,8 +1150,8 @@
         fitBtn.className = "sh-btn sh-btn-sm";
         fitBtn.textContent = "Fit Window to Screen";
         fitBtn.onclick = () => {
-          if (window.ipc && typeof window.ipc.postMessage === "function") {
-            window.ipc.postMessage(JSON.stringify({ cmd: "fit_screen" }));
+          if (solasHost.ipc && typeof solasHost.ipc.postMessage === "function") {
+            solasHost.ipc.postMessage(JSON.stringify({ cmd: "fit_screen" }));
           }
         };
         row.appendChild(fitBtn);
@@ -1200,10 +1204,7 @@
   let activeFilter = "all"; // "all" | "enabled" | "pinned" | "bound"
   const expandedCards = new Set();
   const editingCssIds = new Set();
-  const editingScriptIds = new Set();
-  let lastAnticheatWarning = null;
-  let lastScanCleanVerdict = null;
-  let rootEl = null;
+  let scriptDraft = { code: "", filename: "" };
   let pillEl = null;
   let styleEl = null;
   let profileModalEl = null;
@@ -1847,6 +1848,37 @@
       padding: 10px 13px;
       font-size: 12px; line-height: 1.45;
     }
+
+    /* Userscript source and permission review */
+    .sh-us-editor, .sh-us-item { overflow-wrap: anywhere; content-visibility: visible; }
+    .sh-us-row, .sh-us-tools, .sh-us-heading {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+    }
+    .sh-us-row { justify-content: space-between; }
+    .sh-us-row > .sh-card-info { flex: 1 1 200px; }
+    .sh-us-heading { grid-column: 1 / -1; margin: 6px 1px 0; }
+    .sh-us-tools[hidden], #sh-gm-review[hidden], #sh-gm-file { display: none !important; }
+    .sh-us-editor .sh-card-desc { margin-top: 0 !important; }
+    .sh-us-editor button:disabled, .sh-us-item button:disabled { opacity: 0.42; cursor: default; }
+    .sh-us-editor.sh-us-drop { border-color: var(--solas-accent); }
+    #sh-client-root #sh-gm-code {
+      box-sizing: border-box !important; width: 100% !important; height: 138px; min-height: 94px; max-height: 52vh;
+      padding: 10px 12px; resize: vertical; tab-size: 2; white-space: pre; overflow: auto;
+      font: 12px/1.52 "JetBrains Mono", Consolas, monospace !important; text-align: left !important;
+    }
+    #sh-gm-source { max-width: 100%; overflow-wrap: anywhere; }
+    #sh-gm-review { font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .sh-us-review {
+      padding: 10px 12px; border-radius: 8px; border: 1px solid var(--solas-border);
+      background: rgba(0,0,0,0.22); color: var(--solas-text);
+    }
+    .sh-us-scope { color: var(--solas-accent); font-weight: 600; margin: 5px 0 2px; }
+    .sh-us-caution { color: #ffce72; margin-top: 5px; }
+    #sh-client-root .sh-us-status[data-state="Running"] { color: #67e8bb; border-color: rgba(52,211,153,0.35); }
+    #sh-client-root .sh-us-status[data-state="Error"], #sh-client-root .sh-us-status[data-state="Unsupported"],
+    .sh-us-error { color: #fca5a5; font-size: 12px; overflow-wrap: anywhere; }
+    .sh-us-item .sh-switch:focus-within { outline: 2px solid var(--solas-accent); border-radius: 12px; }
+    .sh-us-item .sh-us-tools .sh-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
     /* Card Controls */
     .sh-card.span-2 { grid-column: 1 / -1; }
@@ -2664,261 +2696,252 @@
   }
 
   function renderUserscriptsSection(container) {
-    const blockedDisk = typeof GM.getBlockedScripts === "function" ? GM.getBlockedScripts() : [];
-    if (lastAnticheatWarning || blockedDisk.length) {
-      const alertCard = document.createElement("div");
-      alertCard.className = "sh-card span-2 sh-anticheat-alert";
-      const items = [];
-      if (lastAnticheatWarning) items.push(lastAnticheatWarning);
-      for (const b of blockedDisk) {
-        if (!items.some((x) => x.name === b.name)) items.push(b);
+    const card = document.createElement("div");
+    card.className = "sh-card span-2 sh-us-editor";
+    card.innerHTML = `
+      <div class="sh-us-row">
+        <label class="sh-card-title" for="sh-gm-code">${scriptDraft.id ? "Edit userscript" : "Add a userscript"}</label>
+        <div class="sh-us-tools">
+          <button type="button" class="sh-btn sh-btn-sm" id="sh-gm-upload">Choose file</button>
+          <input type="file" id="sh-gm-file" accept=".js,.user.js,text/javascript,application/javascript" hidden>
+          <button type="button" class="sh-btn sh-btn-sm" id="sh-gm-sample">Load example</button>
+        </div>
+      </div>
+      <div class="sh-card-desc">Paste the complete Tampermonkey source or drop a .user.js file here. Check the code and permissions before enabling it.</div>
+      <textarea id="sh-gm-code" class="sh-input" spellcheck="false" autocomplete="off" rows="6" placeholder="// ==UserScript==&#10;// @name    My overlay&#10;// @match   https://shellshock.io/*&#10;// ==/UserScript=="></textarea>
+      <div class="sh-us-row">
+        <span class="sh-card-desc" id="sh-gm-source"></span>
+        <div class="sh-us-tools">
+          <button type="button" class="sh-btn" id="sh-gm-clear">${scriptDraft.id ? "Cancel edit" : "Clear"}</button>
+          <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-scan">${SOLAS_ICONS.shield} Review script</button>
+        </div>
+      </div>
+      <div id="sh-gm-review" role="status" aria-live="polite" hidden></div>
+      <div class="sh-us-tools" id="sh-gm-actions" hidden>
+        <button type="button" class="sh-btn" id="sh-gm-install">${scriptDraft.id ? "Save disabled" : "Install disabled"}</button>
+        <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-enable">${scriptDraft.id ? "Save & enable" : "Install & enable"}</button>
+      </div>`;
+    container.appendChild(card);
+    const find = id => card.querySelector("#sh-gm-" + id);
+    const area = find("code"), review = find("review"), file = find("file");
+    const button = (label, onclick, style = "sh-btn sh-btn-sm") => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = style;
+      b.textContent = label;
+      b.onclick = event => { if (event.isTrusted) onclick(); };
+      return b;
+    };
+    const text = (parent, tag, value, cls = "") => {
+      const el = document.createElement(tag);
+      el.className = cls;
+      el.textContent = value;
+      parent.appendChild(el);
+      return el;
+    };
+    const reset = () => { scriptDraft = { code: "", filename: "" }; };
+    const warn = message => {
+      scriptDraft.error = message;
+      scriptDraft.reviewed = false;
+      review.hidden = false;
+      review.className = "sh-anticheat-alert";
+      review.textContent = message;
+      find("actions").hidden = true;
+    };
+    function renderReview() {
+      const source = scriptDraft.code;
+      find("source").textContent = scriptDraft.filename || (source ? "Pasted source" : "One script · 512 KiB max");
+      find("clear").disabled = !source && !scriptDraft.id;
+      find("scan").disabled = !source.trim();
+      find("actions").hidden = true;
+      review.hidden = true;
+      if (scriptDraft.error) return warn(scriptDraft.error);
+      if (!scriptDraft.reviewed) return;
+      const check = GM.inspect(source);
+      if (check.blocked) {
+        const reason = check.categories?.length ? "Blocked by Solas Anti-Cheat. " : "";
+        return warn(reason + check.reasons.join(" "));
       }
-      alertCard.innerHTML = `
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
-          <div>
-            <b>Solas Function Anti-Cheat Warning</b> — Script blocked due to cheat function / hook calls:
-            <ul style="margin:6px 0 0 18px;padding:0;">
-              ${items.map((it) => `<li><b>${String(it.name).replace(/</g, "&lt;")}</b> — ${String((it.reasons || []).join("; ")).replace(/</g, "&lt;")}</li>`).join("")}
-            </ul>
-          </div>
-          ${lastAnticheatWarning ? `<button type="button" class="sh-btn sh-btn-xs" id="sh-ac-dismiss">Dismiss</button>` : ""}
-        </div>
-      `;
-      const disBtn = alertCard.querySelector("#sh-ac-dismiss");
-      if (disBtn) disBtn.onclick = () => { lastAnticheatWarning = null; renderContent(); };
-      container.appendChild(alertCard);
-    } else if (lastScanCleanVerdict) {
-      const okCard = document.createElement("div");
-      okCard.className = "sh-card span-2 sh-anticheat-ok";
-      okCard.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-          <div><b>Verified Clean: ${String(lastScanCleanVerdict.name).replace(/</g, "&lt;")}</b> — 0 Aimbot, ESP, Wallhack, or Exploit function calls detected (${lastScanCleanVerdict.summary}).</div>
-          <button type="button" class="sh-btn sh-btn-xs" id="sh-ac-ok-dismiss">Dismiss</button>
-        </div>
-      `;
-      okCard.querySelector("#sh-ac-ok-dismiss").onclick = () => { lastScanCleanVerdict = null; renderContent(); };
-      container.appendChild(okCard);
+      const m = check.meta;
+      if (GM.list().some(s => s.id !== scriptDraft.id && s.meta.name === m.name && s.meta.namespace === m.namespace)) {
+        return warn("Already installed. Choose Edit on the existing script to update it.");
+      }
+      review.hidden = false;
+      review.className = "sh-us-review";
+      review.textContent = "";
+      text(review, "strong", m.name + (m.version ? " · v" + m.version : ""));
+      if (m.description) text(review, "div", m.description, "sh-card-desc");
+      text(review, "div", (check.matchesPage ? "Matches this page" : "Does not match this page") + " · " + m.runAt, "sh-us-scope");
+      const scopes = [...m.matches, ...m.includes];
+      const exclusions = [...m.excludes, ...m.excludeMatches];
+      text(review, "div", "Where · " + (scopes.join(", ") || "Supported game sites") +
+        (exclusions.length ? " · Except " + exclusions.join(", ") : ""));
+      text(review, "div", "Grants · " + (m.grants.join(", ") || "Standard Solas helpers, no network grant"));
+      const dependencies = [...m.requires, ...Object.values(m.resources)];
+      if (m.connects.length) text(review, "div", "Anonymous GET · " + m.connects.join(", "));
+      if (dependencies.length) {
+        text(review, "div", "External assets load on each run. Only enable sources you trust.", "sh-us-caution");
+        for (const url of m.requires) text(review, "div", "@require · " + url);
+        for (const [name, url] of Object.entries(m.resources)) text(review, "div", "@resource " + name + " · " + url);
+      }
+      text(review, "div", "Scripts see their own overlay document. They can’t read the game page, login or native tools.", "sh-card-desc");
+      find("actions").hidden = false;
+    }
+    function fill(code, filename, id = null) {
+      // Textareas normalize CRLF (including Windows .user.js files) to LF.
+      scriptDraft = { code: code.replace(/\r\n?/g, "\n"), filename, id, reviewed: true };
+      renderContent();
+      const input = rootEl.querySelector("#sh-gm-code");
+      input?.scrollIntoView?.({ block: "nearest" });
     }
 
-    const installer = document.createElement("div");
-    installer.className = "sh-card span-2 on";
-    installer.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-        <div class="sh-card-title">Userscript Studio (Full GM_* + @require Runtime)</div>
-        <span class="sh-badge" style="color:var(--solas-accent);">${SOLAS_ICONS.shield} Function Anti-Cheat Active</span>
-      </div>
-      <div class="sh-card-desc" style="margin-bottom:9px;">Paste or drag-and-drop any <code>==UserScript==</code> below, upload a <code>.user.js</code> file, or drop scripts into <code>userscripts/</code>. Supports <code>@require</code>, <code>@resource</code>, <code>GM_xmlhttpRequest</code>, <code>GM_addElement</code>, <code>GM_openInTab</code>, and early <code>document-start</code> hooks. Only scripts calling ESP, Aimbot, Silent-Aim, or exploit functions are blocked.</div>
-      <textarea id="sh-gm-code" class="sh-input" rows="5" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;margin-bottom:9px;" placeholder="// ==UserScript==&#10;// @name Custom Theme or HUD Script&#10;// @match *://*.shellshock.io/*&#10;// ==/UserScript=="></textarea>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-install">Install & Run Script</button>
-        <button type="button" class="sh-btn" id="sh-gm-scan">${SOLAS_ICONS.shield} Verify Anti-Cheat</button>
-        <button type="button" class="sh-btn" id="sh-gm-upload">Upload .user.js</button>
-        <input type="file" id="sh-gm-file" accept=".js,.user.js,text/javascript" style="display:none;">
-        <button type="button" class="sh-btn" id="sh-gm-sample">Load Sample Script</button>
-      </div>
-    `;
-    container.appendChild(installer);
-
-    const codeArea = installer.querySelector("#sh-gm-code");
-
-    function handleInstall(code, filename) {
-      if (!code || !code.trim()) return;
-      lastScanCleanVerdict = null;
-      const res = GM.install(code, { saveToDisk: !!window.__SH_NATIVE_CLIENT__, filename });
-      if (res && res.blocked) {
-        lastAnticheatWarning = { name: res.name, reasons: res.reasons };
-        renderContent();
-        return;
+    area.value = scriptDraft.code;
+    area.oninput = () => {
+      scriptDraft.code = area.value;
+      scriptDraft.error = "";
+      scriptDraft.reviewed = false;
+      renderReview();
+    };
+    find("clear").onclick = () => { reset(); renderContent(); };
+    find("scan").onclick = () => {
+      scriptDraft.code = area.value;
+      scriptDraft.error = "";
+      scriptDraft.reviewed = true;
+      renderReview();
+      review.scrollIntoView?.({ block: "nearest" });
+    };
+    find("sample").onclick = () => fill(solasUserscriptSample, "overlay-badge.user.js");
+    find("upload").onclick = () => file.click();
+    async function readFile(files) {
+      if (!files?.length) return;
+      if (files.length !== 1) return warn("Choose one userscript at a time.");
+      const f = files[0];
+      if (!/\.js$/i.test(f.name) || f.size > GM.maxBytes) return warn("Choose a .user.js or .js file up to 512 KiB.");
+      const draft = scriptDraft, original = draft.code;
+      try {
+        const source = await f.text();
+        if (draft === scriptDraft && original === draft.code) fill(source, f.name, draft.id);
+      } catch (_) { warn("Could not read that file. Try pasting its source."); }
+    }
+    file.onchange = () => { readFile(Array.from(file.files)); file.value = ""; };
+    card.addEventListener("dragover", e => {
+      if (Array.from(e.dataTransfer?.types || []).includes("Files")) { e.preventDefault(); card.classList.add("sh-us-drop"); }
+    });
+    card.addEventListener("dragleave", () => card.classList.remove("sh-us-drop"));
+    card.addEventListener("drop", e => {
+      card.classList.remove("sh-us-drop");
+      if (e.dataTransfer?.files?.length) {
+        e.preventDefault();
+        e.stopPropagation();
+        readFile(Array.from(e.dataTransfer.files));
       }
-      lastAnticheatWarning = null;
-      codeArea.value = "";
-      if (window.__shToast) window.__shToast(`Installed userscript: ${res.meta.name}`, { type: "ok" });
+    });
+    function save(event, enabled) {
+      if (!event.isTrusted || !scriptDraft.reviewed || scriptDraft.code !== area.value) return;
+      const { id, code, filename } = scriptDraft;
+      const result = id ? GM.updateCode(id, code, enabled) : GM.install(code, { filename, enabled });
+      if (!result || result.blocked) return warn(result?.reasons?.join(" ") || "This script was removed.");
+      reset();
+      window.__shToast?.((id ? "Saved " : "Installed ") + result.meta.name + (enabled ? "" : " · Disabled"), { type: "ok" });
       renderSidebar();
       renderContent();
     }
+    find("install").onclick = e => save(e, false);
+    find("enable").onclick = e => save(e, true);
+    renderReview();
 
-    installer.querySelector("#sh-gm-scan").onclick = () => {
-      const raw = codeArea.value || "";
-      if (!raw.trim()) {
-        if (window.__shToast) window.__shToast("Paste a userscript first to verify it.", { type: "warn" });
+    // Status changes should not replace the textarea or interrupt typing, file
+    // selection, undo history and screen-reader focus while a script starts.
+    card.addEventListener("sh:refresh-scripts", renderInventory);
+    renderInventory();
+    function renderInventory() {
+      while (card.nextElementSibling) card.nextElementSibling.remove();
+      const imports = GM.diskImports();
+      if (imports.length) {
+        const shelf = document.createElement("div");
+        shelf.className = "sh-card span-2";
+        text(shelf, "div", "Available from userscripts/", "sh-card-title");
+        text(shelf, "div", "Review a file to import a copy. The original stays on disk.", "sh-card-desc");
+        for (const f of imports) {
+          const row = text(shelf, "div", "", "sh-us-row");
+          text(row, "span", f.filename, "sh-card-desc");
+          row.appendChild(button("Review file", () => fill(f.code, f.filename)));
+        }
+        container.appendChild(shelf);
+      }
+
+      const scripts = GM.list();
+      const heading = text(container, "div", "", "sh-us-heading");
+      text(heading, "span", "Installed scripts", "sh-card-title");
+      text(heading, "span", String(scripts.length), "sh-badge");
+      if (!scripts.length) {
+        text(container, "div", "No scripts yet. Load the example to try a small on-screen badge.", "sh-card span-2 sh-card-desc");
         return;
       }
-      const meta = GM.parseMeta(raw);
-      const scan = GM.scanScript(raw, meta);
-      if (scan.blocked) {
-        lastScanCleanVerdict = null;
-        lastAnticheatWarning = { name: scan.name, reasons: scan.reasons };
-      } else {
-        lastAnticheatWarning = null;
-        const reqCnt = Array.isArray(meta.requires) ? meta.requires.length : 0;
-        lastScanCleanVerdict = {
-          name: scan.name,
-          summary: `@run-at ${meta.runAt}${reqCnt ? `, ${reqCnt} @require lib(s)` : ""}`
+      for (const s of scripts) {
+        const item = text(container, "div", "", "sh-card span-2 sh-us-item" + (s.enabled ? " on" : ""));
+        const row = text(item, "div", "", "sh-us-row");
+        const info = text(row, "div", "", "sh-card-info");
+        const title = text(info, "div", "", "sh-card-title");
+        const name = s.meta.name || s.filename || "Untitled script";
+        text(title, "span", name);
+        if (s.meta.version) text(title, "span", "v" + s.meta.version, "sh-badge");
+        const badge = text(title, "span", s.status, "sh-badge sh-us-status");
+        badge.setAttribute("data-state", s.status);
+        text(info, "div", [s.meta.runAt, s.meta.description || s.filename].filter(Boolean).join(" · "), "sh-card-desc");
+        const tools = text(row, "div", "", "sh-us-tools");
+        const runBtn = button("", () => GM.runNow(s.id), "sh-gear");
+        runBtn.innerHTML = SOLAS_ICONS.play;
+        runBtn.title = "Run again";
+        runBtn.setAttribute("aria-label", "Run " + name + " again");
+        runBtn.disabled = !s.enabled || !GM.urlMatches(s.meta) || GM.isLoading(s.id);
+        const editBtn = button("", () => fill(s.code, s.filename, s.id), "sh-gear");
+        editBtn.innerHTML = SOLAS_ICONS.edit;
+        editBtn.title = "Edit";
+        editBtn.setAttribute("aria-label", "Edit " + name);
+        const bindBtn = button(s.bind ? R.formatKeyCode(s.bind) : "Bind", () => {
+          bindBtn.textContent = "...";
+          bindBtn.classList.add("recording");
+          R.startBindCapture(code => GM.setBind(s.id, code));
+        }, "sh-bind" + (s.bind ? " bound" : ""));
+        bindBtn.title = "Press a key to toggle this script. Escape clears the binding.";
+        const delBtn = button("", () => {
+          const bar = text(item, "div", "", "sh-us-row sh-us-remove");
+          text(bar, "span", "Remove this copy and its saved values?", "sh-card-desc");
+          const actions = text(bar, "div", "", "sh-us-tools");
+          actions.append(button("Cancel", () => { bar.remove(); delBtn.disabled = false; }),
+            button("Remove", () => {
+              if (GM.remove(s.id) && scriptDraft.id === s.id) { reset(); renderContent(); }
+            }));
+          delBtn.disabled = true;
+        }, "sh-gear");
+        delBtn.innerHTML = SOLAS_ICONS.trash;
+        delBtn.title = "Remove";
+        delBtn.setAttribute("aria-label", "Remove " + name);
+        const sw = document.createElement("label");
+        sw.className = "sh-switch";
+        sw.innerHTML = '<input class="sh-sw-inp" type="checkbox"><span class="sh-slider"></span>';
+        const checkbox = sw.querySelector("input");
+        checkbox.checked = s.enabled;
+        checkbox.disabled = s.reviewRequired || s.issues.length > 0;
+        checkbox.setAttribute("aria-label", "Enable " + name);
+        checkbox.onclick = e => {
+          if (!e.isTrusted || !GM.setEnabled(s.id, e.target.checked)) e.preventDefault();
         };
+        tools.append(runBtn, editBtn, bindBtn, delBtn, sw);
+        if (s.reviewRequired) {
+          const note = text(item, "div", "Imported from an older version. Review before enabling. ", "sh-us-caution");
+          note.appendChild(button("Review copy", () => fill(s.code, s.filename, s.id)));
+        }
+        if (s.lastError) text(item, "div", s.lastError, "sh-us-error");
+        if (s.status === "URL excluded") text(item, "div", "Enabled, but this page is outside the script’s scope.", "sh-card-desc");
+        const commands = GM.getMenuCommands(s.id);
+        if (commands.length) {
+          const bar = text(item, "div", "", "sh-us-tools");
+          for (const cmd of commands) bar.appendChild(button(cmd.caption, cmd.fn));
+        }
       }
-      renderContent();
-      const restored = rootEl && rootEl.querySelector("#sh-gm-code");
-      if (restored) restored.value = raw;
-    };
-
-    installer.querySelector("#sh-gm-sample").onclick = () => {
-      codeArea.value =
-        `// ==UserScript==\n// @name         Solas Demo Script\n// @version      1.0\n// @description  Verifies GM_addStyle, GM_setValue, and GM_registerMenuCommand.\n// @match        *://*.shellshock.io/*\n// ==/UserScript==\nconst n = (GM_getValue("runs", 0) || 0) + 1;\nGM_setValue("runs", n);\nGM_addStyle("#sh-demo-badge{position:fixed;bottom:14px;left:14px;z-index:99999;background:#0b0b0d;color:#ededf0;padding:5px 10px;border-radius:6px;font:500 11px monospace;border:1px solid rgba(255,255,255,0.16);}");\nGM_registerMenuCommand("Ping Demo Script", () => GM_notification("Demo ran " + n + " time(s)"));`;
-    };
-    installer.querySelector("#sh-gm-install").onclick = () => {
-      handleInstall(codeArea.value);
-    };
-    codeArea.addEventListener("dragover", (e) => { e.preventDefault(); });
-    codeArea.addEventListener("drop", (e) => {
-      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (!f) return;
-      e.preventDefault();
-      const reader = new FileReader();
-      reader.onload = () => handleInstall(String(reader.result || ""), f.name);
-      reader.readAsText(f);
-    });
-    const fileInp = installer.querySelector("#sh-gm-file");
-    installer.querySelector("#sh-gm-upload").onclick = () => fileInp.click();
-    fileInp.onchange = () => {
-      const f = fileInp.files && fileInp.files[0];
-      if (!f) return;
-      const reader = new FileReader();
-      reader.onload = () => handleInstall(String(reader.result || ""), f.name);
-      reader.readAsText(f);
-      fileInp.value = "";
-    };
-
-    const scripts = GM.list();
-    if (!scripts.length) {
-      const empty = document.createElement("div");
-      empty.className = "sh-card span-2";
-      empty.innerHTML = `<div class="sh-card-desc">No custom userscripts installed yet. Paste a script or drop a <code>.user.js</code> file above to run it immediately.</div>`;
-      container.appendChild(empty);
-      return;
     }
-
-    scripts.forEach((s) => {
-      const card = document.createElement("div");
-      card.className = "sh-card span-2" + (s.enabled ? " on" : "");
-      const row = document.createElement("div");
-      row.className = "sh-card-row";
-      const running = GM.isRunning(s.id);
-      const loading = typeof GM.isLoading === "function" && GM.isLoading(s.id);
-      const reqCount = s.meta && Array.isArray(s.meta.requires) ? s.meta.requires.length : 0;
-      const statusBadge = s.lastError
-        ? `<span class="sh-badge" style="color:#f87171;border-color:rgba(248,113,113,0.4);">Error</span>`
-        : loading
-        ? `<span class="sh-badge" style="color:#fbbf24;">Loading @require...</span>`
-        : running
-        ? `<span class="sh-badge" style="color:#34d399;border-color:rgba(52,211,153,0.35);">Running</span>`
-        : `<span class="sh-badge">Idle</span>`;
-      const reqBadge = reqCount > 0 ? `<span class="sh-badge">${reqCount} @require</span>` : "";
-
-      row.innerHTML = `
-        <div class="sh-card-info">
-          <div class="sh-card-title">
-            <span>${String((s.meta && s.meta.name) || s.filename).replace(/</g, "&lt;")}</span>
-            <span class="sh-badge">v${String((s.meta && s.meta.version) || "1.0").replace(/</g, "&lt;")}</span>
-            ${statusBadge}
-            ${reqBadge}
-          </div>
-          <div class="sh-card-desc">${String((s.meta && s.meta.description) || s.filename).replace(/</g, "&lt;")}</div>
-          ${s.lastError ? `<div style="margin-top:4px;font-size:11px;color:#f87171;font-family:'JetBrains Mono',Consolas,monospace;">Error: ${String(s.lastError).replace(/</g, "&lt;")}</div>` : ""}
-        </div>
-      `;
-
-      const runBtn = document.createElement("button");
-      runBtn.type = "button";
-      runBtn.className = "sh-gear";
-      runBtn.innerHTML = SOLAS_ICONS.play;
-      runBtn.title = "Re-run script now";
-      runBtn.onclick = () => {
-        if (!s.enabled) GM.setEnabled(s.id, true);
-        else GM.runNow(s.id);
-        renderContent();
-      };
-
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "sh-gear" + (editingScriptIds.has(s.id) ? " open" : "");
-      editBtn.innerHTML = SOLAS_ICONS.edit;
-      editBtn.title = "Edit userscript source";
-      editBtn.onclick = () => {
-        if (editingScriptIds.has(s.id)) editingScriptIds.delete(s.id);
-        else editingScriptIds.add(s.id);
-        renderContent();
-      };
-
-      const bindBtn = document.createElement("button");
-      bindBtn.type = "button";
-      bindBtn.className = "sh-bind" + (s.bind ? " bound" : "");
-      bindBtn.textContent = s.bind ? R.formatKeyCode(s.bind) : "—";
-      bindBtn.onclick = () => {
-        bindBtn.textContent = "...";
-        bindBtn.classList.add("recording");
-        R.startBindCapture((code) => { GM.setBind(s.id, code); renderContent(); });
-      };
-
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "sh-gear";
-      delBtn.innerHTML = SOLAS_ICONS.trash;
-      delBtn.title = "Uninstall userscript";
-      delBtn.onclick = () => { editingScriptIds.delete(s.id); GM.remove(s.id); renderSidebar(); renderContent(); };
-
-      const sw = document.createElement("label");
-      sw.className = "sh-switch";
-      sw.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${s.enabled ? "checked" : ""}><span class="sh-slider"></span>`;
-      sw.querySelector("input").onchange = (e) => { GM.setEnabled(s.id, e.target.checked); renderSidebar(); renderContent(); };
-
-      row.append(runBtn, editBtn, bindBtn, delBtn, sw);
-      card.appendChild(row);
-
-      if (editingScriptIds.has(s.id) && typeof GM.updateCode === "function") {
-        const edDrawer = document.createElement("div");
-        edDrawer.className = "sh-drawer";
-        edDrawer.innerHTML = `
-          <textarea class="sh-input sh-usr-edit-ta" rows="7" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;"></textarea>
-          <div style="display:flex;justify-content:flex-end;gap:6px;">
-            <button type="button" class="sh-btn sh-btn-sm sh-usr-cancel">Close</button>
-            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold sh-usr-save">Save & Re-Run</button>
-          </div>
-        `;
-        const ta = edDrawer.querySelector(".sh-usr-edit-ta");
-        ta.value = s.code || "";
-        edDrawer.querySelector(".sh-usr-cancel").onclick = () => { editingScriptIds.delete(s.id); renderContent(); };
-        edDrawer.querySelector(".sh-usr-save").onclick = () => {
-          const updated = GM.updateCode(s.id, ta.value);
-          if (updated && updated.blocked) {
-            lastAnticheatWarning = { name: updated.name, reasons: updated.reasons };
-            renderContent();
-            return;
-          }
-          editingScriptIds.delete(s.id);
-          if (window.__shToast) window.__shToast(`Saved & reloaded ${s.meta.name}`, { type: "ok" });
-          renderContent();
-        };
-        card.appendChild(edDrawer);
-      }
-
-      const cmds = GM.getMenuCommands(s.id);
-      if (cmds.length) {
-        const bar = document.createElement("div");
-        bar.className = "sh-drawer";
-        bar.style.flexDirection = "row";
-        bar.style.flexWrap = "wrap";
-        cmds.forEach((c) => {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "sh-btn sh-btn-sm";
-          b.textContent = c.caption;
-          b.onclick = () => { try { c.fn(); } catch (err) { window.__shErr("gm.cmd", err); } };
-          bar.appendChild(b);
-        });
-        card.appendChild(bar);
-      }
-      container.appendChild(card);
-    });
   }
 
   function renderSidebar() {
@@ -3200,7 +3223,7 @@
     if (!rootEl || !rootEl.isConnected) {
       rootEl = document.createElement("div");
       rootEl.id = "sh-client-root";
-      const nativeLabel = window.__SH_NATIVE_CLIENT__
+      const nativeLabel = window.__SH_NATIVE_CLIENT__?.dev ? "Dev" : window.__SH_NATIVE_CLIENT__
         ? (window.__shPerfState && window.__shPerfState.isLaptop ? "Laptop" : "Native")
         : "Browser";
       rootEl.innerHTML = `
@@ -3651,7 +3674,11 @@
   window.__shCloseGui = () => setGuiOpen(false);
   window.__shIsGuiOpen = () => guiOpen;
   document.addEventListener("sh:mods-changed", () => { if (guiOpen) { applyGuiResolution(); renderSidebar(); renderContent(); } });
-  document.addEventListener("sh:userscripts-updated", () => { if (guiOpen) { renderSidebar(); renderContent(); } });
+  document.addEventListener("sh:userscripts-updated", () => {
+    if (!guiOpen) return;
+    renderSidebar();
+    rootEl?.querySelector(".sh-us-editor")?.dispatchEvent(new Event("sh:refresh-scripts"));
+  });
   document.addEventListener("solas:theme-changed", () => { if (guiOpen) { renderSidebar(); } });
   document.addEventListener("pointerlockchange", syncDockVisibility);
 

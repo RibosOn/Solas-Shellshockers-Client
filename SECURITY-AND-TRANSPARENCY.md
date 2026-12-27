@@ -22,16 +22,21 @@ Solas Client is a small window (`solasclient.exe`, written in Rust) that opens *
 
 It does not replace the game's login. You sign in on the real Shell Shockers page, exactly as in a browser.
 
-### The Rust program cannot send your data anywhere
-`Cargo.toml` lists only four dependencies:
+### How the launcher and userscripts communicate
+
+`Cargo.toml` lists the following direct dependencies.
 
 | Dependency | Purpose |
 |---|---|
-| `tao` | window creation |
-| `wry` | embeds WebView2 |
-| `serde` / `serde_json` | reads and writes a local settings file |
+| `tao` | Window creation |
+| `wry` | Embedded web view |
+| `serde` / `serde_json` | Settings and messages |
+| `url` | Parse and check web origins |
+| `getrandom` | Create a fresh native message capability on each launch |
 
-There is **no HTTP client** (no `reqwest`, `hyper`, `ureq`, etc.) and no socket code. `src/main.rs` contains only `https://shellshock.io/` and (when you click **Link Spotify Account**) whitelisted `accounts.spotify.com` / `open.spotify.com` URLs in a companion WebView window. The launcher can only display web pages, and it never reads your credentials or cookies.
+The launcher accepts game commands only from supported HTTPS origins with that launch’s capability. The separate Spotify window has its own restricted message set. Userscripts get an isolated, opaque overlay and a limited message channel for their declared helpers. The native bridge has no userscript commands for writing or deleting files.
+
+[Userscript compatibility and permissions](USERSCRIPTS.md) describes the exact scope. Never put credentials in script source or script values. The game origin’s web storage holds managed copies. Code already running on that origin can read that storage.
 
 ---
 
@@ -44,7 +49,8 @@ These are all the external addresses the client code contacts.
 | `shellshock.io` (and the game's own mirrors) | Always | Normal game traffic | The game itself |
 | `discord.com/api/webhooks/...` | **Only** when you press **Send** in the Feedback box | Username you typed, your message, category, window size, platform, and your average FPS / ping / map-time numbers | Feedback to the developer. See section 5 |
 | Discord webhook **you** paste in HUD & Stats | Only if you set one up yourself | Match K/D tables you chose to share | Optional stats sharing to your own Discord |
-| `raw.githubusercontent.com` / `cdn.jsdelivr.net` | Only if you select a Valorant kill-sound pack | Nothing but a normal file request | Downloads the sound/banner files from a **pinned** commit of a public repo |
+| `raw.githubusercontent.com` / `cdn.jsdelivr.net` | When you select a Valorant kill-sound pack | Normal file request | Downloads sound/banner files from a pinned commit |
+| [Public userscript asset hosts](USERSCRIPTS.md#dependencies-and-requests) | When an enabled script requests a dependency, resource or approved GET | The target URL and standard browser request information, without credentials or referrer | Script libraries, data or images. The script author can choose the path and query. |
 | `x.yolkbot.xyz` | Only when you open the Item Organizer | Nothing but a normal file request | Item catalog metadata & thumbnails |
 | `wss://188.245.41.10` | When Friends Chat (credits to saad) is active | Your player ID, display name, and chat messages you send to friends | Third-party Friends Chat relay server (credits to saad) |
 | `raw.githubusercontent.com` (MegaMod) | Only if you turn on "Legacy Sounds" | Normal file request | Old weapon sound files |
@@ -77,8 +83,9 @@ The optional Account & Email Switcher has been **completely removed** from this 
 | `%LOCALAPPDATA%\SolasClient\config.json` | Window size, start URL, FPS-uncap flag, and opt-in Browser Auto-Launcher toggles (all OFF by default). No credentials |
 | `HKCU\Software\Classes\solasclient` & `HKCU\...\Run\SolasBrowserWatcher` *(Windows, OFF by default)* | Only written if you explicitly enable **Browser Auto-Launcher** (and optionally *Run Watcher on Windows Startup*) in **Automation**; deleted immediately when turned OFF |
 | `%LOCALAPPDATA%\SolasClient\profile\` | The WebView2 browser profile. **This holds the game's own login session, as any browser would.** Solas does not read it |
-| `%LOCALAPPDATA%\SolasClient\userscripts\` | Userscripts you install |
-| Browser storage (`localStorage` in that profile) | Mod toggles, keybinds, crosshair profiles, theme, telemetry averages, replay settings, cached feedback username. **No passwords or tokens** |
+| `%LOCALAPPDATA%\SolasClient\userscripts\` and `userscripts/` beside the executable | Read-only sources for import. Only selected copies enter the managed list. |
+| `%LOCALAPPDATA%\SolasClientDev\` | Separate config, WebView2 profile and userscripts folder for development builds |
+| Browser storage (`localStorage` in that profile) | Settings, keybinds, telemetry averages, cached feedback username, managed userscript source and per-script GM values. Do not store passwords or tokens. |
 | Browser `IndexedDB` (`ssReplayMod`) | Local replays & full-session recordings saved only on your device until you delete them or export MP4/MKV to your Downloads folder (never uploaded) |
 
 Telemetry (average FPS, ping, play time per map) is stored locally and leaves your computer only if **you** press Send in the feedback box, where it is attached as a summary line.
@@ -121,7 +128,7 @@ Get-Content Cargo.toml
 ```
 Compare the results with section 2.
 
-**B. Watch the network.** Run the client with Wireshark, Fiddler, or Windows Resource Monitor (Network tab) open. Log in and play. You should see only the game's servers. You should see **no** Discord connection until you press Send in the feedback box, and **no** third-party auth connection anywhere in the client.
+**B. Watch the network.** The game and the optional features you turn on can contact the services listed above. Compare traffic with userscripts disabled and then with a single trusted script enabled. Review every `@require`, `@resource` and `@connect` before enabling.
 
 **C. Test with a throwaway account.** Log in with a disposable account first and watch the traffic.
 
@@ -145,7 +152,7 @@ I would rather state these than have them found later:
 
 - **This document cannot prove a negative to a skeptic.** What it can do is point you at the evidence: a short list of dependencies, a short list of network calls, open source, and a way to build and monitor it yourself.
 - **You are trusting the third-party hosts** in section 2 (GitHub, jsDelivr, the Item Organizer catalog host, and the Friends Chat relay) to serve harmless static files. The Valorant files are hash-pinned; the others are not.
-- **The Userscripts feature runs whatever scripts you install.** Solas itself does not steal anything, but a malicious `.user.js` you install yourself could. Only install scripts you have read or trust. That is true of Tampermonkey too.
+- **Only enable scripts and external libraries you trust.** An overlay can draw misleading content, submit its own data to approved asset services or consume resources. The fair-play scanner checks known patterns and cannot establish safety. Disable or remove a script in **Right Shift → Userscripts**.
 - **The `.exe` is unsigned.** Windows will warn about it.
 - **No credential or account-switching code** exists anywhere in this Clean Edition repository.
 - **Third-party code** (Friends Chat (credits to saad), Loadout Saver (credits to IR / quackshot), Valorant sound engine, ShellClips replay engine, stats logic) is adapted from other authors' public projects, credited in the source.

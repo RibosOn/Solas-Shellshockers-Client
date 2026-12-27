@@ -14,6 +14,9 @@ use tao::{
 };
 use wry::{WebContext, WebViewBuilder};
 
+#[cfg(test)]
+mod userscript_tests;
+
 #[cfg(target_os = "windows")]
 use wry::WebViewBuilderExtWindows;
 
@@ -21,6 +24,13 @@ const CORE_MOD_JS: &str = include_str!("../solascore.user.js");
 const WINDOW_ICON_RGBA: &[u8] = include_bytes!("../assets/solas-icon-64.rgba");
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const APP_EDITION: &str = "clean";
+// Keep trial builds away from installed profiles, process handoff and release updates.
+const DEV_BUILD: bool = cfg!(any(debug_assertions, feature = "dev-client"));
+const DATA_FOLDER: &str = if DEV_BUILD {
+    "SolasClientDev"
+} else {
+    "SolasClient"
+};
 
 // Hint Windows hybrid-GPU laptops (NVIDIA Optimus / AMD Switchable Graphics) to prefer the high-performance GPU.
 #[cfg(target_os = "windows")]
@@ -581,6 +591,7 @@ struct DiskScript {
 
 #[derive(Debug, Serialize)]
 struct NativeBootstrap {
+    dev: bool,
     version: String,
     edition: String,
     platform: String,
@@ -604,18 +615,12 @@ struct NativeBootstrap {
     browser_detector_auto_launch: bool,
     #[serde(rename = "browserDetectorStartup")]
     browser_detector_startup: bool,
-    #[serde(rename = "userscriptsDir")]
-    userscripts_dir: String,
-    #[serde(rename = "diskScripts")]
-    disk_scripts: Vec<DiskScript>,
 }
 
 #[derive(Debug, Deserialize)]
 struct IpcMsg {
     cmd: String,
     url: Option<String>,
-    filename: Option<String>,
-    code: Option<String>,
     enabled: Option<bool>,
     #[serde(rename = "autoLaunch")]
     auto_launch: Option<bool>,
@@ -908,7 +913,7 @@ Start-Process -FilePath (Join-Path $InstallDir 'solasclient.exe') -WorkingDirect
             ])
             .spawn()
             .map_err(|e| e.to_string())?;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -925,14 +930,14 @@ fn app_data_dir() -> PathBuf {
         let base = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-        return base.join("SolasClient");
+        base.join(DATA_FOLDER)
     }
     #[cfg(target_os = "macos")]
     {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/tmp"));
-        return home.join("Library").join("Application Support").join("SolasClient");
+        home.join("Library").join("Application Support").join(DATA_FOLDER)
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
@@ -940,7 +945,7 @@ fn app_data_dir() -> PathBuf {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
             .unwrap_or_else(|| PathBuf::from("/tmp"));
-        base.join("SolasClient")
+        base.join(DATA_FOLDER)
     }
 }
 
@@ -958,33 +963,44 @@ fn save_config(path: &Path, cfg: &ClientConfig) {
 }
 
 fn collect_userscripts(dirs: &[PathBuf]) -> Vec<DiskScript> {
+    use std::io::Read;
+
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
+    let mut remaining: usize = 4 * 1024 * 1024;
     for dir in dirs {
+        if dir.is_symlink() {
+            continue;
+        }
         let Ok(entries) = fs::read_dir(dir) else { continue };
-        for entry in entries.flatten() {
-            let p = entry.path();
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-            if p.is_file() && name.ends_with(".user.js") && seen.insert(name.clone()) {
-                if let Ok(code) = fs::read_to_string(&p) {
-                    out.push(DiskScript { filename: name, code });
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let key = name.to_ascii_lowercase();
+            if !key.ends_with(".user.js")
+                || !entry.file_type().is_ok_and(|t| t.is_file())
+                || seen.contains(&key)
+            {
+                continue;
+            }
+            // Only offer bounded, regular UTF-8 files for review. Never write back.
+            let limit = remaining.min(512 * 1024);
+            let Ok(file) = fs::File::open(entry.path()) else { continue };
+            let mut code = String::new();
+            if file.take(limit as u64 + 1).read_to_string(&mut code).is_ok()
+                && !code.is_empty() && code.len() <= limit
+            {
+                remaining -= code.len();
+                seen.insert(key);
+                out.push(DiskScript { filename: name, code });
+                if remaining == 0 || out.len() >= 64 {
+                    return out;
                 }
             }
         }
     }
     out
-}
-
-fn sanitize_filename(name: &str) -> String {
-    let clean: String = name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '-' })
-        .collect();
-    if clean.ends_with(".user.js") {
-        clean
-    } else {
-        format!("{clean}.user.js")
-    }
 }
 
 fn find_browser_exe() -> Option<PathBuf> {
@@ -1026,13 +1042,17 @@ fn launch_browser_app(url: &str, uncap_fps: bool) -> Result<(), String> {
     Ok(())
 }
 
+// Wry 0.47 dispatches main-only scripts from ContentLoading on WebView2,
+// which can already be after DOMContentLoaded. Use its document-created hook
+// on Windows and enforce the top-frame guard before touching any host state.
+const WRY_MAIN_FRAME_ONLY: bool = !cfg!(target_os = "windows");
+
 fn build_init_script(
     userscripts_dir: &Path,
     extra_dirs: &[PathBuf],
+    ipc_prefix: &str,
     monitor_hz: u32,
     total_ram_mb: u32,
-    ram_limit_mb: u32,
-    native_uncap_active: bool,
     power_status: (bool, bool, u8),
     cfg: &ClientConfig,
 ) -> String {
@@ -1041,25 +1061,36 @@ fn build_init_script(
     let disk_scripts = collect_userscripts(&search_dirs);
 
     let bootstrap = NativeBootstrap {
+        dev: DEV_BUILD,
         version: APP_VERSION.to_string(),
         edition: APP_EDITION.to_string(),
         platform: format!("{}-rust", std::env::consts::OS),
         monitor_hz,
         total_ram_mb,
-        ram_limit_mb,
-        native_uncap_active,
+        ram_limit_mb: cfg.ram_limit_mb,
+        native_uncap_active: cfg.uncap_fps,
         is_laptop: power_status.0,
         on_battery: power_status.1,
         battery_pct: power_status.2,
         browser_detector_enabled: cfg.browser_detector_enabled,
         browser_detector_auto_launch: cfg.browser_detector_auto_launch,
         browser_detector_startup: cfg.browser_detector_startup,
-        userscripts_dir: userscripts_dir.to_string_lossy().into_owned(),
-        disk_scripts,
     };
     let boot_json = serde_json::to_string(&bootstrap).unwrap_or_else(|_| "{}".to_string());
+    let scripts_json = serde_json::to_string(&disk_scripts).unwrap_or_else(|_| "[]".to_string());
+    // Keep the native capability and disk import queue out of the page's global objects.
     format!(
-        "window.__SH_NATIVE_CLIENT__ = {boot_json};\n{CORE_MOD_JS}"
+        r#"(() => {{
+if (window !== window.top || location.protocol !== 'https:') return;
+const bridge = window.chrome?.webview || window.ipc;
+const post = bridge?.postMessage?.bind(bridge);
+const __solasNativeHost = {{
+  info: {boot_json},
+  diskScripts: {scripts_json},
+  ipc: post && {{ postMessage: payload => post('{ipc_prefix}' + payload) }}
+}};
+{CORE_MOD_JS}
+}})();"#
     )
 }
 
@@ -1092,89 +1123,55 @@ fn percent_decode_utf8(input: &str) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
-fn is_allowed_shellshock_url(url: &str) -> bool {
-    if !url.starts_with("https://") || url.len() > 512 {
-        return false;
+fn https_host(raw: &str) -> Option<String> {
+    if raw.contains('\\') || raw.bytes().any(|b| b <= 0x20 || matches!(b, b'"' | b'\'' | b'<' | b'>')) {
+        return None;
     }
-    if url.bytes().any(|b| b <= 0x20 || b == b'"' || b == b'\'' || b == b'<' || b == b'>') {
-        return false;
+    let url = url::Url::parse(raw).ok()?;
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() || url.port().is_some() {
+        return None;
     }
-    let after_scheme = &url["https://".len()..];
-    let host_port = after_scheme
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or("");
-    let host = host_port
-        .split(':')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if host.is_empty() {
-        return false;
+    url.domain().map(str::to_owned)
+}
+
+fn is_game_page(raw: &str) -> bool {
+    let Some(host) = https_host(raw) else { return false };
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    // Keep IPC in sync with the top-level host check in scripts/bundle-core.mjs.
+    CORE_MOD_JS.lines().take_while(|line| !line.contains("==/UserScript==")).any(|line| {
+        let mut parts = line.split_whitespace();
+        parts.next() == Some("//")
+            && parts.next() == Some("@match")
+            && parts.next().and_then(|s| s.strip_prefix("*://*.")).and_then(|s| s.strip_suffix("/*")) == Some(host)
+    })
+}
+
+fn is_allowed_shellshock_url(raw: &str) -> bool {
+    raw.len() <= 512 && is_game_page(raw)
+}
+
+// Wry can report the top document URI for frame messages on some platforms.
+// Require a per-launch capability as well as a trusted origin.
+fn game_ipc(source: &str, body: &str, prefix: &str) -> Option<IpcMsg> {
+    if prefix.is_empty() || body.len() > 16 * 1024 || !is_game_page(source) {
+        return None;
     }
-    const ALLOWED_DOMAINS: &[&str] = &[
-        "shellshock.io",
-        "shell.onlypuppy7.online",
-        "algebra.best",
-        "algebra.vip",
-        "biologyclass.club",
-        "deadlyegg.com",
-        "deathegg.world",
-        "eggboy.club",
-        "eggboy.me",
-        "eggboy.xyz",
-        "eggcombat.com",
-        "egg.dance",
-        "eggfacts.fun",
-        "egghead.institute",
-        "eggisthenewblack.com",
-        "eggsarecool.com",
-        "geometry.best",
-        "geometry.monster",
-        "geometry.pw",
-        "geometry.report",
-        "hardboiled.life",
-        "hardshell.life",
-        "humanorganising.org",
-        "mathactivity.club",
-        "mathactivity.xyz",
-        "mathdrills.info",
-        "mathdrills.life",
-        "mathfun.rocks",
-        "mathgames.world",
-        "math.international",
-        "mathlete.fun",
-        "mathlete.pro",
-        "overeasy.club",
-        "risenegg.com",
-        "scrambled.tech",
-        "scrambled.today",
-        "scrambled.us",
-        "scrambled.world",
-        "shellshockers.best",
-        "shellshockers.club",
-        "shellshockers.life",
-        "shellshockers.site",
-        "shellshockers.us",
-        "shellshockers.world",
-        "shellshockers.xyz",
-        "shellshock.guru",
-        "shellsocks.com",
-        "softboiled.club",
-        "urbanegger.com",
-        "violentegg.club",
-        "violentegg.fun",
-        "yolk.best",
-        "yolk.life",
-        "yolk.quest",
-        "yolk.rocks",
-        "yolk.tech",
-        "yolk.today",
-        "zygote.cafe",
-    ];
-    ALLOWED_DOMAINS
-        .iter()
-        .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+    let msg: IpcMsg = serde_json::from_str(body.strip_prefix(prefix)?).ok()?;
+    match msg.cmd.as_str() {
+        "toggle_fullscreen" | "fit_screen" | "navigate" | "reload" | "open_userscripts_folder"
+        | "launch_browser_app" | "set_uncap_fps" | "relaunch_client" | "trim_ram"
+        | "set_ram_limit" | "spotify_media_key" | "open_spotify_window" => Some(msg),
+        "set_browser_detector" | "install_update" if !DEV_BUILD => Some(msg),
+        _ => None,
+    }
+}
+
+fn spotify_ipc(source: &str, body: &str) -> Option<IpcMsg> {
+    if body.len() > 16 * 1024 || https_host(source)?.as_str() != "open.spotify.com" {
+        return None;
+    }
+    let msg: IpcMsg = serde_json::from_str(body).ok()?;
+    matches!(msg.cmd.as_str(), "spotify_pick_url" | "close_spotify_window").then_some(msg)
 }
 
 fn parse_protocol_target_url(raw: &str) -> String {
@@ -1650,6 +1647,7 @@ fn run_self_test() -> i32 {
     let icon_ok = WINDOW_ICON_RGBA.len() == 64 * 64 * 4;
     let (is_laptop, on_battery, battery_pct) = query_power_status();
     println!("Solas Client v{APP_VERSION} ({}) [Edition: {APP_EDITION}]", std::env::consts::OS);
+    println!("Dev profile: {DEV_BUILD}");
     println!("Core Mod embedded bytes: {}", CORE_MOD_JS.len());
     println!("Core Mod valid markers: {has_core}");
     println!("Window icon RGBA bytes: {}", WINDOW_ICON_RGBA.len());
@@ -1688,7 +1686,9 @@ fn main() {
 
     let data_dir = app_data_dir();
     if args.iter().any(|a| a == "--browser-watcher") {
-        run_browser_watcher(&data_dir);
+        if !DEV_BUILD {
+            run_browser_watcher(&data_dir);
+        }
         return;
     }
 
@@ -1697,9 +1697,10 @@ fn main() {
     let config_path = data_dir.join("config.json");
     let _ = fs::create_dir_all(&profile_dir);
     let _ = fs::create_dir_all(&userscripts_dir);
-    handoff_and_cleanup_old_version(&data_dir);
-
-    let _main_running_guard = acquire_main_running_guard();
+    if !DEV_BUILD {
+        handoff_and_cleanup_old_version(&data_dir);
+    }
+    let _main_running_guard = (!DEV_BUILD).then(acquire_main_running_guard);
 
     let mut cfg = load_config(&config_path);
     if !cfg.fps_capped_default_v2 {
@@ -1726,7 +1727,7 @@ fn main() {
         }
     }
     save_config(&config_path, &cfg);
-    if cfg.browser_detector_enabled {
+    if !DEV_BUILD && cfg.browser_detector_enabled {
         sync_browser_detector(&cfg);
     }
 
@@ -1745,13 +1746,11 @@ fn main() {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(p) = exe.parent() {
             extra_dirs.push(p.join("userscripts"));
+            #[cfg(target_os = "macos")]
             if let Some(contents) = p.parent() {
                 extra_dirs.push(contents.join("Resources").join("userscripts"));
             }
         }
-    }
-    if let Ok(cwd) = std::env::current_dir() {
-        extra_dirs.push(cwd.join("userscripts"));
     }
 
     let event_loop: tao::event_loop::EventLoop<IpcMsg> = EventLoopBuilder::<IpcMsg>::with_user_event().build();
@@ -1761,13 +1760,15 @@ fn main() {
     let init_hz = query_monitor_hz(primary_mon.as_ref());
     let total_ram_mb = query_total_ram_mb();
     let power_status = query_power_status();
+    let mut nonce = [0u8; 32];
+    getrandom::getrandom(&mut nonce).expect("Failed to initialize the native bridge");
+    let ipc_prefix: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
     let init_script = build_init_script(
         &userscripts_dir,
         &extra_dirs,
+        &ipc_prefix,
         init_hz,
         total_ram_mb,
-        cfg.ram_limit_mb,
-        cfg.uncap_fps,
         power_status,
         &cfg,
     );
@@ -1775,7 +1776,7 @@ fn main() {
 
     let win_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
     let window = WindowBuilder::new()
-        .with_title(format!("Solas Client v{APP_VERSION} — Shell Shockers"))
+        .with_title(format!("Solas Client{} v{APP_VERSION} — Shell Shockers", if DEV_BUILD { " Dev" } else { "" }))
         .with_inner_size(init_size)
         .with_min_inner_size(min_size)
         .with_window_icon(win_icon)
@@ -1828,16 +1829,16 @@ fn main() {
     let build_main_webview = |ctx: &mut WebContext| -> wry::Result<wry::WebView> {
         let m_proxy = proxy.clone();
         let p_proxy = proxy.clone();
+        let ipc_prefix = ipc_prefix.clone();
         #[allow(unused_mut)]
         let mut builder = WebViewBuilder::with_web_context(ctx)
             .with_url(&cfg.url)
             .with_background_color((11, 11, 13, 255))
             .with_autoplay(true)
             .with_back_forward_navigation_gestures(false)
-            .with_initialization_script(&init_script)
+            .with_initialization_script_for_main_only(&init_script, WRY_MAIN_FRAME_ONLY)
             .with_ipc_handler(move |req| {
-                let body = req.body();
-                if let Ok(msg) = serde_json::from_str::<IpcMsg>(body) {
+                if let Some(msg) = game_ipc(&req.uri().to_string(), req.body(), &ipc_prefix) {
                     let _ = m_proxy.send_event(msg);
                 }
             })
@@ -1846,8 +1847,6 @@ fn main() {
                     let _ = p_proxy.send_event(IpcMsg {
                         cmd: "open_spotify_window".to_string(),
                         url: Some(uri),
-                        filename: None,
-                        code: None,
                         enabled: None,
                         auto_launch: None,
                         startup: None,
@@ -2032,7 +2031,7 @@ fn main() {
                         save_config(&config_path, &next_cfg);
                     }
                     "navigate" => {
-                        if let Some(u) = msg.url {
+                        if let Some(u) = msg.url.filter(|url| is_allowed_shellshock_url(url)) {
                             let _ = webview.load_url(&u);
                             let mut next_cfg = load_config(&config_path);
                             next_cfg.url = u;
@@ -2042,10 +2041,6 @@ fn main() {
                     "reload" => {
                         let _ = webview.evaluate_script("location.reload();");
                     }
-                    "open_devtools" => {
-                        #[cfg(debug_assertions)]
-                        webview.open_devtools();
-                    }
                     "open_userscripts_folder" => {
                         #[cfg(target_os = "windows")]
                         let _ = Command::new("explorer.exe").arg(&userscripts_dir).spawn();
@@ -2053,18 +2048,6 @@ fn main() {
                         let _ = Command::new("open").arg(&userscripts_dir).spawn();
                         #[cfg(not(any(target_os = "windows", target_os = "macos")))]
                         let _ = Command::new("xdg-open").arg(&userscripts_dir).spawn();
-                    }
-                    "save_userscript_file" => {
-                        if let (Some(fname), Some(code)) = (msg.filename, msg.code) {
-                            let target = userscripts_dir.join(sanitize_filename(&fname));
-                            let _ = fs::write(target, code);
-                        }
-                    }
-                    "delete_userscript_file" => {
-                        if let Some(fname) = msg.filename {
-                            let target = userscripts_dir.join(sanitize_filename(&fname));
-                            let _ = fs::remove_file(target);
-                        }
                     }
                     "launch_edge_app" | "launch_browser_app" => {
                         let uncap = load_config(&config_path).uncap_fps;
@@ -2079,7 +2062,7 @@ fn main() {
                             }
                         }
                     }
-                    "set_browser_detector" => {
+                    "set_browser_detector" if !DEV_BUILD => {
                         let mut next_cfg = load_config(&config_path);
                         if let Some(on) = msg.enabled {
                             next_cfg.browser_detector_enabled = on;
@@ -2126,7 +2109,7 @@ fn main() {
                             apply_ram_limit(clamped, total_ram_mb);
                         }
                     }
-                    "install_update" => {
+                    "install_update" if !DEV_BUILD => {
                         let url_str = msg.url.unwrap_or_default();
                         let sha_opt = msg.sha256.as_deref();
                         let cur_dir = std::env::current_exe()
@@ -2205,7 +2188,7 @@ fn main() {
                                         .with_autoplay(true)
                                         .with_initialization_script(SPOTIFY_BRIDGE_JS)
                                         .with_ipc_handler(move |req| {
-                                            if let Ok(m) = serde_json::from_str::<IpcMsg>(req.body()) {
+                                            if let Some(m) = spotify_ipc(&req.uri().to_string(), req.body()) {
                                                 let _ = sp_proxy.send_event(m);
                                             }
                                         })
