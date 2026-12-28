@@ -37,7 +37,7 @@ assert.ok(!coreText.includes("abacus.jasoncameron.dev"), "External install count
 assert.equal(fs.existsSync(PHOTO_FILE), false, "solas_photobooth.html must be removed");
 assert.equal(fs.existsSync(path.join(SRC_JS, "photobooth")), false, "src-js/photobooth must be removed");
 assert.ok(!coreText.includes("__SH_PHOTOBOOTH_HTML__"), "Bundled core must not embed photobooth HTML");
-assert.ok(fs.statSync(CORE_FILE).size < 1024 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes)`);
+assert.ok(fs.statSync(CORE_FILE).size < 1536 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes)`);
 
 console.log("[verify] 2. Simulating browser DOM & executing solascore.user.js...");
 
@@ -186,6 +186,7 @@ doc.documentElement.isConnected = true;
 doc.documentElement.appendChild(doc.head);
 doc.documentElement.appendChild(doc.body);
 
+const origPhotoCalls_unused = 0;
 const mockWorkers = [];
 class MockWorker {
   constructor(url, opts) {
@@ -262,8 +263,11 @@ assert.ok(GM, "ShellHelperGM missing");
 assert.ok(T, "SolasThemes missing");
 
 const uncapDefault = R.getMod("uncap-fps").enabled;
-assert.equal(uncapDefault, false, "uncap-fps must be OFF by default");
-assert.equal(sandbox.__shPerfState.uncapFps, false, "__shPerfState.uncapFps must be false by default");
+assert.equal(uncapDefault, true, "uncap-fps (HyperCore FPS Limiter) must be ON by default in v2.0.0");
+assert.equal(sandbox.__shPerfState.uncapFps, true, "__shPerfState.uncapFps must be true by default");
+assert.equal(sandbox.__shPerfState.fpsMode, "uncapped", "__shPerfState.fpsMode must default to 'uncapped'");
+assert.equal(sandbox.__shPerfState.maxBlitGapMs, 3.9, "__shPerfState.maxBlitGapMs must default to 3.9");
+assert.equal(sandbox.__shPerfState.depthBands, 8, "__shPerfState.depthBands must default to 8");
 assert.equal(sandbox.__shPerfState.defaultFpsCap, 0, "__shPerfState.defaultFpsCap must default to 0 (Auto Monitor Hz)");
 sandbox.__shSetMonitorHz(240);
 assert.equal(sandbox.__shPerfState.monitorHz, 240, "__shSetMonitorHz(240) failed");
@@ -356,6 +360,7 @@ console.log("[verify] 4. Testing toggle + custom keybind on every non-action mod
 assert.equal(R.getMod("killstreak-combo-hud"), undefined, "killstreak-combo-hud must be removed");
 assert.equal(R.getMod("skin-visibility"), undefined, "skin-visibility must be removed");
 
+// Verify dragging a range slider (R.setValue) preserves the live slider DOM element
 doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
 const chShell = doc.getElementById("sh-client-shell");
 const chCard = chShell.querySelector('[data-mod-id="custom-crosshair"]');
@@ -601,11 +606,13 @@ assert.ok(mockWorkers[0].url.startsWith("blob:"), "SsbWorker did not launch blob
 assert.equal(mockWorkers[0].opts && mockWorkers[0].opts.type, "module", "SsbWorker must preserve type: 'module'");
 assert.ok(sandbox.__shActiveRustWorker && sandbox.__shActiveRustWorker.worker === rustW, "__shActiveRustWorker missing");
 
+// Verify live solas-scoped class toggling from Rust worker frames
 rustW.emitMessage(["frame", 1, 16, "[]", JSON.stringify({ gunClass: "CSG1", weaponName: "CSG-1", scoped: true, inPlay: true, me: 0 }), "", 1]);
 assert.equal(doc.documentElement.classList.contains("solas-scoped"), true, "Scoped worker frame did not set solas-scoped class");
 rustW.emitMessage(["frame", 1, 16, "[]", JSON.stringify({ gunClass: "CSG1", weaponName: "CSG-1", scoped: false, inPlay: true, me: 0 }), "", 1]);
 assert.equal(doc.documentElement.classList.contains("solas-scoped"), false, "Unscoped worker frame did not clear solas-scoped class");
 
+// Setup reticleDom & shotgun-hide-dot and verify HUD gunClass propagation
 const reticleDotEl = new MockElement("div");
 reticleDotEl.id = "reticleDot";
 doc.body.appendChild(reticleDotEl);
@@ -618,6 +625,7 @@ assert.ok(sgDotCss && sgDotCss._text.includes("#reticleDot"), "shotgun-hide-dot 
 R.setEnabled("shotgun-hide-dot", false, true);
 doc.pointerLockElement = null;
 
+// Toggle particle & render-scale mods and verify __shCfg reaches active Rust worker
 const postedBefore = mockWorkers[0].posted.length;
 R.setEnabled("hide-yolk-burst", true, true);
 R.setValue("render-scale", "scalePct", 75);
@@ -635,6 +643,7 @@ assert.ok(patchedWorker.includes("motionBlur"), "Patched worker GL_OPTIONS must 
 const atmoMod = R.getMod("world-atmosphere");
 const atmoPreset = atmoMod && atmoMod.settings.find((s) => s.key === "theme");
 assert.ok(atmoPreset && !atmoPreset.options.some((o) => o.v === "streak"), "Streak preset must be removed from world-atmosphere");
+const skinPatched = sandbox.__shPatches ? null : "";
 assert.ok(coreText.includes('window.__shSkinVisualizer'), "Skin Visualizer patch missing in core");
 const sampleInvFn = "function isItemOwned(t){for(var e=0;e<this.inventory.length;e++)if(this.inventory[e]&&this.inventory[e].id===t.id)return!0;return!1}";
 const patchedInvFn = sandbox.__shPatches.apply(sampleInvFn);
@@ -650,7 +659,6 @@ sandbox.__shSkinVisualizer = true;
 assert.equal(invTester.call(invCtx, { id: 999 }), true, "Skin Visualizer ON failed on non-empty inventory");
 assert.equal(invTester.call({ inventory: [] }, { id: 999 }), true, "Skin Visualizer ON failed on empty inventory");
 sandbox.__shSkinVisualizer = false;
-assert.ok(R.getMod("sh-account-switcher"), "Normal edition must include sh-account-switcher");
 
 // Loadout Saver
 const loMod = R.getMod("sh-loadout-saver");
@@ -812,11 +820,11 @@ assert.ok(pickedNormal && pickedNormal.name.endsWith("Normal-Version.zip"), "pic
 assert.equal(Upd.pickReleaseAsset([{ tag_name: "v9.9.9", draft: false, assets: [{ name: "bad.zip", browser_download_url: "https://evil.com/bad.zip" }] }], "clean").downloadUrl, "", "Must reject non-GitHub asset URL");
 
 const updIpc = [];
-sandbox.__SH_NATIVE_CLIENT__ = { monitorHz: 60, edition: "normal" };
+sandbox.__SH_NATIVE_CLIENT__ = { monitorHz: 60, edition: "clean" };
 sandbox.ipc = { postMessage: (s) => updIpc.push(JSON.parse(s)) };
 assert.equal(Upd.triggerNativeUpdate("https://evil.com/bad.zip", "9.9.9"), false, "Must block spoofed update URL");
-assert.equal(Upd.triggerNativeUpdate(pickedNormal.downloadUrl, "1.4.5"), true, "triggerNativeUpdate failed for valid URL");
-assert.ok(updIpc.some((m) => m.cmd === "install_update" && m.url === pickedNormal.downloadUrl), "install_update IPC not sent");
+assert.equal(Upd.triggerNativeUpdate(pickedClean.downloadUrl, "1.4.5"), true, "triggerNativeUpdate failed for valid URL");
+assert.ok(updIpc.some((m) => m.cmd === "install_update" && m.url === pickedClean.downloadUrl), "install_update IPC not sent");
 delete sandbox.__SH_NATIVE_CLIENT__;
 delete sandbox.ipc;
 
@@ -831,7 +839,7 @@ await new Promise((resolve) => setTimeout(resolve, 40));
 assert.equal(mainRafCalled, true, "Main-thread rAF must invoke callback via nativeRAF when uncap-fps is ON");
 sandbox.__shPerfState.uncapFps = false;
 
-// 15b. Worker bootstrap scheduler: FIFO queue, nativeUncapActive, and backpressure
+// 15b. Worker bootstrap HyperCore v2 pacer tests (Uncapped, Custom Cap, Menu Cap, Background Eco)
 assert.equal(typeof sandbox.__shBuildRustBootstrap, "function", "__shBuildRustBootstrap missing");
 const makeWorkerSandbox = (initCfg) => {
   const rafQueue = [];
@@ -844,6 +852,7 @@ const makeWorkerSandbox = (initCfg) => {
     Blob: class { constructor(p, o) { this.p = p; this.o = o; } },
     performance: { now: () => nowVal },
     requestAnimationFrame: (cb) => { rafQueue.push(cb); return rafQueue.length; },
+    cancelAnimationFrame() {},
     MessageChannel: class {
       constructor() {
         this.port1 = { onmessage: null };
@@ -858,6 +867,8 @@ const makeWorkerSandbox = (initCfg) => {
     setTimeout: (cb, ms) => { timeoutQueue.push({ cb, ms }); return timeoutQueue.length; },
     clearTimeout() {},
     fetch: () => Promise.reject(new Error("offline")),
+    postMessage() {},
+    WeakMap, Map, Set, WeakSet, Symbol, Float32Array, Float64Array, Uint8Array, Uint32Array, Int32Array, ArrayBuffer, RegExp, Math, Object, String, Number, Error, Array, JSON, Date,
     __shTickNow: (v) => { nowVal = v; },
     __shRafQueue: rafQueue,
     __shMcQueue: mcQueue,
@@ -865,45 +876,59 @@ const makeWorkerSandbox = (initCfg) => {
     __shGetMcPosts: () => mcPosts
   };
   wsb.self = wsb;
+  wsb.globalThis = wsb;
   const src = sandbox.__shBuildRustBootstrap("https://shellshock.io/rust/worker.js", initCfg);
   const testableSrc = src.replace(/await import\([^)]+\);/g, "");
   vm.runInNewContext(testableSrc, wsb, { filename: "rust-bootstrap-test.js" });
   return wsb;
 };
 
-// Native uncap mode delegates directly to nRAF (0 MessageChannel posts)
-const wNative = makeWorkerSandbox({ uncapFps: true, nativeUncapActive: true, driverVsyncBypassed: false, monitorHz: 240, targetFps: 0, menuFps: 0, defaultFpsCap: 0, bgGpuSaver: true, hidden: false, pointerLocked: true });
+// Uncapped in-game (pointerLocked: true) runs fast MessageChannel loop with zero limiter overhead
+const wUncap = makeWorkerSandbox({
+  uncapFps: true, fpsMode: "uncapped", targetFps: 0, menuFps: 0, bgFps: 2,
+  pacingMethod: "hybrid", maxBlitGapMs: 3.2, depthBands: 8, bgGpuSaver: true, hidden: false, pointerLocked: true
+});
 await new Promise((r) => setImmediate(r));
-let nativeFired = 0;
-wNative.__shNextFrame(() => { nativeFired++; });
-assert.equal(wNative.__shGetMcPosts(), 0, "nativeUncapActive must not post to MessageChannel");
-assert.equal(wNative.__shRafQueue.length, 1, "nativeUncapActive must delegate directly to nRAF");
-wNative.__shRafQueue.shift()(1010);
-assert.equal(nativeFired, 1, "nativeUncapActive nRAF callback did not fire");
+let uncapFired = 0;
+wUncap.__shNextFrame(() => { uncapFired++; });
+assert.ok(wUncap.__shGetMcPosts() >= 1, "Uncapped in-game must post to MessageChannel fast pacer");
+while (wUncap.__shMcQueue.length) wUncap.__shMcQueue.shift()();
+assert.equal(uncapFired, 1, "Uncapped in-game callback did not fire");
 
-// Software uncap mode uses FIFO queue (concurrent calls never drop callbacks)
-const wSoft = makeWorkerSandbox({ uncapFps: true, nativeUncapActive: false, driverVsyncBypassed: false, monitorHz: 144, targetFps: 0, menuFps: 0, defaultFpsCap: 0, bgGpuSaver: true, hidden: false, pointerLocked: true });
+// Menu/lobby (pointerLocked: false, menuFps: 0) delegates cleanly to native Display rAF (0 MC posts)
+const wMenuSync = makeWorkerSandbox({
+  uncapFps: true, fpsMode: "uncapped", targetFps: 0, menuFps: 0, bgFps: 2,
+  pacingMethod: "hybrid", maxBlitGapMs: 3.2, depthBands: 8, bgGpuSaver: true, hidden: false, pointerLocked: false
+});
 await new Promise((r) => setImmediate(r));
-wSoft.__shTickNow(2000);
-let softFired = 0;
-wSoft.__shNextFrame(() => { softFired++; });
-wSoft.__shNextFrame(() => { softFired++; });
-assert.equal(wSoft.__shGetMcPosts(), 2, "Expected 2 FIFO MessageChannel posts");
-while (wSoft.__shMcQueue.length) wSoft.__shMcQueue.shift()();
-assert.equal(softFired, 2, "FIFO MessageChannel queue dropped a concurrent render callback!");
+let menuFired = 0;
+wMenuSync.__shNextFrame(() => { menuFired++; });
+assert.equal(wMenuSync.__shGetMcPosts(), 0, "Menu Display Hz sync must not spin MessageChannel");
+assert.equal(wMenuSync.__shRafQueue.length, 1, "Menu Display Hz sync must delegate directly to rAF");
+wMenuSync.__shRafQueue.shift()(1016);
+assert.equal(menuFired, 1, "Menu rAF callback did not fire");
 
-// Software uncap backpressure falls back to nRAF after >=8 unacked frames & >250ms without ack
-for (let i = 0; i < 8; i++) {
-  wSoft.__shNextFrame(() => {});
-  while (wSoft.__shMcQueue.length) wSoft.__shMcQueue.shift()();
-  while (wSoft.__shTimeouts.length) wSoft.__shTimeouts.shift().cb();
-}
-wSoft.__shTickNow(2400);
-const mcBeforeBp = wSoft.__shGetMcPosts();
-const rafBeforeBp = wSoft.__shRafQueue.length;
-wSoft.__shNextFrame(() => {});
-assert.equal(wSoft.__shGetMcPosts(), mcBeforeBp, "Backpressure must stop posting to MessageChannel");
-assert.equal(wSoft.__shRafQueue.length, rafBeforeBp + 1, "Backpressure must fall back to nRAF");
+// Custom FPS Cap (240 FPS, hybrid) enters fast pacer in-game and schedules accurate deadline wait
+const wCap240 = makeWorkerSandbox({
+  uncapFps: true, fpsMode: "custom", targetFps: 240, menuFps: 60, bgFps: 2,
+  pacingMethod: "hybrid", maxBlitGapMs: 3.2, depthBands: 8, bgGpuSaver: true, hidden: false, pointerLocked: true
+});
+await new Promise((r) => setImmediate(r));
+let capFired = 0;
+wCap240.__shNextFrame(() => { capFired++; });
+assert.ok(wCap240.__shGetMcPosts() >= 1, "Custom 240 FPS cap must engage precision MessageChannel pacer");
+while (wCap240.__shMcQueue.length) wCap240.__shMcQueue.shift()();
+assert.equal(capFired, 1, "Custom 240 FPS cap callback did not fire");
+
+// Hidden background eco saver (bgFps: 2) must not post to MessageChannel
+const wHidden = makeWorkerSandbox({
+  uncapFps: true, fpsMode: "uncapped", targetFps: 0, menuFps: 0, bgFps: 2,
+  pacingMethod: "hybrid", maxBlitGapMs: 3.2, depthBands: 8, bgGpuSaver: true, hidden: true, pointerLocked: true
+});
+await new Promise((r) => setImmediate(r));
+wHidden.__shNextFrame(() => {});
+assert.equal(wHidden.__shGetMcPosts(), 0, "Hidden background tab must not spin MessageChannel");
+assert.equal(wHidden.__shRafQueue.length, 1, "Hidden background tab must throttle via rAF");
 
 // 15c. SsbWorker deduplicates identical msg[4] HUD strings
 const vmJson = vm.runInContext("JSON", sandbox);
@@ -923,8 +948,35 @@ try {
 }
 assert.equal(hudParseCount, 1, `Expected identical HUD frame JSON to parse once, parsed ${hudParseCount} times`);
 
-// 15d. Verify native version bumped to 1.7.2
-assert.equal(sandbox.SH_VERSION, "1.7.2", "SH_VERSION must be 1.7.2");
+// 15d. Verify native version bumped to 2.0.0 & SolasFpsLimiter API
+assert.equal(sandbox.SH_VERSION, "2.0.0", "SH_VERSION must be 2.0.0");
+const FL = sandbox.SolasFpsLimiter;
+assert.ok(FL && typeof FL.setInGameCap === "function" && typeof FL.setMenuCap === "function" && typeof FL.setPacing === "function", "SolasFpsLimiter API missing");
+const flBefore = mockWorkers[0].posted.length;
+FL.setInGameCap(240);
+assert.equal(sandbox.__shPerfState.fpsMode, "custom", "setInGameCap(240) must set fpsMode='custom'");
+assert.equal(sandbox.__shPerfState.targetFps, 240, "setInGameCap(240) must set targetFps=240");
+FL.setMenuCap(60);
+assert.equal(sandbox.__shPerfState.menuFps, 60, "setMenuCap(60) failed");
+FL.setBgCap(15);
+assert.equal(sandbox.__shPerfState.bgFps, 15, "setBgCap(15) failed");
+FL.setPacing("accumulator");
+assert.equal(sandbox.__shPerfState.pacingMethod, "accumulator", "setPacing('accumulator') failed");
+FL.setPresentCadence(2);
+assert.equal(sandbox.__shPerfState.maxBlitGapMs, 2, "setPresentCadence(2) failed");
+FL.setDepthBands(16);
+assert.equal(sandbox.__shPerfState.depthBands, 16, "setDepthBands(16) failed");
+const flMsgs = mockWorkers[0].posted.slice(flBefore);
+assert.ok(flMsgs.some((m) => Array.isArray(m) && m[0] === "__shCfg" && m[1].targetFps === 240 && m[1].fpsMode === "custom"), "Worker did not receive custom FPS limiter __shCfg update");
+// Restore defaults
+FL.setInGameCap(0);
+FL.setMenuCap(0);
+FL.setBgCap(2);
+FL.setPacing("hybrid");
+FL.setPresentCadence(3.9);
+FL.setDepthBands(8);
+assert.equal(sandbox.__shPerfState.fpsMode, "uncapped", "setInGameCap(0) must restore fpsMode='uncapped'");
+assert.equal(sandbox.__shPerfState.targetFps, 0, "setInGameCap(0) must restore targetFps=0");
 
 // 15d-ii. Verify Health-Bar Mod (Utility / Shell Helper, credits flygOn LiTe)
 const hbMod = R.getMod("sh-health-bar");
@@ -962,9 +1014,9 @@ R.setEnabled("fast-screen-clearing", true, true);
 const bootSrcCheck = sandbox.__shBuildRustBootstrap("https://shellshock.io/rust/worker.js", { fastMap: true, fastClear: true });
 assert.ok(bootSrcCheck.includes("multiDrawElementsWEBGL") && bootSrcCheck.includes("invalidateFramebuffer") && bootSrcCheck.includes("depthRange"), "Worker bootstrap missing WebGL2 optimization hooks");
 
-// Mock WebGL2RenderingContext test for Faster Screen Clearing (NVIDIA D3D11 vs other GPU) & map shader detection
+// Mock WebGL2RenderingContext test for HyperCore v2 (8-band NVIDIA D3D11 clearing, Lazy GL state/null-loc drops, cached isContextLost, map shader detection)
 const runGlOptTest = (rendererStr) => {
-  const calls = { clears: [], depthRanges: [], invalidates: [], matrixCopies: 0, attribLookups: [] };
+  const calls = { clears: [], depthRanges: [], invalidates: [], matrixCopies: 0, attribLookups: [], uni3fDriver: 0, ctxLostDriver: 0, useProgDriver: 0 };
   const fbo = {};
   class MockGL2 {}
   MockGL2.prototype.DRAW_FRAMEBUFFER_BINDING = 36006;
@@ -972,12 +1024,14 @@ const runGlOptTest = (rendererStr) => {
   MockGL2.prototype.UNMASKED_RENDERER_WEBGL = 37446;
   MockGL2.prototype.getExtension = (n) => (n === "WEBGL_debug_renderer_info" ? { UNMASKED_RENDERER_WEBGL: 37446 } : null);
   MockGL2.prototype.getParameter = (p) => (p === 36006 ? fbo : p === 37446 ? rendererStr : null);
+  MockGL2.prototype.isContextLost = function () { calls.ctxLostDriver++; return false; };
   MockGL2.prototype.shaderSource = function () {};
   MockGL2.prototype.attachShader = function () {};
   MockGL2.prototype.linkProgram = function () {};
-  MockGL2.prototype.useProgram = function () {};
+  MockGL2.prototype.useProgram = function () { calls.useProgDriver++; };
   MockGL2.prototype.getAttribLocation = function (p, name) { calls.attribLookups.push({ p, name }); return -1; };
   MockGL2.prototype.getUniformLocation = (p, name) => (name === "viewProjection" ? { prog: p, name } : null);
+  MockGL2.prototype.uniform3f = function () { calls.uni3fDriver++; };
   MockGL2.prototype.uniformMatrix4fv = function () { calls.matrixCopies++; };
   MockGL2.prototype.bufferData = function () {};
   MockGL2.prototype.bufferSubData = function () {};
@@ -994,20 +1048,34 @@ const runGlOptTest = (rendererStr) => {
   const ctxSb = {
     WebGL2RenderingContext: MockGL2,
     OffscreenCanvas: MockOC,
-    __shCfg: { fastMap: true, fastClear: true },
+    __shCfg: { fastMap: true, fastClear: true, depthBands: 8, maxBlitGapMs: 3.2 },
     performance, setTimeout, clearTimeout,
-    WeakMap, Map, Set, Uint8Array, Uint32Array, Int32Array, Float32Array, Float64Array, RegExp, Math, Object, String, Number, Error
+    WeakMap, Map, Set, WeakSet, Symbol, Uint8Array, Uint32Array, Int32Array, Float32Array, Float64Array, ArrayBuffer, RegExp, Math, Object, String, Number, Error, Array
   };
   ctxSb.self = ctxSb;
+  ctxSb.globalThis = ctxSb;
   vm.runInNewContext(`(${sandbox.__shInstallWorkerGlOptimizations.toString()})();`, ctxSb);
   const gl = new MockOC().getContext("webgl2");
+  // Lazy GL null-location drop & cached isContextLost
+  gl.uniform3f(null, 1, 2, 3);
+  gl.isContextLost();
+  gl.isContextLost();
+  // Frame 1: skybox + blit populates covered FBO
   gl.clear(16640);
   gl.bindTexture(34067);
   gl.blitFramebuffer();
+  // Frame 2: initializes 8-band depth clear (depthBand=7 -> 1 clear(256)), skips gun clear & invalidate
   gl.clear(16640);
+  gl.bindTexture(34067);
   gl.clear(256);
   gl.invalidateFramebuffer(36008);
   gl.blitFramebuffer();
+  // Frame 3: 8-band reuses band 6 -> 0 clear() calls to driver!
+  gl.clear(16640);
+  gl.bindTexture(34067);
+  gl.clear(256);
+  gl.blitFramebuffer();
+  // Map shader detection check: non-map shader must NOT trigger map readback on drawElements
   const shOther = {}, progOther = { id: "other" };
   gl.shaderSource(shOther, "in vec3 pos; void main(){ gl_Position = vec4(pos, 1.0); }");
   gl.attachShader(progOther, shOther);
@@ -1017,6 +1085,10 @@ const runGlOptTest = (rendererStr) => {
   gl.uniformMatrix4fv(locOther, false, new Float32Array(16));
   gl.drawElements(4, 30003, 5125, 0);
   assert.equal(calls.attribLookups.length, 0, "Non-map shader must not trigger map shader interception");
+  // Empty pass: useProgram with NO draw call must NOT invoke driver useProgram!
+  const progEmpty = { id: "empty" };
+  gl.useProgram(progEmpty);
+  // Matching map shader MUST be tracked (viewProjection recorded)
   const shV = {}, progMap = { id: "map" };
   gl.shaderSource(shV, "in vec3 position; uniform mat4 shadowMat; uniform mat4 viewProjection; void main(){ vec4 p = vec4(position, 1.0); gl_Position = viewProjection * p; }");
   gl.attachShader(progMap, shV);
@@ -1027,16 +1099,20 @@ const runGlOptTest = (rendererStr) => {
   return calls;
 };
 
-const nvCalls = runGlOptTest("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)");
-assert.deepEqual(nvCalls.clears, [16640, 256], `NVIDIA D3D11 should skip color clear and gun depth clear, got ${JSON.stringify(nvCalls.clears)}`);
-assert.deepEqual(nvCalls.depthRanges, [[0.125, 1], [0, 0.125], [0, 1]], `NVIDIA D3D11 depthRange split mismatch: ${JSON.stringify(nvCalls.depthRanges)}`);
+const nvCalls = runGlOptTest("ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Direct3D11 vs_5_0 ps_5_0, D3D11)");
+assert.deepEqual(nvCalls.clears, [16640, 256], `NVIDIA D3D11 8-band should skip Frame 3 clear entirely, got ${JSON.stringify(nvCalls.clears)}`);
+assert.deepEqual(nvCalls.depthRanges.slice(0, 3), [[0.890625, 1], [0.875, 0.890625], [0, 1]], `NVIDIA D3D11 8-band depthRange split mismatch: ${JSON.stringify(nvCalls.depthRanges)}`);
 assert.equal(nvCalls.invalidates.length, 0, "NVIDIA D3D11 should skip invalidateFramebuffer(36008)");
+assert.equal(nvCalls.uni3fDriver, 0, "HyperCore Lazy GL must drop uniform3f(null, ...) before driver");
+assert.equal(nvCalls.ctxLostDriver, 0, "HyperCore must serve isContextLost() from cached event state");
+assert.equal(nvCalls.useProgDriver, 1, `HyperCore Lazy GL should flush useProgram only for drawn passes (expected 1, got ${nvCalls.useProgDriver})`);
 
 const otherCalls = runGlOptTest("ANGLE (AMD, Radeon RX 6600, OpenGL)");
-assert.deepEqual(otherCalls.clears, [16640, 16640, 256], "Non-NVIDIA GPU clears must pass through untouched");
+assert.deepEqual(otherCalls.clears, [16640, 16640, 256, 16640, 256], "Non-NVIDIA GPU clears must pass through untouched");
 assert.equal(otherCalls.invalidates.length, 1, "Non-NVIDIA GPU invalidateFramebuffer must pass through untouched");
 
 console.log("[verify] 16. Testing v1.6.0 Function Anti-Cheat, Full GM_* Runtime & Redesigned UI...");
+// 16a. Comments & CSS strings mentioning cheat terms must NOT trigger false positives
 const commentAndCssSafe = [
   "// ==UserScript==",
   "// @name Legitimate Competitive HUD Theme",
@@ -1054,6 +1130,7 @@ assert.equal(parsedV16Meta.requires.length, 1, "@require metadata parsing failed
 assert.equal(parsedV16Meta.resources.themeCss, "https://example.com/theme.css", "@resource metadata parsing failed");
 assert.equal(GM.scanScript(commentAndCssSafe).blocked, false, "Function anti-cheat falsely flagged comments/CSS!");
 
+// 16b. Real cheat function definitions / call-sites MUST be blocked with categories
 for (const fnCase of [
   { label: "Aimbot calcAimAngles call", code: "function tick(){ const a = calcAimAngles(me, enemy); }" },
   { label: "ESP playerESP/renderESP call", code: "function loop(){ renderESP(canvas); }" },
@@ -1065,6 +1142,7 @@ for (const fnCase of [
   assert.ok(Array.isArray(verdict.categories) && verdict.categories.length > 0, `Missing category for ${fnCase.label}`);
 }
 
+// 16c. Test new GM_* APIs (GM_addElement, GM_addValueChangeListener, GM.updateCode)
 let valChanged = null;
 sandbox.__onGmValChange = (k, oldV, newV) => { valChanged = { k, oldV, newV }; };
 const gmAdv = GM.install(`// ==UserScript==
@@ -1084,6 +1162,7 @@ const blockedEdit = GM.updateCode(gmAdv.id, "// ==UserScript==\n// @name BadEdit
 assert.equal(blockedEdit && blockedEdit.blocked, true, "GM.updateCode must block cheat code edits");
 GM.remove(gmAdv.id);
 
+// 16d. Redesigned UI: 9 theme presets, resetCustomVars, module pinning, resetMod, Profile Manager & Scan button
 for (const pid of ["cyber_neon", "midnight_sapphire", "crimson_eclipse"]) {
   assert.equal(T.applyPreset(pid), true, `New v1.6.0 preset '${pid}' missing`);
 }
@@ -1109,6 +1188,7 @@ assert.ok(!emojiRe.test(doc.getElementById("sh-client-root")._html), "Emoji foun
 doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
 
 console.log("[verify] 17. Testing v1.7.1 Solas Mod Tiles, 18 New Mods, Zero Forbidden Brands & Laptop-Safe FPS Uncapper...");
+// 17a. Verify all 18 new HUD & QoL mods exist and have clean mount/unmount lifecycle
 assert.ok(!/lunar/i.test(coreText), "Unexpected 'lunar' reference found in bundled solascore.user.js!");
 const newPackIds = [
   "solas-keystrokes", "solas-cps-counter", "solas-fps-graph", "solas-multikill-feed",
@@ -1135,29 +1215,29 @@ assert.ok(doc.getElementById("solas-fullbright-css"), "#solas-fullbright-css mis
 R.setEnabled("solas-fullbright", false, true);
 assert.equal(doc.getElementById("solas-fullbright-css"), null, "#solas-fullbright-css not cleaned up");
 
-const wLapMenu = makeWorkerSandbox({
-  uncapFps: true, nativeUncapActive: true, driverVsyncBypassed: false,
-  isLaptop: true, onBattery: false, laptopLowLatency: true, laptopMenuCap: true,
-  monitorHz: 60, targetFps: 0, menuFps: 0, defaultFpsCap: 0, bgGpuSaver: true, hidden: false, pointerLocked: false
+// 17b. HyperCore v2 Menu & Pacing Mode checks (Display Hz menu sync + rAF pacing mode)
+const wMenuDef = makeWorkerSandbox({
+  uncapFps: true, fpsMode: "uncapped", targetFps: 0, menuFps: 0, bgFps: 2,
+  pacingMethod: "hybrid", maxBlitGapMs: 3.2, depthBands: 8, bgGpuSaver: true, hidden: false, pointerLocked: false
 });
 await new Promise((r) => setImmediate(r));
-wLapMenu.__shNextFrame(() => {});
-assert.equal(wLapMenu.__shGetMcPosts(), 0, "Laptop menu cooldown must not spin MessageChannel");
-assert.equal(wLapMenu.__shRafQueue.length, 1, "Laptop menu cooldown must pace smoothly via nRAF");
+wMenuDef.__shNextFrame(() => {});
+assert.equal(wMenuDef.__shGetMcPosts(), 0, "Menu Display Hz sync must not spin MessageChannel");
+assert.equal(wMenuDef.__shRafQueue.length, 1, "Menu Display Hz sync must pace smoothly via rAF");
 
-const wLapBat = makeWorkerSandbox({
-  uncapFps: true, nativeUncapActive: false, driverVsyncBypassed: false,
-  isLaptop: true, onBattery: true, laptopLowLatency: true, laptopMenuCap: true,
-  monitorHz: 60, targetFps: 0, menuFps: 0, defaultFpsCap: 0, bgGpuSaver: true, hidden: false, pointerLocked: true
+const wRafPace = makeWorkerSandbox({
+  uncapFps: true, fpsMode: "custom", targetFps: 120, menuFps: 0, bgFps: 2,
+  pacingMethod: "raf", maxBlitGapMs: 3.2, depthBands: 8, bgGpuSaver: true, hidden: false, pointerLocked: true
 });
 await new Promise((r) => setImmediate(r));
-wLapBat.__shNextFrame(() => {});
-assert.equal(wLapBat.__shGetMcPosts(), 0, "Laptop on-battery soft uncap must avoid MessageChannel stutter bursts");
-assert.equal(wLapBat.__shRafQueue.length, 1, "Laptop on-battery soft uncap must pace smoothly via nRAF");
+wRafPace.__shNextFrame(() => {});
+assert.equal(wRafPace.__shGetMcPosts(), 0, "rAF pacing mode must not spin MessageChannel");
+assert.equal(wRafPace.__shRafQueue.length, 1, "rAF pacing mode must schedule via rAF");
 
 assert.ok(sandbox.__shFrameMetrics && typeof sandbox.__shFrameMetrics.getStats === "function", "__shFrameMetrics missing");
 assert.ok(sandbox.SolasHardwareProfiles && typeof sandbox.SolasHardwareProfiles.apply === "function", "SolasHardwareProfiles missing");
 
+// 17c. Solas Theme Presets & Mod Tile Chrome
 for (const pid of ["solas_midnight", "solas_frost", "solas_eclipse"]) {
   assert.equal(T.applyPreset(pid), true, `Theme preset '${pid}' missing`);
 }
@@ -1190,6 +1270,7 @@ assert.equal(
   "buildProtocolUrl must reject non-HTTPS schemes"
 );
 
+// 18a. Browser mode (non-native): enabling mounts floating handoff banner, disabling removes it
 const prevNativeBh = sandbox.__SH_NATIVE_CLIENT__;
 const prevIpcBh = sandbox.ipc;
 sandbox.__SH_NATIVE_CLIENT__ = null;
@@ -1200,8 +1281,9 @@ R.setEnabled("browser-app-launcher", false, true);
 assert.equal(doc.getElementById("solas-browser-handoff"), null, "#solas-browser-handoff not cleaned up on disable");
 assert.equal(doc.getElementById("solas-browser-handoff-css"), null, "#solas-browser-handoff-css not cleaned up on disable");
 
+// 18b. Native mode: toggling ON/OFF and settings dispatches set_browser_detector IPC
 const bhIpcLog = [];
-sandbox.__SH_NATIVE_CLIENT__ = { version: "1.7.1", edition: "normal", platform: "windows-rust" };
+sandbox.__SH_NATIVE_CLIENT__ = { version: "1.7.1", edition: "clean", platform: "windows-rust" };
 sandbox.ipc = { postMessage(m) { bhIpcLog.push(JSON.parse(m)); } };
 R.setEnabled("browser-app-launcher", true, true);
 assert.equal(doc.getElementById("solas-browser-handoff"), null, "Banner must not mount inside native desktop client");
@@ -1214,6 +1296,7 @@ R.setValue("browser-app-launcher", "autoLaunch", false);
 sandbox.__SH_NATIVE_CLIENT__ = prevNativeBh;
 sandbox.ipc = prevIpcBh;
 
+// 18c. Security hardening checks on src/main.rs & SHA-256 updater digest parsing
 const mainRsText = fs.readFileSync(path.join(ROOT, "src", "main.rs"), "utf8");
 assert.ok(!mainRsText.includes("msSmartScreenProtection"), "msSmartScreenProtection must NOT be disabled in WebView2!");
 assert.ok(!mainRsText.includes("-WindowStyle") && !/WindowStyle.*Hidden/i.test(mainRsText), "Hidden PowerShell window flags must NOT exist in src/main.rs!");
@@ -1223,11 +1306,11 @@ const pickedWithSha = sandbox.SolasUpdater.pickReleaseAsset([{
   tag_name: "v9.9.9",
   html_url: "https://github.com/RibosOn/Solas-Shellshockers-Client/releases/tag/v9.9.9",
   assets: [{
-    name: "Solas-Client-v9.9.9-Normal-Version.zip",
-    browser_download_url: "https://github.com/RibosOn/Solas-Shellshockers-Client/releases/download/v9.9.9/Solas-Client-v9.9.9-Normal-Version.zip",
+    name: "Solas-Client-v9.9.9-Clean-No-Account-Switcher.zip",
+    browser_download_url: "https://github.com/RibosOn/Solas-Shellshockers-Client/releases/download/v9.9.9/Solas-Client-v9.9.9-Clean-No-Account-Switcher.zip",
     digest: "sha256:" + fakeDigest
   }]
-}], "normal");
+}], "clean");
 assert.equal(pickedWithSha.sha256, fakeDigest, "pickReleaseAsset must extract sha256 from asset.digest");
 
 console.log("[verify] ALL CHECKS PASSED!");

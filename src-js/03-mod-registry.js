@@ -278,7 +278,7 @@ window.ShellHelperRegistry = (function () {
     if (!hudEl || !hudEl.isConnected) {
       hudEl = document.createElement("div");
       hudEl.id = "sh-active-arraylist";
-      hudEl.style.cssText = "position:fixed;top:12px;left:12px;z-index:2147483000;display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;";
+      hudEl.style.cssText = "position:fixed;top:12px;left:12px;z-index:2147483000;display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none;contain:layout style;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;";
       document.body.appendChild(hudEl);
     }
     const active = mods
@@ -288,7 +288,7 @@ window.ShellHelperRegistry = (function () {
     if (hudEl.style.display === "none") return;
     hudEl.innerHTML = active.slice(0, 12).map((m) => {
       const bindTag = m.bind ? `<span style="margin-left:6px;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,0.07);color:var(--solas-muted,#9a9aa6);font-family:'JetBrains Mono',Consolas,monospace;font-size:9.5px;font-weight:500;">${formatKeyCode(m.bind)}</span>` : "";
-      return `<div style="display:inline-flex;align-items:center;background:var(--solas-bg,rgba(10,11,15,0.82));border:1px solid var(--solas-border,rgba(255,255,255,0.09));border-left:2.5px solid var(--solas-accent,#ededf0);color:var(--solas-text,#ededf0);padding:3px 9px 3px 8px;border-radius:3px 7px 7px 3px;font-size:11px;font-weight:600;letter-spacing:0.01em;box-shadow:0 6px 18px rgba(0,0,0,0.34);backdrop-filter:blur(10px);width:fit-content;"><span>${m.name}</span>${bindTag}</div>`;
+      return `<div style="display:inline-flex;align-items:center;background:var(--solas-bg,rgba(10,11,15,0.88));border:1px solid var(--solas-border,rgba(255,255,255,0.1));border-left:2.5px solid var(--solas-accent,#ededf0);color:var(--solas-text,#ededf0);padding:3px 9px 3px 8px;border-radius:3px 7px 7px 3px;font-size:11px;font-weight:600;letter-spacing:0.01em;box-shadow:0 4px 12px rgba(0,0,0,0.34);width:fit-content;"><span>${m.name}</span>${bindTag}</div>`;
     }).join("");
   }
 

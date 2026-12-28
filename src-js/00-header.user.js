@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      1.7.2
-// @description  Solas Client core mod for Shell Shockers: Right-Shift GUI, Theme Studio & Uploader, built-in Tampermonkey userscript engine with Anti-Cheat, FPS/GPU/Audio optimizer, Lanrad Stats Mod v3.0, Crosshair Pro, Loadout Saver, Friends Chat, Motion Blur, Skin Visualizer, Item Organizer, Account Switcher, and Fun Tools.
+// @version      2.0.0
+// @description  Solas Client v2 HyperCore for Shell Shockers: Thorium AVX2 native host, Lazy WebGL2 & BVH engine, precision customizable FPS limiters, Right-Shift Studio, Theme Uploader, Tampermonkey GM_* runtime with Anti-Cheat, Lanrad Stats, Crosshair Pro, Loadout Saver, Account Switcher, Friends Chat, and Spotify.
 // @author       Lanrad
 // @license      MIT
 // @match        *://*.shellshock.io/*

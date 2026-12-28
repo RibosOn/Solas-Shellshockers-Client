@@ -34,87 +34,375 @@
     }
   });
 
+  function syncFpsLimiterState(mod, syncNative) {
+    const m = mod || R.getMod("uncap-fps");
+    const vals = (m && m.values) || {};
+    const S = window.__shPerfState;
+    const defCap = Math.max(0, Math.min(360, Math.round(Number(vals.defaultFpsCap) || 0)));
+    const target = Math.max(0, Math.min(2000, Math.round(Number(vals.targetFps) || 0)));
+    const menuRaw = Number(vals.menuFps);
+    const menuCap = Number.isFinite(menuRaw) ? Math.max(-1, Math.min(2000, Math.round(menuRaw))) : 0;
+    const bgRaw = Number(vals.bgFps);
+    const bgCap = Number.isFinite(bgRaw) ? Math.max(0, Math.min(240, Math.round(bgRaw))) : 2;
+    const pacing = vals.pacingMethod === "accumulator" || vals.pacingMethod === "raf" ? vals.pacingMethod : "hybrid";
+    const gapRaw = Number(vals.maxBlitGapMs);
+    const maxGap = Number.isFinite(gapRaw) ? gapRaw : 3.9;
+    const bandsRaw = Number(vals.depthBands);
+    const bands = bandsRaw === 1 || bandsRaw === 16 ? bandsRaw : 8;
+    const reqMode = String(vals.fpsMode || "uncapped");
+
+    S.defaultFpsCap = defCap;
+    S.targetFps = target;
+    S.menuFps = menuCap;
+    S.bgFps = bgCap;
+    S.pacingMethod = pacing;
+    S.maxBlitGapMs = maxGap;
+    S.depthBands = bands;
+    S.steadyFrames = !!vals.steadyFrames;
+    S.laptopLowLatency = vals.laptopLowLatency !== false;
+    S.laptopMenuCap = !!vals.laptopMenuCap;
+
+    if (m && m.enabled) {
+      S.uncapFps = reqMode !== "display";
+      if (reqMode === "custom" || reqMode === "display" || reqMode === "controlled" || reqMode === "uncapped") {
+        S.fpsMode = reqMode;
+      } else {
+        S.fpsMode = target >= 15 ? "custom" : "uncapped";
+      }
+    } else {
+      S.uncapFps = false;
+      S.fpsMode = "display";
+    }
+    window.__shSyncRustWorker && window.__shSyncRustWorker();
+    if (syncNative) syncNativeUncap(!!(m && m.enabled && S.fpsMode !== "display"));
+    refreshHyperCorePanelLive();
+  }
+
+  function refreshHyperCorePanelLive() {
+    if (typeof document === "undefined" || !guiOpen) return;
+    const S = window.__shPerfState;
+    const m = R.getMod("uncap-fps");
+    const wt = S.workerTelemetry;
+    const bar = document.getElementById("sh-hc-telemetry-bar");
+    if (bar) {
+      const fpsTxt = wt && wt.fps > 0 ? String(wt.fps) : (window.__shState && window.__shState.liveFps > 0 ? String(Math.round(window.__shState.liveFps)) : "--");
+      const low1Txt = wt && wt.low1 > 0 ? String(wt.low1) : "--";
+      const low01Txt = wt && wt.low01 > 0 ? String(wt.low01) : "--";
+      const msTxt = wt && wt.avgMs > 0 ? wt.avgMs.toFixed(2) + "ms" : "--";
+      const gapTxt = wt && wt.avgBlitGapMs > 0 ? wt.avgBlitGapMs.toFixed(2) + "ms" : "--";
+      const depthTxt = wt && wt.depth ? "Q" + wt.depth : "Q2";
+      const savedTxt = wt && wt.glSaved > 0 ? (wt.glSaved > 9999 ? (wt.glSaved / 1000).toFixed(1) + "k" : String(wt.glSaved)) : "0";
+      bar.innerHTML = `
+        <div class="sh-hc-stat"><span>RENDER FPS</span><b>${fpsTxt}</b></div>
+        <div class="sh-hc-stat"><span>1% LOW</span><b>${low1Txt}</b></div>
+        <div class="sh-hc-stat"><span>0.1% LOW</span><b>${low01Txt}</b></div>
+        <div class="sh-hc-stat"><span>FRAME</span><b>${msTxt}</b></div>
+        <div class="sh-hc-stat"><span>CANVAS GAP</span><b>${gapTxt}</b></div>
+        <div class="sh-hc-stat"><span>GL SAVED</span><b>${savedTxt} (${depthTxt})</b></div>
+      `;
+    }
+    const modeLbl = document.getElementById("sh-hc-active-lbl");
+    if (modeLbl && m) {
+      const hz = window.__shEffectiveMonitorHz ? window.__shEffectiveMonitorHz() : 0;
+      const effMode = m.enabled ? S.fpsMode : "display";
+      let desc = "";
+      if (effMode === "uncapped" && S.targetFps === 0) desc = `Uncapped Turbo (Unlimited, ${S.depthBands}-Band Hi-Z, ${S.maxBlitGapMs > 0 ? S.maxBlitGapMs + "ms Heartbeat" : "Classic Present"})`;
+      else if (effMode === "custom" || (effMode === "uncapped" && S.targetFps >= 15)) desc = `Custom FPS Cap (${S.targetFps} FPS In-Game · ${S.pacingMethod.toUpperCase()})`;
+      else if (effMode === "controlled") desc = `Controlled Low-Latency (1-Frame Queue${S.targetFps >= 15 ? ", " + S.targetFps + " FPS Cap" : ""})`;
+      else desc = S.defaultFpsCap >= 30 ? `Capped (${S.defaultFpsCap} FPS Fallback)` : `Display Sync (${hz >= 30 ? hz + " Hz" : "VSync"}${S.steadyFrames ? " + Steady Frames" : ""})`;
+      const menuStr = S.menuFps < 0 ? "Uncapped" : S.menuFps >= 15 ? S.menuFps + " FPS" : "Display Hz";
+      const bgStr = S.bgFps > 0 ? S.bgFps + " FPS" : "Unthrottled";
+      modeLbl.textContent = `${desc}  |  Menu: ${menuStr}  |  BG: ${bgStr}`;
+    }
+    const customInp = document.getElementById("sh-fps-custom-inp");
+    if (customInp && document.activeElement !== customInp) {
+      customInp.value = String(S.targetFps || 0);
+    }
+    document.querySelectorAll("[data-fps-preset]").forEach((btn) => {
+      const p = Number(btn.getAttribute("data-fps-preset"));
+      const isAct = m && m.enabled && ((p === 0 && S.fpsMode === "uncapped" && S.targetFps === 0) || (p > 0 && S.fpsMode === "custom" && S.targetFps === p));
+      btn.classList.toggle("sh-btn-gold", !!isAct);
+    });
+    document.querySelectorAll("[data-menu-preset]").forEach((btn) => {
+      const p = Number(btn.getAttribute("data-menu-preset"));
+      btn.classList.toggle("sh-btn-gold", Number(S.menuFps) === p);
+    });
+  }
+
+  document.addEventListener("solas:telemetry", refreshHyperCorePanelLive);
+
+  window.SolasFpsLimiter = {
+    PRESETS: [0, 60, 120, 144, 165, 240, 300, 360, 480, 500, 1000],
+    MENU_PRESETS: [0, 30, 60, 90, 120, 144, 240, -1],
+    getState() {
+      const S = window.__shPerfState;
+      const m = R.getMod("uncap-fps");
+      return {
+        enabled: !!(m && m.enabled),
+        fpsMode: S.fpsMode,
+        targetFps: S.targetFps,
+        menuFps: S.menuFps,
+        bgFps: S.bgFps,
+        pacingMethod: S.pacingMethod,
+        maxBlitGapMs: S.maxBlitGapMs,
+        depthBands: S.depthBands,
+        steadyFrames: S.steadyFrames,
+        defaultFpsCap: S.defaultFpsCap,
+        telemetry: S.workerTelemetry,
+        engine: (window.__SH_NATIVE_CLIENT__ && window.__SH_NATIVE_CLIENT__.engineName) || "Browser"
+      };
+    },
+    setMode(mode) {
+      const valid = ["uncapped", "custom", "display", "controlled"].includes(mode) ? mode : "uncapped";
+      if (!R.getMod("uncap-fps").enabled && valid !== "display") R.setEnabled("uncap-fps", true, true);
+      R.setValue("uncap-fps", "fpsMode", valid);
+      if (valid === "uncapped") R.setValue("uncap-fps", "targetFps", 0);
+      syncFpsLimiterState(R.getMod("uncap-fps"), true);
+      return this.getState();
+    },
+    setInGameCap(fps) {
+      const n = Math.max(0, Math.min(2000, Math.round(Number(fps) || 0)));
+      if (!R.getMod("uncap-fps").enabled) R.setEnabled("uncap-fps", true, true);
+      if (n === 0) {
+        R.setValue("uncap-fps", "fpsMode", "uncapped");
+        R.setValue("uncap-fps", "targetFps", 0);
+      } else {
+        const clamped = Math.max(15, n);
+        R.setValue("uncap-fps", "fpsMode", "custom");
+        R.setValue("uncap-fps", "targetFps", clamped);
+      }
+      syncFpsLimiterState(R.getMod("uncap-fps"), true);
+      return this.getState();
+    },
+    setMenuCap(fps) {
+      const raw = Math.round(Number(fps) || 0);
+      const val = raw < 0 ? -1 : raw === 0 ? 0 : Math.max(15, Math.min(2000, raw));
+      R.setValue("uncap-fps", "menuFps", val);
+      syncFpsLimiterState(R.getMod("uncap-fps"), false);
+      return this.getState();
+    },
+    setBgCap(fps) {
+      const val = Math.max(0, Math.min(240, Math.round(Number(fps) || 0)));
+      R.setValue("uncap-fps", "bgFps", String(val));
+      syncFpsLimiterState(R.getMod("uncap-fps"), false);
+      return this.getState();
+    },
+    setPacing(method) {
+      const valid = method === "accumulator" || method === "raf" ? method : "hybrid";
+      R.setValue("uncap-fps", "pacingMethod", valid);
+      syncFpsLimiterState(R.getMod("uncap-fps"), false);
+      return this.getState();
+    },
+    setPresentCadence(ms) {
+      const n = Number(ms);
+      const val = Number.isFinite(n) ? String(n) : "3.9";
+      R.setValue("uncap-fps", "maxBlitGapMs", val);
+      syncFpsLimiterState(R.getMod("uncap-fps"), false);
+      return this.getState();
+    },
+    setDepthBands(bands) {
+      const b = Number(bands);
+      const val = (b === 1 || b === 16) ? String(b) : "8";
+      R.setValue("uncap-fps", "depthBands", val);
+      syncFpsLimiterState(R.getMod("uncap-fps"), false);
+      return this.getState();
+    }
+  };
+
   R.registerMod({
     id: "uncap-fps",
     section: "performance",
-    name: "Uncap FPS & Frame Pacer",
-    description: "Laptop-safe FPS uncapper: matches monitor refresh rate when off; when on, uses 1ms Windows timer precision + adaptive anti-lag pacing so laptops stay smooth with zero input lag.",
-    defaultEnabled: false,
+    name: "HyperCore FPS Limiter & Engine Studio",
+    description: "Zero-overhead uncapped WebGL2 turbo engine with 1-click & custom exact FPS limiters (In-Game, Menu, Background), selectable frame-pacing methods, smart canvas cadence, and fast browser engine switcher.",
+    defaultEnabled: true,
     defaultBind: "",
     settings: [
-      { key: "defaultFpsCap", label: "Capped Limit When Off (0 = Auto Monitor Hz)", type: "range", min: 0, max: 360, step: 15, def: 0 },
-      { key: "targetFps", label: "Uncapped Target FPS (0 = Unlimited)", type: "range", min: 0, max: 500, step: 10, def: 0 },
-      { key: "menuFps", label: "Menu FPS Cap (0 = Auto Laptop Cooldown)", type: "range", min: 0, max: 240, step: 15, def: 0 },
-      { key: "laptopLowLatency", label: "Laptop Anti-Lag Adaptive Pacing", type: "bool", def: true },
-      { key: "laptopMenuCap", label: "Auto Menu FPS Cap on Laptops (Cool Thermals)", type: "bool", def: true }
+      {
+        key: "fpsMode",
+        label: "In-Game FPS Limiter Mode",
+        type: "select",
+        options: [
+          { v: "uncapped", l: "Uncapped Turbo (Unlimited FPS, Zero Limiter Cost)" },
+          { v: "custom", l: "Custom FPS Limit (Exact Target Cap)" },
+          { v: "controlled", l: "Controlled Low-Latency (1-Frame GPU Queue)" },
+          { v: "display", l: "Display Sync (Monitor Refresh / VSync)" }
+        ],
+        def: "uncapped"
+      },
+      { key: "targetFps", label: "In-Game FPS Limit (0 = Unlimited, up to 2000 via Custom Input)", type: "range", min: 0, max: 1000, step: 5, def: 0 },
+      { key: "menuFps", label: "Menu / Lobby FPS Cap (0 = Display Hz, -1 = Uncapped)", type: "range", min: -1, max: 360, step: 15, def: 0 },
+      {
+        key: "bgFps",
+        label: "Background / Minimized FPS Cap",
+        type: "select",
+        options: [
+          { v: "2", l: "2 FPS (Eco ~0% GPU)" },
+          { v: "15", l: "15 FPS (Low Power)" },
+          { v: "30", l: "30 FPS" },
+          { v: "60", l: "60 FPS" },
+          { v: "0", l: "Unthrottled" }
+        ],
+        def: "2"
+      },
+      {
+        key: "pacingMethod",
+        label: "Frame Pacing Method (Custom Caps)",
+        type: "select",
+        options: [
+          { v: "hybrid", l: "Hybrid Sleep + Spin (Exact Target, Min Latency)" },
+          { v: "accumulator", l: "Drift-Free Accumulator (Low CPU, Zero Spin)" },
+          { v: "raf", l: "Display rAF / VSync Paced" }
+        ],
+        def: "hybrid"
+      },
+      {
+        key: "maxBlitGapMs",
+        label: "Canvas Presentation Cadence",
+        type: "select",
+        options: [
+          { v: "3.9", l: "Smart Heartbeat 3.9 ms (Max FPS + Ultra-Low Gaps)" },
+          { v: "3.2", l: "Tight Heartbeat 3.2 ms" },
+          { v: "2", l: "Ultra-Responsive 2.0 ms" },
+          { v: "0", l: "Refresh-Sync Classic (Present on VSync)" },
+          { v: "-1", l: "Present Every Rendered Frame" }
+        ],
+        def: "3.9"
+      },
+      {
+        key: "depthBands",
+        label: "NVIDIA D3D11 Depth Clear Bands",
+        type: "select",
+        options: [
+          { v: "8", l: "8-Band Hi-Z Optimal (Fastest)" },
+          { v: "16", l: "16-Band Extended" },
+          { v: "1", l: "1-Band Standard" }
+        ],
+        def: "8"
+      },
+      { key: "steadyFrames", label: "Steady Frames Anti-Judder (Display Sync Mode)", type: "bool", def: false },
+      { key: "defaultFpsCap", label: "Fallback Cap When Limiter Off (0 = Display Hz)", type: "range", min: 0, max: 360, step: 15, def: 0 }
     ],
-    onEnable(vals) {
-      window.__shPerfState.uncapFps = true;
-      window.__shPerfState.defaultFpsCap = Math.max(0, Math.min(360, Number(vals && vals.defaultFpsCap) || 0));
-      window.__shPerfState.targetFps = Number(vals && vals.targetFps) || 0;
-      window.__shPerfState.menuFps = Number(vals && vals.menuFps) || 0;
-      window.__shPerfState.laptopLowLatency = !vals || vals.laptopLowLatency !== false;
-      window.__shPerfState.laptopMenuCap = !vals || vals.laptopMenuCap !== false;
-      window.__shSyncRustWorker && window.__shSyncRustWorker();
-      syncNativeUncap(true);
+    onEnable() {
+      syncFpsLimiterState(R.getMod("uncap-fps"), true);
     },
-    onDisable(vals) {
-      const capVal = (vals && vals.defaultFpsCap !== undefined)
-        ? vals.defaultFpsCap
-        : (R.getMod("uncap-fps") && R.getMod("uncap-fps").values && R.getMod("uncap-fps").values.defaultFpsCap);
-      window.__shPerfState.uncapFps = false;
-      window.__shPerfState.defaultFpsCap = Math.max(0, Math.min(360, Number(capVal) || 0));
-      window.__shSyncRustWorker && window.__shSyncRustWorker();
-      syncNativeUncap(false);
+    onDisable() {
+      syncFpsLimiterState(R.getMod("uncap-fps"), true);
     },
     onSettingChange(k, v) {
-      if (k === "defaultFpsCap") {
-        window.__shPerfState.defaultFpsCap = Math.max(0, Math.min(360, Number(v) || 0));
-        window.__shSyncRustWorker && window.__shSyncRustWorker();
-        return;
+      const m = R.getMod("uncap-fps");
+      if (k === "targetFps") {
+        const n = Math.max(0, Math.min(2000, Math.round(Number(v) || 0)));
+        if (m && m.values) {
+          m.values.targetFps = n;
+          if (n >= 15 && m.values.fpsMode === "uncapped") m.values.fpsMode = "custom";
+          else if (n === 0 && m.values.fpsMode === "custom") m.values.fpsMode = "uncapped";
+        }
+      } else if (k === "fpsMode" && v === "uncapped" && m && m.values) {
+        m.values.targetFps = 0;
       }
-      if (k === "laptopLowLatency" || k === "laptopMenuCap") {
-        window.__shPerfState[k] = !!v;
-        window.__shSyncRustWorker && window.__shSyncRustWorker();
-        return;
-      }
-      window.__shPerfState[k] = Number(v) || 0;
-      window.__shSyncRustWorker && window.__shSyncRustWorker();
+      syncFpsLimiterState(m, k === "fpsMode");
     },
     renderCustomPanel(container, mod) {
       const info = document.createElement("div");
       info.className = "sh-subpanel";
       const S = window.__shPerfState;
+      const nat = window.__SH_NATIVE_CLIENT__;
       const hz = window.__shEffectiveMonitorHz ? window.__shEffectiveMonitorHz() : 0;
-      const man = Math.max(0, Math.min(360, Number(mod.values && mod.values.defaultFpsCap) || 0));
-      const hwTxt = S.isLaptop
-        ? (S.onBattery ? `Laptop (Battery${S.batteryPct <= 100 ? " " + S.batteryPct + "%" : ""})` : `Laptop (AC${S.batteryPct <= 100 ? " " + S.batteryPct + "%" : ""})`)
-        : "Desktop / AC";
-      const modeText = mod.enabled
-        ? (S.targetFps > 0
-            ? `Uncapped (Target ${S.targetFps} FPS, adaptive pacing)`
-            : (S.nativeUncapActive
-                ? (S.isLaptop && S.laptopLowLatency ? "Native Compositor Uncap (Laptop Anti-Lag)" : "Native Compositor Uncap")
-                : "Live Adaptive Soft Uncap (Click Relaunch below for native GPU uncap)"))
-        : (man >= 30 ? `Capped (${man} FPS manual override)` : `Auto Monitor Refresh Rate (${hz >= 30 ? hz + " Hz / " + hz + " FPS" : "Hardware VSync"})`);
-      const needsRelaunch = !!(window.__SH_NATIVE_CLIENT__ && mod.enabled !== S.nativeUncapActive);
+      const engineName = (nat && nat.engineName) || "Browser";
+      const gpuShort = (S.workerTelemetry && S.workerTelemetry.gpu)
+        ? String(S.workerTelemetry.gpu).replace(/^ANGLE\s*\([^,]+,\s*/i, "").replace(/\s*Direct3D.*$/i, "").slice(0, 42)
+        : "Detecting GPU...";
+      const inGamePresets = window.SolasFpsLimiter.PRESETS;
+      const menuPresets = window.SolasFpsLimiter.MENU_PRESETS;
+      const availEngines = (nat && Array.isArray(nat.availableEngines) && nat.availableEngines.length)
+        ? nat.availableEngines
+        : null;
+      const activeEngineId = (nat && nat.engine) || "auto";
+
       info.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:var(--solas-muted);flex-wrap:wrap;">
-          <span>Display: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${hz >= 30 ? hz + " Hz" : "VSync"}</strong></span>
-          <span>Power: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${hwTxt}</strong></span>
+        <div id="sh-hc-telemetry-bar" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px;margin-bottom:10px;"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--solas-muted);flex-wrap:wrap;margin-bottom:6px;">
+          <span>Engine: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${engineName}</strong></span>
+          <span>Display: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${hz >= 30 ? hz + " Hz" : "VSync"}</strong></span>
+          <span>GPU: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${gpuShort}</strong></span>
         </div>
-        <div style="margin-top:5px;font-size:11px;color:var(--solas-muted);">Active Mode: <span style="color:var(--solas-text);">${modeText}</span></div>
-        ${window.__SH_NATIVE_CLIENT__ ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="sh-btn sh-btn-xs ${needsRelaunch ? "sh-btn-gold" : ""}" id="sh-uncap-relaunch">${mod.enabled ? "Apply Native Uncap & Relaunch" : "Apply Capped Mode & Relaunch"}</button></div>` : ""}
+        <div id="sh-hc-active-lbl" style="font-size:11px;color:var(--solas-text);margin-bottom:9px;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);"></div>
+        <div style="font-size:10.5px;font-weight:600;color:var(--solas-muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">In-Game FPS Limit Presets &amp; Exact Target (Instant, Zero Restart)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
+          ${inGamePresets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-fps-preset="${p}">${p === 0 ? "Unlimited" : p}</button>`).join("")}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+          <span style="font-size:11px;color:var(--solas-muted);">Custom FPS (0 = Unlimited, 15-2000):</span>
+          <input type="number" id="sh-fps-custom-inp" class="sh-input" min="0" max="2000" step="1" value="${S.targetFps || 0}" style="width:90px;height:26px;font-family:'JetBrains Mono',monospace;">
+          <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-fps-custom-apply">Apply Limit</button>
+        </div>
+        <div style="font-size:10.5px;font-weight:600;color:var(--solas-muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">Menu / Lobby FPS Cap Presets</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:${availEngines ? "10px" : "2px"};">
+          ${menuPresets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-menu-preset="${p}">${p === 0 ? "Display Hz" : p < 0 ? "Unlimited" : p}</button>`).join("")}
+        </div>
+        ${availEngines ? `
+          <div style="padding-top:9px;border-top:1px solid var(--solas-border);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:var(--solas-muted);">Desktop Browser Engine:</span>
+            <select id="sh-hc-engine-sel" class="sh-input" style="height:26px;font-size:11px;">
+              <option value="auto" ${activeEngineId === "auto" ? "selected" : ""}>Auto (Fastest Detected)</option>
+              ${availEngines.map((eng) => `<option value="${eng.id}" ${activeEngineId === eng.id ? "selected" : ""}>${eng.name}${eng.available ? "" : " (Not Installed)"}</option>`).join("")}
+            </select>
+            <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-hc-engine-relaunch">Switch &amp; Relaunch</button>
+          </div>
+        ` : ""}
       `;
       container.appendChild(info);
-      const rlBtn = info.querySelector("#sh-uncap-relaunch");
-      if (rlBtn) {
-        rlBtn.onclick = () => {
+
+      info.querySelectorAll("[data-fps-preset]").forEach((btn) => {
+        btn.onclick = () => {
+          const val = Number(btn.getAttribute("data-fps-preset"));
+          window.SolasFpsLimiter.setInGameCap(val);
+          renderContent();
+        };
+      });
+
+      const applyCustom = () => {
+        const inp = info.querySelector("#sh-fps-custom-inp");
+        if (!inp) return;
+        const raw = Math.round(Number(inp.value) || 0);
+        if (raw > 0 && raw < 15) {
+          if (window.__shToast) window.__shToast("Enter 0 for Unlimited or 15-2000 for a custom FPS cap.", { type: "warn" });
+          return;
+        }
+        window.SolasFpsLimiter.setInGameCap(raw);
+        if (window.__shToast) {
+          window.__shToast(raw === 0 ? "FPS Limiter: Uncapped Turbo (Unlimited)" : `FPS Limiter: Locked to ${Math.min(2000, raw)} FPS`, { type: "ok" });
+        }
+        renderContent();
+      };
+      const applyBtn = info.querySelector("#sh-fps-custom-apply");
+      if (applyBtn) applyBtn.onclick = applyCustom;
+      const customInp = info.querySelector("#sh-fps-custom-inp");
+      if (customInp) {
+        customInp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") { e.preventDefault(); applyCustom(); }
+        });
+      }
+
+      info.querySelectorAll("[data-menu-preset]").forEach((btn) => {
+        btn.onclick = () => {
+          window.SolasFpsLimiter.setMenuCap(Number(btn.getAttribute("data-menu-preset")));
+          renderContent();
+        };
+      });
+
+      const engBtn = info.querySelector("#sh-hc-engine-relaunch");
+      const engSel = info.querySelector("#sh-hc-engine-sel");
+      if (engBtn && engSel) {
+        engBtn.onclick = () => {
+          const chosen = engSel.value || "auto";
           if (window.ipc && typeof window.ipc.postMessage === "function") {
-            window.ipc.postMessage(JSON.stringify({ cmd: "relaunch_client", enabled: !!mod.enabled }));
+            window.ipc.postMessage(JSON.stringify({ cmd: "relaunch_client", engine: chosen, enabled: !!mod.enabled }));
           }
         };
       }
+
+      refreshHyperCorePanelLive();
     }
   });
 
@@ -330,15 +618,14 @@
 
   let telemetry = loadTelemetryStore();
   let telemetryTimer = null;
-  let telemetryRafId = 0;
-  let telemetryRafFrames = 0;
-  let telemetryRafWindowStart = 0;
+  let telemetryDirty = false;
   let lastTickAt = 0;
   let lastSavedAt = 0;
   let activeMapSession = { mapName: "", lastActiveAt: 0 };
   let telemetryHudEl = null;
 
   function saveTelemetry() {
+    telemetryDirty = false;
     lastSavedAt = Date.now();
     if (window.__shLSWrite) {
       window.__shLSWrite(TELEMETRY_KEY, JSON.stringify(telemetry), "perf.telemetry");
@@ -392,26 +679,19 @@
   }
 
   function sampleLiveFps(now) {
+    const wt = window.__shPerfState && window.__shPerfState.workerTelemetry;
+    if (wt && wt.fps > 0 && wt.fps < 100000) return wt.fps;
     const S = window.__shState;
-    if (S && S.liveFps > 0 && now - S.lastFpsAt < 2500) return S.liveFps;
+    if (S && S.liveFps > 0 && S.liveFps < 100000 && now - S.lastFpsAt < 2500) return S.liveFps;
     if (typeof document !== "undefined") {
       const el = document.getElementById("FPS");
       if (el) {
         const v = parseFloat(el.textContent || "");
-        if (v > 0 && v < 5000) {
+        if (v > 0 && v < 100000) {
           return window.__shPerfState && window.__shPerfState.showMs ? (1000 / v) : v;
         }
       }
     }
-    const elapsed = now - telemetryRafWindowStart;
-    if (elapsed >= 350 && telemetryRafFrames > 0) {
-      const measured = (telemetryRafFrames * 1000) / elapsed;
-      telemetryRafFrames = 0;
-      telemetryRafWindowStart = now;
-      if (measured > 0 && measured < 5000) return measured;
-    }
-    telemetryRafFrames = 0;
-    telemetryRafWindowStart = now;
     return 0;
   }
 
@@ -439,7 +719,7 @@
     const now = Date.now();
     const safeDt = Math.max(0, Math.min(300000, Number(dtMs) || 0));
     if (safeDt > 0) telemetry.totalPlayMs += safeDt;
-    if (fps > 0 && fps < 5000) {
+    if (fps > 0 && fps < 100000) {
       telemetry.fpsSum += fps;
       telemetry.fpsSamples += 1;
     }
@@ -471,7 +751,7 @@
     if (!telemetryHudEl || !telemetryHudEl.isConnected) {
       telemetryHudEl = document.createElement("div");
       telemetryHudEl.id = "sh-telemetry-hud";
-      telemetryHudEl.style.cssText = "position:fixed;bottom:12px;left:12px;z-index:2147482999;padding:5px 10px;border-radius:8px;background:var(--solas-bg,rgba(11,11,13,0.86));border:1px solid var(--solas-border-hi,rgba(255,255,255,0.14));color:var(--solas-text,#ededf0);font-family:'JetBrains Mono',Consolas,monospace;font-size:10.5px;pointer-events:none;backdrop-filter:blur(10px);";
+      telemetryHudEl.style.cssText = "position:fixed;bottom:12px;left:12px;z-index:2147482999;padding:5px 10px;border-radius:8px;background:rgba(11,11,13,0.92);border:1px solid var(--solas-border-hi,rgba(255,255,255,0.14));color:var(--solas-text,#ededf0);font-family:'JetBrains Mono',Consolas,monospace;font-size:10.5px;pointer-events:none;contain:layout style;";
       document.body.appendChild(telemetryHudEl);
     }
     const sum = getTelemetrySummary();
@@ -489,6 +769,16 @@
     const dt = lastTickAt > 0 ? Math.min(2500, Math.max(0, now - lastTickAt)) : 1000;
     lastTickAt = now;
 
+    const locked = !!(typeof document !== "undefined" && document.pointerLockElement);
+    const showMini = !!(mod.values && mod.values.showMiniHud);
+    if (locked && !showMini && !guiOpen) {
+      const fps = sampleLiveFps(now);
+      const mapName = (window.__shState && window.__shState.mapName) || "";
+      recordTelemetrySlice({ fps, ping: 0, mapName, dtMs: dt, inGame: true });
+      telemetryDirty = true;
+      return;
+    }
+
     const { inGame, mapName } = detectActiveMatchAndMap();
     if (mod.values && mod.values.inMatchOnly && !inGame) return;
 
@@ -496,7 +786,8 @@
     const ping = sampleLivePing(inGame);
     recordTelemetrySlice({ fps, ping, mapName, dtMs: dt, inGame });
 
-    if (now - lastSavedAt >= 10000) saveTelemetry();
+    telemetryDirty = true;
+    if (now - lastSavedAt >= 15000 && !(typeof document !== "undefined" && document.pointerLockElement)) saveTelemetry();
     renderTelemetryMiniHud();
 
     const box = typeof document !== "undefined" ? document.getElementById("sh-telemetry-summary") : null;
@@ -506,20 +797,6 @@
   function startTelemetryLoop() {
     stopTelemetryLoop();
     lastTickAt = Date.now();
-    telemetryRafFrames = 0;
-    telemetryRafWindowStart = Date.now();
-
-    const rafFn = (window.__shNativeRAF && window.__shNativeRAF.request) || window.requestAnimationFrame;
-    const step = () => {
-      const m = R.getMod("playtime-telemetry");
-      if (!m || !m.enabled) {
-        telemetryRafId = 0;
-        return;
-      }
-      telemetryRafFrames++;
-      if (typeof rafFn === "function") telemetryRafId = rafFn(step);
-    };
-    if (typeof rafFn === "function") telemetryRafId = rafFn(step);
     telemetryTimer = setInterval(tickTelemetry, 1000);
     renderTelemetryMiniHud();
   }
@@ -528,11 +805,6 @@
     if (telemetryTimer) {
       clearInterval(telemetryTimer);
       telemetryTimer = null;
-    }
-    const cancelFn = (window.__shNativeRAF && window.__shNativeRAF.cancel) || window.cancelAnimationFrame;
-    if (telemetryRafId && typeof cancelFn === "function") {
-      try { cancelFn(telemetryRafId); } catch (_) {}
-      telemetryRafId = 0;
     }
     lastTickAt = 0;
     renderTelemetryMiniHud();
@@ -625,6 +897,11 @@
   };
 
   window.addEventListener("pagehide", saveTelemetry);
+  if (typeof document !== "undefined") {
+    document.addEventListener("pointerlockchange", () => {
+      if (!document.pointerLockElement && telemetryDirty) saveTelemetry();
+    });
+  }
 
   R.registerMod({
     id: "playtime-telemetry",
@@ -692,16 +969,56 @@
   R.registerMod({
     id: "disable-aa",
     section: "performance",
-    name: "Disable Anti-Aliasing",
-    description: "Forces WebGL2 antialias:false on the Rust renderer and minimizes AA overhead.",
+    name: "Anti-Aliasing Override (MSAA)",
+    description: "Overrides WebGL2 MSAA renderbuffer sample count (Off or 2x MSAA) for extra GPU headroom; leave off for default 4x MSAA.",
     defaultEnabled: false,
     defaultBind: "",
-    onEnable() {
-      window.__shPerfState.disableAA = true;
+    settings: [
+      {
+        key: "aaMode",
+        label: "MSAA Level When Enabled",
+        type: "select",
+        options: [
+          { v: "off", l: "Off (Max GPU FPS)" },
+          { v: "2x", l: "2x MSAA (Balanced)" }
+        ],
+        def: "off"
+      }
+    ],
+    onEnable(vals) {
+      const mode = vals && vals.aaMode === "2x" ? "2x" : "off";
+      window.__shPerfState.disableAA = mode === "off";
+      window.__shPerfState.aaMode = mode;
       window.__shSyncRustWorker && window.__shSyncRustWorker();
     },
     onDisable() {
       window.__shPerfState.disableAA = false;
+      window.__shPerfState.aaMode = "4x";
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    },
+    onSettingChange(k, v) {
+      if (k === "aaMode") {
+        const mode = v === "2x" ? "2x" : "off";
+        window.__shPerfState.disableAA = mode === "off";
+        window.__shPerfState.aaMode = mode;
+        window.__shSyncRustWorker && window.__shSyncRustWorker();
+      }
+    }
+  });
+
+  R.registerMod({
+    id: "no-egg-shadows",
+    section: "performance",
+    name: "Disable Egg Shadows",
+    description: "Skips dynamic egg shadow-map rendering passes to maximize FPS on integrated GPUs.",
+    defaultEnabled: false,
+    defaultBind: "",
+    onEnable() {
+      window.__shPerfState.noEggShadows = true;
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    },
+    onDisable() {
+      window.__shPerfState.noEggShadows = false;
       window.__shSyncRustWorker && window.__shSyncRustWorker();
     }
   });
@@ -1969,6 +2286,26 @@
       border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
       border-radius: max(0px, calc(var(--solas-radius, 10px) - 2px)); padding: 11px;
     }
+    .sh-hc-stat {
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .sh-hc-stat span {
+      font-size: 9px !important;
+      color: var(--solas-muted, #9a9aa6);
+      letter-spacing: 0.06em;
+    }
+    .sh-hc-stat b {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace !important;
+      font-size: 13px !important;
+      font-weight: 700 !important;
+      color: var(--solas-accent, #ededf0);
+    }
 
     /* Theme Studio Cards */
     .solas-preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -2123,16 +2460,19 @@
     const strip = rootEl.querySelector("#sh-top-tele");
     if (!strip) return;
     const now = Date.now();
+    const wt = window.__shPerfState && window.__shPerfState.workerTelemetry;
     const fpsRaw = sampleLiveFps(now);
     const { inGame } = detectActiveMatchAndMap();
     const pingRaw = sampleLivePing(inGame);
     const hzRaw = window.__shEffectiveMonitorHz ? window.__shEffectiveMonitorHz() : 0;
     const activeCount = R.getMods().filter((m) => m.enabled && m.kind !== "action").length;
     const fpsTxt = fpsRaw > 0 ? Math.round(fpsRaw) : "--";
+    const low1Txt = wt && wt.low1 > 0 ? Math.round(wt.low1) : "--";
     const pingTxt = pingRaw > 0 ? Math.round(pingRaw) + "ms" : "--";
     const hzTxt = hzRaw >= 30 ? hzRaw + "Hz" : "VSync";
     strip.innerHTML = `
       <span class="sh-tele-pill">FPS <b>${fpsTxt}</b></span>
+      <span class="sh-tele-pill">1% <b>${low1Txt}</b></span>
       <span class="sh-tele-pill">PING <b>${pingTxt}</b></span>
       <span class="sh-tele-pill">DISP <b>${hzTxt}</b></span>
       <span class="sh-tele-pill">ON <b>${activeCount}</b></span>
@@ -2158,9 +2498,9 @@
   function renderModCard(mod) {
     const card = document.createElement("div");
     const hasDrawer = (Array.isArray(mod.settings) && mod.settings.length > 0) || typeof mod.renderCustomPanel === "function";
-    const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "friends" && !searchQuery) || (mod.section === "spotify" && !searchQuery && mod.id === "spotify-player") || (mod.section === "fun" && mod.id === "troll-redeemer");
+    const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "friends" && !searchQuery) || (mod.section === "spotify" && !searchQuery && mod.id === "spotify-player") || (mod.section === "fun" && mod.id === "troll-redeemer") || (mod.section === "performance" && !searchQuery && mod.id === "uncap-fps");
     const isExpanded = expandedCards.has(mod.id) || autoExpand;
-    const spanFull = isExpanded || mod.section === "shell_helper" || mod.section === "friends" || mod.section === "spotify" || mod.id === "troll-redeemer";
+    const spanFull = isExpanded || mod.section === "shell_helper" || mod.section === "friends" || mod.section === "spotify" || mod.id === "troll-redeemer" || mod.id === "uncap-fps";
     const pinned = !!(R.isPinned && R.isPinned(mod.id));
 
     card.className = "sh-card" + (mod.enabled ? " on" : "") + (spanFull ? " span-2" : "") + (pinned ? " pinned" : "");
@@ -3201,13 +3541,13 @@
       rootEl = document.createElement("div");
       rootEl.id = "sh-client-root";
       const nativeLabel = window.__SH_NATIVE_CLIENT__
-        ? (window.__shPerfState && window.__shPerfState.isLaptop ? "Laptop" : "Native")
+        ? (window.__SH_NATIVE_CLIENT__.engineName || (window.__shPerfState && window.__shPerfState.isLaptop ? "Laptop" : "Native"))
         : "Browser";
       rootEl.innerHTML = `
         <div id="sh-client-shell">
           <div id="solas-shell-wallpaper"></div>
           <div class="sh-topbar">
-            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "1.7.1"}</span></div>
+            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "2.0.0"}</span></div>
             <span class="sh-status-dot">${nativeLabel}</span>
             <div class="sh-tele-strip" id="sh-top-tele"></div>
             <div class="sh-search-wrap">
@@ -3442,9 +3782,15 @@
   let lastFeedbackSentAt = 0;
 
   function syncDockVisibility() {
-    if (!dockEl) return;
     const fbOpen = !!(fbModalEl && fbModalEl.style.display === "flex");
-    dockEl.style.display = guiOpen || fbOpen || (typeof document !== "undefined" && document.pointerLockElement) ? "none" : "flex";
+    const profOpen = !!(profileModalEl && profileModalEl.style.display === "flex");
+    const locked = !!(typeof document !== "undefined" && document.pointerLockElement);
+    if (dockEl) {
+      dockEl.style.display = guiOpen || fbOpen || locked ? "none" : "flex";
+    }
+    if (styleEl) {
+      styleEl.disabled = !guiOpen && !fbOpen && !profOpen && locked;
+    }
   }
 
   function closeFeedbackModal() {
@@ -3614,6 +3960,11 @@
       try { document.exitPointerLock(); } catch (_) {}
     }
     rootEl.style.display = guiOpen ? "flex" : "none";
+    if (window.__shPerfState) {
+      const fgMod = R.getMod("solas-fps-graph");
+      window.__shPerfState.telemetryDetailed = !!(guiOpen || (fgMod && fgMod.enabled));
+      window.__shSyncRustWorker && window.__shSyncRustWorker();
+    }
     syncDockVisibility();
     if (topTeleTimer) {
       clearInterval(topTeleTimer);

@@ -56,8 +56,44 @@ fn main() {
                     }
                 }
             }
+        } else if target_env == "msvc" {
+            if let (Ok(manifest), Ok(out_dir)) = (env::var("CARGO_MANIFEST_DIR"), env::var("OUT_DIR")) {
+                let ico = PathBuf::from(&manifest).join("assets").join("solas.ico");
+                if ico.is_file() {
+                    let out_path = PathBuf::from(&out_dir);
+                    let rc = out_path.join("solas_icon.rc");
+                    let res = out_path.join("solas_icon.res");
+                    let ico_escaped = ico.to_string_lossy().replace('\\', "/");
+                    if fs::write(&rc, format!("1 ICON \"{ico_escaped}\"\n")).is_ok() {
+                        let rc_exe = env::var("RC_EXE").ok().map(PathBuf::from).or_else(|| {
+                            let kits = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
+                            fs::read_dir(kits).ok().and_then(|rd| {
+                                let mut vers: Vec<PathBuf> = rd
+                                    .flatten()
+                                    .map(|e| e.path().join("x64").join("rc.exe"))
+                                    .filter(|p| p.is_file())
+                                    .collect();
+                                vers.sort();
+                                vers.pop()
+                            })
+                        });
+                        if let Some(rc_bin) = rc_exe {
+                            match Command::new(&rc_bin)
+                                .args(["/nologo", "/fo", &res.to_string_lossy(), &rc.to_string_lossy()])
+                                .status()
+                            {
+                                Ok(st) if st.success() && res.is_file() => {
+                                    println!("cargo:rustc-link-arg-bins={}", res.display());
+                                }
+                                Ok(st) => println!("cargo:warning=rc.exe exited with {st}; skipping embedded .ico"),
+                                Err(e) => println!("cargo:warning=rc.exe failed ({e}); skipping embedded .ico"),
+                            }
+                        }
+                    }
+                }
+            }
         } else {
-            println!("cargo:warning=Icon resource embedding skipped on non-gnu target env ({target_env})");
+            println!("cargo:warning=Icon resource embedding skipped on target env ({target_env})");
         }
 
         if let Ok(out_dir) = env::var("OUT_DIR") {

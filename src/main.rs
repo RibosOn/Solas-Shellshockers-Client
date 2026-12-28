@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod browser_host;
+
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -17,9 +19,9 @@ use wry::{WebContext, WebViewBuilder};
 #[cfg(target_os = "windows")]
 use wry::WebViewBuilderExtWindows;
 
-const CORE_MOD_JS: &str = include_str!("../solascore.user.js");
+pub(crate) const CORE_MOD_JS: &str = include_str!("../solascore.user.js");
 const WINDOW_ICON_RGBA: &[u8] = include_bytes!("../assets/solas-icon-64.rgba");
-const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const APP_EDITION: &str = "normal";
 
 // Hint Windows hybrid-GPU laptops (NVIDIA Optimus / AMD Switchable Graphics) to prefer the high-performance GPU.
@@ -73,7 +75,7 @@ const SPOTIFY_BRIDGE_JS: &str = r#"(function(){
   else window.addEventListener('DOMContentLoaded', mount, { once: true });
 })();"#;
 
-fn open_url_in_system_browser(url: &str) {
+pub(crate) fn open_url_in_system_browser(url: &str) {
     if !(url.starts_with("https://accounts.spotify.com/") || url.starts_with("https://open.spotify.com/")) {
         return;
     }
@@ -298,7 +300,7 @@ extern "system" {
     ) -> i32;
 }
 
-fn send_media_key(action: &str) {
+pub(crate) fn send_media_key(action: &str) {
     #[cfg(target_os = "windows")]
     {
         const KEYEVENTF_KEYUP: u32 = 0x0002;
@@ -502,32 +504,34 @@ fn apply_ram_limit(_limit_mb: u32, _total_ram_mb: u32) {}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
-struct ClientConfig {
-    url: String,
-    fullscreen: bool,
-    maximized: bool,
-    width: u32,
-    height: u32,
-    user_resized: bool,
-    uncap_fps: bool,
-    fps_capped_default_v2: bool,
-    ram_limit_mb: u32,
-    browser_detector_enabled: bool,
-    browser_detector_auto_launch: bool,
-    browser_detector_startup: bool,
+pub(crate) struct ClientConfig {
+    pub(crate) url: String,
+    pub(crate) engine: String,
+    pub(crate) fullscreen: bool,
+    pub(crate) maximized: bool,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) user_resized: bool,
+    pub(crate) uncap_fps: bool,
+    pub(crate) fps_capped_default_v2: bool,
+    pub(crate) ram_limit_mb: u32,
+    pub(crate) browser_detector_enabled: bool,
+    pub(crate) browser_detector_auto_launch: bool,
+    pub(crate) browser_detector_startup: bool,
 }
 
 impl Default for ClientConfig {
     fn default() -> Self {
         Self {
             url: "https://shellshock.io/".to_string(),
+            engine: "auto".to_string(),
             fullscreen: false,
             maximized: false,
             width: 0,
             height: 0,
             user_resized: false,
-            uncap_fps: false,
-            fps_capped_default_v2: false,
+            uncap_fps: true,
+            fps_capped_default_v2: true,
             ram_limit_mb: 0,
             browser_detector_enabled: false,
             browser_detector_auto_launch: false,
@@ -584,6 +588,11 @@ struct NativeBootstrap {
     version: String,
     edition: String,
     platform: String,
+    engine: String,
+    #[serde(rename = "engineName")]
+    engine_name: String,
+    #[serde(rename = "availableEngines")]
+    available_engines: Vec<browser_host::EngineInfo>,
     #[serde(rename = "monitorHz")]
     monitor_hz: u32,
     #[serde(rename = "totalRamMb")]
@@ -611,21 +620,22 @@ struct NativeBootstrap {
 }
 
 #[derive(Debug, Deserialize)]
-struct IpcMsg {
-    cmd: String,
-    url: Option<String>,
-    filename: Option<String>,
-    code: Option<String>,
-    enabled: Option<bool>,
+pub(crate) struct IpcMsg {
+    pub(crate) cmd: String,
+    pub(crate) url: Option<String>,
+    pub(crate) engine: Option<String>,
+    pub(crate) filename: Option<String>,
+    pub(crate) code: Option<String>,
+    pub(crate) enabled: Option<bool>,
     #[serde(rename = "autoLaunch")]
-    auto_launch: Option<bool>,
-    startup: Option<bool>,
-    ram_limit_mb: Option<u32>,
-    action: Option<String>,
-    title: Option<String>,
+    pub(crate) auto_launch: Option<bool>,
+    pub(crate) startup: Option<bool>,
+    pub(crate) ram_limit_mb: Option<u32>,
+    pub(crate) action: Option<String>,
+    pub(crate) title: Option<String>,
     #[allow(dead_code)]
-    version: Option<String>,
-    sha256: Option<String>,
+    pub(crate) version: Option<String>,
+    pub(crate) sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -773,7 +783,7 @@ fn derive_sha256sums_url(zip_url: &str) -> Option<(String, String)> {
     Some((format!("{base}SHA256SUMS.txt"), fname.to_string()))
 }
 
-fn spawn_self_updater(
+pub(crate) fn spawn_self_updater(
     data_dir: &Path,
     exe_dir: &Path,
     zip_url: &str,
@@ -944,14 +954,14 @@ fn app_data_dir() -> PathBuf {
     }
 }
 
-fn load_config(path: &Path) -> ClientConfig {
+pub(crate) fn load_config(path: &Path) -> ClientConfig {
     fs::read_to_string(path)
         .ok()
         .and_then(|s| serde_json::from_str::<ClientConfig>(&s).ok())
         .unwrap_or_default()
 }
 
-fn save_config(path: &Path, cfg: &ClientConfig) {
+pub(crate) fn save_config(path: &Path, cfg: &ClientConfig) {
     if let Ok(json) = serde_json::to_string_pretty(cfg) {
         let _ = fs::write(path, json);
     }
@@ -975,7 +985,7 @@ fn collect_userscripts(dirs: &[PathBuf]) -> Vec<DiskScript> {
     out
 }
 
-fn sanitize_filename(name: &str) -> String {
+pub(crate) fn sanitize_filename(name: &str) -> String {
     let clean: String = name
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '-' })
@@ -1026,9 +1036,11 @@ fn launch_browser_app(url: &str, uncap_fps: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn build_init_script(
+fn build_bootstrap_json(
     userscripts_dir: &Path,
     extra_dirs: &[PathBuf],
+    engine: &browser_host::DetectedEngine,
+    available_engines: Vec<browser_host::EngineInfo>,
     monitor_hz: u32,
     total_ram_mb: u32,
     ram_limit_mb: u32,
@@ -1044,6 +1056,9 @@ fn build_init_script(
         version: APP_VERSION.to_string(),
         edition: APP_EDITION.to_string(),
         platform: format!("{}-rust", std::env::consts::OS),
+        engine: engine.kind.as_str().to_string(),
+        engine_name: engine.kind.display_name().to_string(),
+        available_engines,
         monitor_hz,
         total_ram_mb,
         ram_limit_mb,
@@ -1057,10 +1072,11 @@ fn build_init_script(
         userscripts_dir: userscripts_dir.to_string_lossy().into_owned(),
         disk_scripts,
     };
-    let boot_json = serde_json::to_string(&bootstrap).unwrap_or_else(|_| "{}".to_string());
-    format!(
-        "window.__SH_NATIVE_CLIENT__ = {boot_json};\n{CORE_MOD_JS}"
-    )
+    serde_json::to_string(&bootstrap).unwrap_or_else(|_| "{}".to_string())
+}
+
+fn build_init_script(boot_json: &str) -> String {
+    format!("window.__SH_NATIVE_CLIENT__ = {boot_json};\n{CORE_MOD_JS}")
 }
 
 // ---------------------------------------------------------------------------
@@ -1092,7 +1108,7 @@ fn percent_decode_utf8(input: &str) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
-fn is_allowed_shellshock_url(url: &str) -> bool {
+pub(crate) fn is_allowed_shellshock_url(url: &str) -> bool {
     if !url.starts_with("https://") || url.len() > 512 {
         return false;
     }
@@ -1211,7 +1227,7 @@ fn to_wide(s: &str) -> Vec<u16> {
 const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as i32 as isize;
 
 #[cfg(target_os = "windows")]
-fn reg_set_sz(subkey: &str, name: Option<&str>, val: &str) -> bool {
+pub(crate) fn reg_set_sz(subkey: &str, name: Option<&str>, val: &str) -> bool {
     const KEY_WRITE: u32 = 0x0002_0006;
     const REG_SZ: u32 = 1;
     let sk_w = to_wide(subkey);
@@ -1381,7 +1397,7 @@ fn set_watcher_stop_signal(stop: bool) {
 #[cfg(not(target_os = "windows"))]
 fn set_watcher_stop_signal(_stop: bool) {}
 
-fn sync_browser_detector(cfg: &ClientConfig) {
+pub(crate) fn sync_browser_detector(cfg: &ClientConfig) {
     if cfg.browser_detector_enabled {
         register_uri_protocol();
         set_watcher_startup_entry(cfg.browser_detector_startup);
@@ -1625,7 +1641,7 @@ fn wait_for_parent_pid_exit(_wait_pid: u32) {
     std::thread::sleep(std::time::Duration::from_millis(350));
 }
 
-fn spawn_relaunch_self() -> Result<(), String> {
+pub(crate) fn spawn_relaunch_self() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe_dir = exe
         .parent()
@@ -1649,24 +1665,34 @@ fn run_self_test() -> i32 {
     let has_core = CORE_MOD_JS.contains("ShellHelperRegistry") && CORE_MOD_JS.contains("ShellHelperGM");
     let icon_ok = WINDOW_ICON_RGBA.len() == 64 * 64 * 4;
     let (is_laptop, on_battery, battery_pct) = query_power_status();
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."));
+    let fastest = browser_host::resolve_engine("auto", &exe_dir);
+    let avail = browser_host::list_available_engines(&exe_dir);
     println!("Solas Client v{APP_VERSION} ({}) [Edition: {APP_EDITION}]", std::env::consts::OS);
     println!("Core Mod embedded bytes: {}", CORE_MOD_JS.len());
     println!("Core Mod valid markers: {has_core}");
     println!("Window icon RGBA bytes: {}", WINDOW_ICON_RGBA.len());
+    println!(
+        "Fastest detected engine: {} ({})",
+        fastest.kind.display_name(),
+        fastest.exe.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "built-in".to_string())
+    );
+    for e in &avail {
+        println!("  Engine {:9} available={} bundled={} ({})", e.id, e.available, e.bundled, e.name);
+    }
     println!("Detected display refresh rate: {} Hz", query_monitor_hz(None));
     println!("Detected system RAM: {} MB", query_total_ram_mb());
     println!("Detected power profile: laptop={is_laptop}, onBattery={on_battery}, batteryPct={battery_pct}");
 
     #[cfg(target_os = "windows")]
     {
-        let exe_dir = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(Path::to_path_buf))
-            .unwrap_or_else(|| PathBuf::from("."));
         let loader_dll = exe_dir.join("WebView2Loader.dll");
         let has_dll = loader_dll.is_file();
         println!("WebView2Loader.dll next to binary ({}): {has_dll}", loader_dll.display());
-        if has_core && icon_ok && has_dll { 0 } else { 1 }
+        if has_core && icon_ok && (fastest.exe.is_some() || has_dll) { 0 } else { 1 }
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -1702,16 +1728,19 @@ fn main() {
     let _main_running_guard = acquire_main_running_guard();
 
     let mut cfg = load_config(&config_path);
-    if !cfg.fps_capped_default_v2 {
-        cfg.uncap_fps = false;
-        cfg.fps_capped_default_v2 = true;
-    }
+    let mut cli_engine_override: Option<String> = None;
     let mut i = 1;
     let mut edge_mode = false;
     while i < args.len() {
         if args[i] == "--url" && i + 1 < args.len() {
             cfg.url = args[i + 1].clone();
             i += 2;
+        } else if args[i] == "--engine" && i + 1 < args.len() {
+            cli_engine_override = Some(args[i + 1].clone());
+            i += 2;
+        } else if let Some(rest) = args[i].strip_prefix("--engine=") {
+            cli_engine_override = Some(rest.to_string());
+            i += 1;
         } else if args[i] == "--protocol" && i + 1 < args.len() {
             cfg.url = parse_protocol_target_url(&args[i + 1]);
             i += 2;
@@ -1741,17 +1770,55 @@ fn main() {
     let _timer_guard = TimerResolutionGuard::acquire();
     boost_process_priority();
 
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."));
+
     let mut extra_dirs = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(p) = exe.parent() {
-            extra_dirs.push(p.join("userscripts"));
-            if let Some(contents) = p.parent() {
-                extra_dirs.push(contents.join("Resources").join("userscripts"));
-            }
-        }
+    extra_dirs.push(exe_dir.join("userscripts"));
+    if let Some(contents) = exe_dir.parent() {
+        extra_dirs.push(contents.join("Resources").join("userscripts"));
     }
     if let Ok(cwd) = std::env::current_dir() {
         extra_dirs.push(cwd.join("userscripts"));
+    }
+
+    let total_ram_mb = query_total_ram_mb();
+    let power_status = query_power_status();
+    let engine_pref = cli_engine_override.as_deref().unwrap_or(&cfg.engine);
+    let selected_engine = browser_host::resolve_engine(engine_pref, &exe_dir);
+    let available_engines = browser_host::list_available_engines(&exe_dir);
+
+    // Primary high-FPS path: Thorium AVX2 / Brave / Chrome / Edge borderless --app window
+    if selected_engine.kind != browser_host::EngineKind::WebView2 && selected_engine.exe.is_some() {
+        let init_hz = query_monitor_hz(None);
+        let boot_json = build_bootstrap_json(
+            &userscripts_dir,
+            &extra_dirs,
+            &selected_engine,
+            available_engines.clone(),
+            init_hz,
+            total_ram_mb,
+            cfg.ram_limit_mb,
+            cfg.uncap_fps,
+            power_status,
+            &cfg,
+        );
+        if browser_host::run_chromium_host(
+            &selected_engine,
+            &cfg,
+            &data_dir,
+            &config_path,
+            &userscripts_dir,
+            &boot_json,
+            total_ram_mb,
+        )
+        .is_ok()
+        {
+            return;
+        }
+        // If Chromium launch failed unexpectedly, cleanly fall through to WebView2 fallback.
     }
 
     let event_loop: tao::event_loop::EventLoop<IpcMsg> = EventLoopBuilder::<IpcMsg>::with_user_event().build();
@@ -1759,11 +1826,16 @@ fn main() {
         .primary_monitor()
         .or_else(|| event_loop.available_monitors().next());
     let init_hz = query_monitor_hz(primary_mon.as_ref());
-    let total_ram_mb = query_total_ram_mb();
-    let power_status = query_power_status();
-    let init_script = build_init_script(
+    let wv_engine = browser_host::DetectedEngine {
+        kind: browser_host::EngineKind::WebView2,
+        exe: None,
+        bundled: false,
+    };
+    let boot_json = build_bootstrap_json(
         &userscripts_dir,
         &extra_dirs,
+        &wv_engine,
+        available_engines,
         init_hz,
         total_ram_mb,
         cfg.ram_limit_mb,
@@ -1771,6 +1843,7 @@ fn main() {
         power_status,
         &cfg,
     );
+    let init_script = build_init_script(&boot_json);
     let (init_size, init_pos, min_size) = compute_window_geometry(primary_mon, &cfg);
 
     let win_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
@@ -1803,20 +1876,15 @@ fn main() {
         } else {
             (total_ram_mb / 2).clamp(1024, 4096).min(total_ram_mb.max(512))
         };
-        let mut args_str = format!(
-            "--disable-features=CalculateNativeWinOcclusion,msWebOOUI,msPdfOOUI \
+        let args_str = format!(
+            "--disable-features=msWebOOUI,msPdfOOUI \
              --enable-features=CanvasOopRasterization,ThrottleDisplayNoneAndVisibilityHiddenCrossOriginIframes \
-             --disable-backgrounding-occluded-windows \
              --enable-gpu-rasterization \
              --enable-zero-copy \
              --ignore-gpu-blocklist \
-             --renderer-process-limit=4 \
              --js-flags=--max-old-space-size={v8_max_mb} \
              --autoplay-policy=no-user-gesture-required"
         );
-        if cfg.uncap_fps {
-            args_str.push_str(" --disable-frame-rate-limit --disable-gpu-vsync");
-        }
         args_str
     };
 
@@ -1846,6 +1914,7 @@ fn main() {
                     let _ = p_proxy.send_event(IpcMsg {
                         cmd: "open_spotify_window".to_string(),
                         url: Some(uri),
+                        engine: None,
                         filename: None,
                         code: None,
                         enabled: None,
@@ -2079,6 +2148,16 @@ fn main() {
                             }
                         }
                     }
+                    "set_engine" => {
+                        if let Some(eng) = msg.engine {
+                            let clean = eng.trim().to_ascii_lowercase();
+                            if matches!(clean.as_str(), "auto" | "thorium" | "brave" | "chrome" | "edge" | "webview2") {
+                                let mut next_cfg = load_config(&config_path);
+                                next_cfg.engine = clean;
+                                save_config(&config_path, &next_cfg);
+                            }
+                        }
+                    }
                     "set_browser_detector" => {
                         let mut next_cfg = load_config(&config_path);
                         if let Some(on) = msg.enabled {
@@ -2100,6 +2179,12 @@ fn main() {
                         let mut next_cfg = load_config(&config_path);
                         if let Some(on) = msg.enabled {
                             next_cfg.uncap_fps = on;
+                        }
+                        if let Some(eng) = msg.engine {
+                            let clean = eng.trim().to_ascii_lowercase();
+                            if matches!(clean.as_str(), "auto" | "thorium" | "brave" | "chrome" | "edge" | "webview2") {
+                                next_cfg.engine = clean;
+                            }
                         }
                         next_cfg.fullscreen = is_fullscreen;
                         next_cfg.maximized = window.is_maximized();
