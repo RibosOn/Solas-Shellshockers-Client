@@ -14,7 +14,8 @@ SOLAS CLIENT — WINDOWS LAUNCH INSTRUCTIONS
 6. Press RIGHT SHIFT (R-SHIFT) in-game to toggle the Solas mod menu!
 
 Notes:
-- FPS is VSync-capped by default to keep GPU and RAM usage low.
+- Solas v2.0.0 auto-detects the fastest browser engine (Thorium AVX2 -> Brave -> Chrome -> Edge -> WebView2).
+- Optional: Drop the portable Thorium AVX2 runtime into runtime\thorium\ next to solasclient.exe for maximum FPS.
+- Customize live FPS limits (Uncapped, Display Hz, 15-2000 Custom, Menu/Background caps) under Right Shift -> Performance.
 - Built-In AdBlocker is enabled by default under Performance.
-- Photobooth 3D models only load on-demand when an item is selected.
 ================================================================================

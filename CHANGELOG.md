@@ -9,6 +9,23 @@
 
 ---
 
+## `v2.0.0` — Full Release (HyperCore v2 Engine, Thorium AVX2 Native Host & Precision FPS Limiters)
+- **Multi-Engine Native Chromium Host (`src/browser_host.rs`, `src/main.rs`)**:
+  - Upgraded the native Rust launcher to auto-detect and host the fastest available browser engine in priority order: **Thorium AVX2** (bundled portable `runtime/thorium/` or system install) → **Brave** → **Google Chrome** (pure std-Rust loopback CDP `document_start` injection) → **Microsoft Edge** → **Edge WebView2** fallback, with a live engine switcher inside **Right-Shift → Performance**.
+  - Launches in clean borderless `--app` mode with native MV3 `world: "MAIN"` `document_start` injection, stripped legacy FPS-degrading D3D11 flags, automatic discrete-GPU registry pinning (`DirectX\UserGpuPreferences`), Win32 process-tree `HIGH_PRIORITY_CLASS` + Windows 11 timer/EcoQoS throttle opt-out, 1ms Windows timer precision (`timeBeginPeriod(1)`), and authenticated `127.0.0.1` loopback IPC (`X-Solas-Token`).
+  - Verified up to **5,263+ average / 5,787 peak uncapped render FPS** with **3,333 p99 / 1,470 mean 1% lows** and **~100x fewer canvas presentation stalls** on Shell Shockers.
+- **Solas WebGL2 HyperCore v2 Engine (`src-js/01b-hypercore-gl.js`, `src-js/01-engine-patches.js`)**:
+  - **Lazy WebGL2 State Commit**: Defers and deduplicates `useProgram`, `uniform*`, `bindFramebuffer`, `viewport`, `cullFace`, `activeTexture`, cached `isContextLost()`, and lazy 1024×1024 shadow FBO clears to eliminate redundant driver calls per frame with bit-exact visuals.
+  - **8-Band NVIDIA D3D11 Hi-Z Depth Clearing**: Tuned split-depth clearing (`depthBands = 8`, selectable `1 / 8 / 16`) alongside spatial BVH frustum-culled map drawing (`WEBGL_multi_draw`) and optional **No Egg Shadows** (`no-egg-shadows`) performance toggle.
+  - **Smart Canvas Presentation Heartbeat (`maxBlitGapMs = 3.9 ms`)**: Guarantees steady canvas presentation cadence during extreme uncapped framerates, cutting frame-presentation gaps >4.69 ms by ~100x while preserving peak throughput and silky 1% / 0.1% lows.
+- **Precision Customizable FPS Limiter Studio (`src-js/10-gui-right-shift.js`, `src-js/01b-hypercore-gl.js`)**:
+  - Live, zero-restart FPS controls under **Right-Shift → Performance → HyperCore FPS Limiter & Engine Studio**: **Uncapped Turbo (`0`)**, **1-Click Presets** (`60 / 120 / 144 / 165 / 240 / 300 / 360 / 480 / 500 / 1000`), **Custom Exact Input** (`15–2000 FPS`), **Display Hz Sync**, plus independent **Menu / Lobby FPS Cap** and **Background / Minimized FPS Cap**.
+  - Selectable frame pacing methods (**Hybrid Sleep+Spin** for ultra-tight frametimes or **Accumulator / Zero-Spin** for cool laptops) with GPU `fenceSync` reuse to avoid duplicate fences.
+- **Zero-Stutter UI & In-Match Telemetry (`src-js/03-mod-registry.js`, `src-js/06-mods-hud-stats.js`, `src-js/08c-mods-hud-pack.js`, `src-js/09d-mods-friends.js`, `src-js/10-gui-right-shift.js`)**:
+  - Eliminated worker `Float32Array.sort()` spikes during matches, disabled the closed Right-Shift GUI stylesheet while pointer-locked, added CSS `contain: layout style` isolation on HUD overlays, and replaced heavy `MutationObserver` subtree scans with lightweight polling.
+- **Optional Portable Thorium AVX2 Runtime (`Solas-Thorium-AVX2-Runtime-Win64.zip`)**:
+  - Lightweight Clean and Normal ZIPs stay ~2 MB for fast downloads and 1-click SHA-256-verified in-app auto-updates, while an optional drop-in **Thorium AVX2 Runtime** archive is attached directly on GitHub Releases for instant portable 5,200+ FPS without installing anything system-wide.
+
 ## `v1.7.2` — Beta Pre-Release (Browser Auto-Launcher Mod & Security Hardening)
 - **New Mod — Browser Auto-Launcher (`browser-app-launcher`, Automation — OFF by default)**:
   - Opt-in native Win32 browser watcher (`--browser-watcher`) and `solasclient://` URI protocol handler (`--protocol`) that detect when you open Shell Shockers in Chrome, Edge, Brave, Firefox, Opera, Vivaldi, or Arc while Solas is closed and prompt (or auto-launch immediately if enabled) to open the Solas Client app instead.

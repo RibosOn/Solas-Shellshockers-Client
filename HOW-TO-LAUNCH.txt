@@ -8,9 +8,16 @@ See the "Instructions/" folder for full per-OS guides!
 [WINDOWS]
 1. Unzip this folder completely (Right-click .zip -> Extract All).
 2. Open the extracted folder and double-click "solasclient.exe".
+   - Solas v2.0.0 automatically picks the fastest available browser engine
+     (Thorium AVX2 -> Brave -> Chrome -> Edge -> WebView2).
+   - Optional: Extract "Solas-Thorium-AVX2-Runtime-Win64.zip" from GitHub Releases
+     into this folder (so runtime\thorium\BIN\thorium.exe sits next to solasclient.exe)
+     for portable 5,200+ FPS without installing anything system-wide.
 3. If Windows says "Windows protected your PC":
    Click "More info" (or "More details") -> Click "Run anyway".
 4. Press RIGHT SHIFT in-game to open the Solas Client menu!
+   Adjust uncapped FPS, custom FPS limits (15-2000), and browser engine anytime in
+   Right Shift -> Performance -> HyperCore FPS Limiter & Engine Studio.
 
 [macOS — UNRELEASED / NOT YET FULLY RELEASED]
 NOTE: The native macOS build is still UNRELEASED (not yet fully released).

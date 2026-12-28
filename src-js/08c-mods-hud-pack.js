@@ -60,12 +60,11 @@
         line-height: 1.25 !important;
         text-shadow: none !important;
         color: #f1f5f9;
-        background: rgba(10, 14, 22, var(--lhud-bg-op, 0.78));
+        background: rgba(10, 14, 22, var(--lhud-bg-op, 0.84));
         border: 1px solid rgba(148, 163, 184, 0.22);
         border-top: 2px solid var(--solas-accent, #38bdf8);
         border-radius: 9px;
-        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-        backdrop-filter: blur(10px);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
         cursor: grab;
         transition: border-color 0.14s ease, box-shadow 0.14s ease;
         contain: layout style;
@@ -493,9 +492,12 @@
     fgEl.style.setProperty("--lhud-bg-op", String(Number(v.bgOpacity ?? 0.8)));
     const fm = window.__shFrameMetrics;
     const st = fm ? fm.getStats() : { fps: 0, onePctLow: 0, avgMs: 0 };
-    const liveFps = (window.__shState && window.__shState.liveFps > 0) ? window.__shState.liveFps : st.fps;
-    const low1 = st.onePctLow > 0 ? Math.round(st.onePctLow) : "--";
-    const msTxt = st.avgMs > 0 ? st.avgMs.toFixed(1) + "ms" : "--";
+    const wt = window.__shPerfState && window.__shPerfState.workerTelemetry;
+    const liveFps = (wt && wt.fps > 0) ? wt.fps : ((window.__shState && window.__shState.liveFps > 0) ? window.__shState.liveFps : st.fps);
+    const low1Val = (wt && wt.low1 > 0) ? wt.low1 : st.onePctLow;
+    const avgMsVal = (wt && wt.avgMs > 0) ? wt.avgMs : st.avgMs;
+    const low1 = low1Val > 0 ? Math.round(low1Val) : "--";
+    const msTxt = avgMsVal > 0 ? avgMsVal.toFixed(avgMsVal < 1 ? 2 : 1) + "ms" : "--";
     const head = fgEl.querySelector("#solas-fg-head");
     if (head) {
       head.innerHTML = `<span style="color:var(--solas-accent,#38bdf8);font-weight:800;">${liveFps > 0 ? Math.round(liveFps) : "--"} FPS</span><span style="opacity:0.75;">1% ${low1}</span><span style="opacity:0.75;">${msTxt}</span>`;
@@ -546,10 +548,18 @@
         </div>
       `;
       renderFpsGraph();
+      if (window.__shPerfState) {
+        window.__shPerfState.telemetryDetailed = true;
+        window.__shSyncRustWorker && window.__shSyncRustWorker();
+      }
       if (!window.__SH_VERIFY_MODE__ && !fgTimer) fgTimer = setInterval(renderFpsGraph, 250);
     },
     onDisable() {
       if (fgTimer) { clearInterval(fgTimer); fgTimer = null; }
+      if (window.__shPerfState) {
+        window.__shPerfState.telemetryDetailed = !!(window.__shIsGuiOpen && window.__shIsGuiOpen());
+        window.__shSyncRustWorker && window.__shSyncRustWorker();
+      }
       unmountWidget("fps-graph");
       fgEl = null;
     },
@@ -1556,10 +1566,9 @@
     const S = window.__shPerfState;
     if (profileId === "laptop_smooth") {
       R.setEnabled("uncap-fps", true, true);
+      R.setValue("uncap-fps", "fpsMode", "uncapped");
       R.setValue("uncap-fps", "targetFps", 0);
       R.setValue("uncap-fps", "menuFps", 60);
-      R.setValue("uncap-fps", "laptopLowLatency", true);
-      R.setValue("uncap-fps", "laptopMenuCap", true);
       R.setEnabled("render-scale", true, true);
       R.setValue("render-scale", "scalePct", 85);
       R.setEnabled("fast-map-drawing", true, true);
@@ -1569,7 +1578,10 @@
       R.setValue("laptop-optimizer", "menuCooldown", true);
       R.setValue("laptop-optimizer", "reduceMenuBlur", true);
     } else if (profileId === "laptop_battery") {
-      R.setEnabled("uncap-fps", false, true);
+      R.setEnabled("uncap-fps", true, true);
+      R.setValue("uncap-fps", "fpsMode", "custom");
+      R.setValue("uncap-fps", "targetFps", 60);
+      R.setValue("uncap-fps", "pacingMethod", "accumulator");
       R.setValue("uncap-fps", "defaultFpsCap", 60);
       R.setValue("uncap-fps", "menuFps", 45);
       R.setEnabled("render-scale", true, true);
@@ -1579,21 +1591,28 @@
       R.setValue("laptop-optimizer", "reduceMenuBlur", true);
     } else if (profileId === "potato_max_fps") {
       R.setEnabled("uncap-fps", true, true);
+      R.setValue("uncap-fps", "fpsMode", "uncapped");
       R.setValue("uncap-fps", "targetFps", 0);
       R.setValue("uncap-fps", "menuFps", 60);
       R.setEnabled("render-scale", true, true);
       R.setValue("render-scale", "scalePct", 65);
       R.setEnabled("disable-aa", true, true);
+      R.setEnabled("no-egg-shadows", true, true);
       R.setEnabled("fast-map-drawing", true, true);
       R.setEnabled("fast-screen-clearing", true, true);
       R.setEnabled("motion-blur", false, true);
       R.setValue("laptop-optimizer", "reduceMenuBlur", true);
     } else if (profileId === "desktop_max") {
       R.setEnabled("uncap-fps", true, true);
+      R.setValue("uncap-fps", "fpsMode", "uncapped");
       R.setValue("uncap-fps", "targetFps", 0);
       R.setValue("uncap-fps", "menuFps", 0);
+      R.setValue("uncap-fps", "maxBlitGapMs", "3.9");
+      R.setValue("uncap-fps", "depthBands", "8");
       R.setEnabled("render-scale", true, true);
       R.setValue("render-scale", "scalePct", 100);
+      R.setEnabled("disable-aa", false, true);
+      R.setEnabled("no-egg-shadows", false, true);
       R.setEnabled("fast-map-drawing", true, true);
       R.setEnabled("fast-screen-clearing", true, true);
       R.setValue("laptop-optimizer", "reduceMenuBlur", false);

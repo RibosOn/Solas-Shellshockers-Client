@@ -198,13 +198,15 @@
       return true;
     };
     if (!startObservingPopup()) {
-      const bodyObserver = new MutationObserver(() => {
-        if (startObservingPopup()) bodyObserver.disconnect();
-      });
-      bodyObserver.observe(document.body, {
-        childList: true,
-        subtree: true
-      });
+      if (typeof window.__shPoll === "function") {
+        const stopPoll = window.__shPoll(() => {
+          if (startObservingPopup()) stopPoll();
+        }, 1200);
+      } else {
+        const tid = setInterval(() => {
+          if (startObservingPopup()) clearInterval(tid);
+        }, 1200);
+      }
     }
   }
   var pendingMessages = [];

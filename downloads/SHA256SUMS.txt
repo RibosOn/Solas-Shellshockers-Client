@@ -1,2 +1,2 @@
-58ea0a3f54fdb8e9d9ac287a90a55f335b3e03f6dff508d335053e5c89182ad7  Solas-Client-v1.7.2-Clean-No-Account-Switcher.zip
-72e618dae4b40bcf23304c8c1f92fb56527ffb619b40277d7f3893e705e2762a  Solas-Client-v1.7.2-Normal-Version.zip
+ae4aba5572c444db5bd03756a3cccab831a92a4cef9170fc550b7cde3d7317cb  Solas-Client-v2.0.0-Clean-No-Account-Switcher.zip
+81c0196d799094d414d108138eb1e6e3c6d24e0ace1bd50dcf5e66f7d8985eb7  Solas-Client-v2.0.0-Normal-Version.zip

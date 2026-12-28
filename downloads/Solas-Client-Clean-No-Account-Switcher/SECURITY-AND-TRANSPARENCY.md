@@ -12,13 +12,13 @@ You should not just take that on trust, so this document covers:
 6. [How to verify all of this yourself](#6-how-to-verify-this-yourself-do-not-trust-me)
 7. [Honest limitations](#7-honest-limitations)
 
-The audit below was done by searching the actual source (`src/main.rs` and `src-js/*.js`) for every use of `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `document.cookie`, tokens and passwords. Every result is accounted for.
+The audit below was done by searching the actual source (`src/main.rs`, `src/browser_host.rs`, and `src-js/*.js`) for every use of `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `document.cookie`, tokens and passwords. Every result is accounted for.
 
 ---
 
 ## 1. What the app is
 
-Solas Client is a small window (`solasclient.exe`, written in Rust) that opens **https://shellshock.io/** inside Microsoft's WebView2, the same engine behind Edge. It injects one JavaScript file (`solascore.user.js`) that adds a menu (Right Shift), crosshair options, performance settings, themes and similar features.
+Solas Client is a lightweight native Rust launcher (`solasclient.exe`) that opens **https://shellshock.io/** in the fastest available Chromium engine (**Thorium AVX2**, **Brave**, **Google Chrome**, or **Microsoft Edge** in clean `--app` mode, with **Microsoft WebView2** as a built-in fallback). It injects one unminified JavaScript file (`solascore.user.js`) that adds the Right Shift menu, HyperCore v2 WebGL2 & FPS limiter controls, crosshair options, themes, and similar fair-play tools.
 
 It does not replace the game's login. You sign in on the real Shell Shockers page, exactly as in a browser.
 
@@ -27,11 +27,11 @@ It does not replace the game's login. You sign in on the real Shell Shockers pag
 
 | Dependency | Purpose |
 |---|---|
-| `tao` | window creation |
-| `wry` | embeds WebView2 |
-| `serde` / `serde_json` | reads and writes a local settings file |
+| `tao` | window creation (WebView2 fallback mode) |
+| `wry` | embeds Microsoft WebView2 (fallback mode) |
+| `serde` / `serde_json` | reads and writes a local settings file & local IPC JSON |
 
-There is **no HTTP client** (no `reqwest`, `hyper`, `ureq`, etc.) and no socket code. `src/main.rs` contains only `https://shellshock.io/` and (when you click **Link Spotify Account**) whitelisted `accounts.spotify.com` / `open.spotify.com` URLs in a companion WebView window. The launcher can only display web pages, and it never reads your credentials or cookies.
+There is **no external HTTP client crate** (no `reqwest`, `hyper`, `ureq`, etc.). In `src/browser_host.rs`, standard-library `TcpListener` / `TcpStream` binds **strictly to `127.0.0.1` loopback** for two local-only purposes: (1) an authenticated local IPC bridge protected by a random per-session `X-Solas-Token` header so in-game buttons (fullscreen, RAM trim, engine switch, settings save) talk to the local Rust launcher, and (2) local Chrome DevTools Protocol (`Page.addScriptToEvaluateOnNewDocument`) injection when launching Google Chrome. `src/main.rs` contains only `https://shellshock.io/` and (when you click **Link Spotify Account**) whitelisted `accounts.spotify.com` / `open.spotify.com` URLs. The launcher never connects to any external author server and never reads your credentials or cookies.
 
 ---
 
@@ -74,9 +74,10 @@ The optional Account & Email Switcher has been **completely removed** from this 
 
 | Location | Contents |
 |---|---|
-| `%LOCALAPPDATA%\SolasClient\config.json` | Window size, start URL, FPS-uncap flag, and opt-in Browser Auto-Launcher toggles (all OFF by default). No credentials |
+| `%LOCALAPPDATA%\SolasClient\config.json` | Window size, start URL, selected browser engine (`auto`/`thorium`/`brave`/`chrome`/`edge`/`webview2`), FPS-uncap flag, and opt-in Browser Auto-Launcher toggles (all OFF by default). No credentials |
 | `HKCU\Software\Classes\solasclient` & `HKCU\...\Run\SolasBrowserWatcher` *(Windows, OFF by default)* | Only written if you explicitly enable **Browser Auto-Launcher** (and optionally *Run Watcher on Windows Startup*) in **Automation**; deleted immediately when turned OFF |
-| `%LOCALAPPDATA%\SolasClient\profile\` | The WebView2 browser profile. **This holds the game's own login session, as any browser would.** Solas does not read it |
+| `%LOCALAPPDATA%\SolasClient\profiles\<engine>\` & `profile\` | Isolated browser profiles for Thorium/Brave/Chrome/Edge or WebView2. **This holds the game's own login session, as any browser would.** Solas does not read it |
+| `%LOCALAPPDATA%\SolasClient\solas-ext\` | Generated local MV3 extension (`manifest.json` + `solas-boot.js`) loaded by Thorium/Brave/Edge to inject `solascore.user.js` on Shell Shockers domains only |
 | `%LOCALAPPDATA%\SolasClient\userscripts\` | Userscripts you install |
 | Browser storage (`localStorage` in that profile) | Mod toggles, keybinds, crosshair profiles, theme, telemetry averages, replay settings, cached feedback username. **No passwords or tokens** |
 | Browser `IndexedDB` (`ssReplayMod`) | Local replays & full-session recordings saved only on your device until you delete them or export MP4/MKV to your Downloads folder (never uploaded) |
@@ -116,7 +117,7 @@ It has none. The build includes an automated check that fails if code like inven
 ```powershell
 cd "Solas Shellshockers Client"
 Select-String -Path src-js\*.js -Pattern 'fetch\(|XMLHttpRequest|WebSocket\(|sendBeacon|document\.cookie'
-Select-String -Path src\main.rs -Pattern 'http|reqwest|TcpStream'
+Select-String -Path src\*.rs -Pattern 'http|reqwest|TcpStream|TcpListener'
 Get-Content Cargo.toml
 ```
 Compare the results with section 2.

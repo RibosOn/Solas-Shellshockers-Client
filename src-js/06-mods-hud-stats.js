@@ -372,7 +372,7 @@
     if (!leaderboardEl || !leaderboardEl.isConnected) {
       leaderboardEl = document.createElement("div");
       leaderboardEl.id = "lanradLeaderboard";
-      leaderboardEl.style.cssText = "position:fixed;top:84px;right:18px;width:min(330px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-y:auto;z-index:2147483001;background:var(--solas-bg,rgba(11,11,13,0.92));color:var(--solas-text,#ededf0);padding:10px 12px;border-radius:var(--solas-radius,10px);border:1px solid var(--solas-border-hi,rgba(255,255,255,0.14));font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;box-shadow:0 16px 40px rgba(0,0,0,0.52);backdrop-filter:blur(12px);cursor:move;";
+      leaderboardEl.style.cssText = "position:fixed;top:84px;right:18px;width:min(330px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-y:auto;z-index:2147483001;background:var(--solas-bg,rgba(11,11,13,0.94));color:var(--solas-text,#ededf0);padding:10px 12px;border-radius:var(--solas-radius,10px);border:1px solid var(--solas-border-hi,rgba(255,255,255,0.14));font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;box-shadow:0 12px 28px rgba(0,0,0,0.52);contain:layout style;cursor:move;";
       let drag = null;
       leaderboardEl.addEventListener("mousedown", (e) => {
         if (e.target.closest("button")) return;
@@ -680,7 +680,8 @@
     "#pausePopupWrap #respawn-group:not(:has(#respawn-ad-two .display-ad-container:not([style*=\"display: none\"]))) { grid-template-columns: auto; min-width: 0; }\n" +
     "#pausePopupWrap #respawn-group:not(:has(#respawn-ad-two .display-ad-container:not([style*=\"display: none\"]))) > #respawn-ad-two { display: none; }\n" +
     "#pausePopupWrap #respawn-group:not(:has(#respawn-ad-one .display-ad-container:not([style*=\"display: none\"]))) > #respawn-ad-one { display: none; }\n" +
-    "#pausePopupWrap > .pause-container:not(:has(.display-ad-container:not([style*=\"display: none\"]))) { top: 50%; transform: translate(-50%, -50%); }"
+    "#pausePopupWrap > .pause-container:not(:has(.display-ad-container:not([style*=\"display: none\"]))) { top: 50%; transform: translate(-50%, -50%); }\n" +
+    "#killTicker, #readouts, #weaponBox, #ammo { contain: layout style; }"
   );
   const sessionStartMs = Date.now();
   function fmtTime(ms) {
