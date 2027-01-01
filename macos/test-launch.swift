@@ -10,7 +10,23 @@ config.createsNewApplicationInstance = true
 config.addsToRecentItems = false
 config.promptsUserIfNeeded = false
 config.environment = ["HOME": home.path]
-config.arguments = ["--url", "about:blank"]
+// Exercise WebKit and its native message handler without reaching the game.
+let page = """
+<script>
+if (window.__SH_NATIVE_CLIENT__) {
+    window.ipc.postMessage(JSON.stringify({cmd: "navigate", url: "about:blank"}));
+}
+</script>
+"""
+config.arguments = ["--url", "data:text/html;base64," + Data(page.utf8).base64EncodedString()]
+let settings = home.appendingPathComponent("Library/Application Support/SolasClient/config.json")
+
+func receivedMessage() -> Bool {
+    guard let data = try? Data(contentsOf: settings),
+          let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return false }
+    return json["url"] as? String == "about:blank"
+}
 
 func hasWindow(_ pid: pid_t) -> Bool {
     let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
@@ -46,8 +62,8 @@ while Date() < deadline {
     }
     if hasWindow(app.processIdentifier) {
         visibleSince = visibleSince ?? Date()
-        if Date().timeIntervalSince(visibleSince!) >= 3 {
-            print("Solas window stayed on screen for three seconds (PID \(app.processIdentifier))")
+        if let start = visibleSince, Date().timeIntervalSince(start) >= 3, receivedMessage() {
+            print("Solas window stayed on screen for three seconds and received WebKit IPC (PID \(app.processIdentifier))")
             passed = true
             break
         }
@@ -55,9 +71,9 @@ while Date() < deadline {
         visibleSince = nil
     }
 }
+if !passed {
+    print("Launch failed for \(bundle.path). Window visible: \(visibleSince != nil), WebKit IPC: \(receivedMessage())")
+}
 if let app = instance, !app.isTerminated { app.forceTerminate() }
 try? FileManager.default.removeItem(at: home)
-if !passed {
-    print("No stable Solas window for \(bundle.path)")
-    exit(1)
-}
+exit(passed ? 0 : 1)

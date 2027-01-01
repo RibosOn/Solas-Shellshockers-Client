@@ -3,6 +3,9 @@ ObjC.import("Cocoa");
 ObjC.import("WebKit");
 ObjC.import("Foundation");
 
+// NSWindow holds its delegate weakly. Keep the JXA wrapper alive for the app's lifetime.
+let windowDelegate;
+
 function nsStr(s) {
   return $.NSString.stringWithUTF8String(String(s || ""));
 }
@@ -182,11 +185,13 @@ function run() {
   let webView = null;
   let currentUrl = cfg.url;
 
+  // JXA can fail with "protocol does not exist" before the first window opens.
+  // Register the typed Cocoa and WebKit selectors directly, without looking up
+  // optional protocol metadata in the bridge.
   if (!$.SolasWindowDelegate) {
     ObjC.registerSubclass({
       name: "SolasWindowDelegate",
       superclass: "NSObject",
-      protocols: ["NSWindowDelegate"],
       methods: {
         "windowDidEndLiveResize:": {
           types: ["void", ["id"]],
@@ -224,7 +229,6 @@ function run() {
     ObjC.registerSubclass({
       name: "SolasIpcHandler",
       superclass: "NSObject",
-      protocols: ["WKScriptMessageHandler"],
       methods: {
         "userContentController:didReceiveScriptMessage:": {
           types: ["void", ["id", "id"]],
@@ -299,7 +303,8 @@ function run() {
   win.setMinSize($.NSMakeSize(640, 420));
   win.setBackgroundColor($.NSColor.colorWithSRGBRedGreenBlueAlpha(0.043, 0.043, 0.051, 1.0));
   win.setCollectionBehavior($.NSWindowCollectionBehaviorFullScreenPrimary);
-  win.setDelegate($.SolasWindowDelegate.alloc.init);
+  windowDelegate = $.SolasWindowDelegate.alloc.init;
+  win.setDelegate(windowDelegate);
   win.makeKeyAndOrderFront(null);
   app.activateIgnoringOtherApps(true);
 
