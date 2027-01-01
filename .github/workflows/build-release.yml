@@ -14,6 +14,19 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Test the downloadable Mac preview through LaunchServices
+        run: |
+          ditto -x -k Solas-Client-macOS.zip "$RUNNER_TEMP/Mac Preview"
+          swift macos/test-launch.swift "$RUNNER_TEMP/Mac Preview/Solas Client.app"
+      - name: Show launcher diagnostics on failure
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, tempfile
+          with tempfile.TemporaryDirectory() as home:
+              launcher = os.environ["RUNNER_TEMP"] + "/Mac Preview/Solas Client.app/Contents/MacOS/solasclient"
+              subprocess.run([launcher, "--url", "about:blank"], env={**os.environ, "HOME": home}, timeout=15, check=True)
+          PY
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -24,6 +37,10 @@ jobs:
         run: |
           chmod +x macos/build-macos-rust.sh
           ./macos/build-macos-rust.sh
+      - name: Test the Universal Mac ZIP through LaunchServices
+        run: |
+          ditto -x -k Solas-Client-macOS.zip "$RUNNER_TEMP/Universal"
+          swift macos/test-launch.swift "$RUNNER_TEMP/Universal/Solas Client.app"
       - uses: actions/upload-artifact@v4
         with:
           name: Solas-Client-macOS
