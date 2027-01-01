@@ -21,30 +21,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test the downloadable Mac previews through LaunchServices
         run: |
-          swiftc macos/test-launch.swift -o "$RUNNER_TEMP/test-launch"
           shopt -s nullglob
-          for archive in Solas-Client-macOS.zip downloads/*/Solas-Client-macOS.zip; do
-            echo "Checking $archive"
-            preview="$(mktemp -d "$RUNNER_TEMP/Mac Preview.XXXXXX")"
-            ditto -x -k "$archive" "$preview"
-            app="$preview/Solas Client.app"
-            if [[ -f "$app/Contents/Resources/solas-macos-host.jxa" ]]; then
-              for file in MacOS/solasclient Resources/solas-macos-host.jxa; do
-                cmp "$app/Contents/$file" "macos/Solas Client.app/Contents/$file"
-              done
-            fi
-            echo "PREVIEW_APP=$app" >> "$GITHUB_ENV"
-            "$RUNNER_TEMP/test-launch" "$app"
-          done
-      - name: Show launcher diagnostics on failure
-        if: failure() && env.PREVIEW_APP != ''
-        run: |
-          python3 - <<'PY'
-          import os, subprocess, tempfile
-          with tempfile.TemporaryDirectory() as home:
-              launcher = os.environ["PREVIEW_APP"] + "/Contents/MacOS/solasclient"
-              subprocess.run([launcher, "--url", "about:blank"], env={**os.environ, "HOME": home}, timeout=15, check=True)
-          PY
+          python3 macos/test-launch.py Solas-Client-macOS.zip downloads/*/Solas-Client-macOS.zip
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -55,9 +33,7 @@ jobs:
         run: |
           ./macos/build-macos-rust.sh
       - name: Test the Universal Mac ZIP through LaunchServices
-        run: |
-          ditto -x -k Solas-Client-macOS.zip "$RUNNER_TEMP/Universal"
-          "$RUNNER_TEMP/test-launch" "$RUNNER_TEMP/Universal/Solas Client.app"
+        run: python3 macos/test-launch.py Solas-Client-macOS.zip
       - uses: actions/upload-artifact@v4
         with:
           name: Solas-Client-macOS

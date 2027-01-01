@@ -8,6 +8,10 @@ A native **Rust Multi-Engine (Thorium AVX2 / Brave / Chrome / Edge / WebView2)**
 
 ## Instant Downloads (`v2.0.0` — Full Release)
 
+**Mac preview** · [Clean](downloads/Solas-Client-Clean-No-Account-Switcher/Solas-Client-macOS.zip) · [Normal](downloads/Solas-Client-Normal-Version/Solas-Client-macOS.zip)
+
+If Solas bounces in the Dock and exits, use one of the standalone Mac ZIPs above. The original v2.0.0 downloads below still contain the older launcher. Unzip the Mac preview, quit any running copy of Solas, and replace `Solas Client.app` in Applications. Your settings and userscripts stay in `~/Library/Application Support/SolasClient/`.
+
 | Edition | Browse Folder (Instant Files) | Direct 1-Click ZIP |
 | :--- | :--- | :--- |
 | **Clean Edition (Recommended — No Account Switcher)** | [downloads/Solas-Client-Clean-No-Account-Switcher/](downloads/Solas-Client-Clean-No-Account-Switcher/) | [Solas-Client-v2.0.0-Clean-No-Account-Switcher.zip](https://github.com/RibosOn/Solas-Shellshockers-Client/raw/main/downloads/Solas-Client-v2.0.0-Clean-No-Account-Switcher.zip) |

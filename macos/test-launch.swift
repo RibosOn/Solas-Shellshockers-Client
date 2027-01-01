@@ -10,15 +10,7 @@ config.createsNewApplicationInstance = true
 config.addsToRecentItems = false
 config.promptsUserIfNeeded = false
 config.environment = ["HOME": home.path]
-// Exercise WebKit and its native message handler without reaching the game.
-let page = """
-<script>
-if (window.__SH_NATIVE_CLIENT__) {
-    window.ipc.postMessage(JSON.stringify({cmd: "navigate", url: "about:blank"}));
-}
-</script>
-"""
-config.arguments = ["--url", "data:text/html;base64," + Data(page.utf8).base64EncodedString()]
+config.arguments = ["--url", CommandLine.arguments[2]]
 let settings = home.appendingPathComponent("Library/Application Support/SolasClient/config.json")
 
 func receivedMessage() -> Bool {
@@ -73,6 +65,7 @@ while Date() < deadline {
 }
 if !passed {
     print("Launch failed for \(bundle.path). Window visible: \(visibleSince != nil), WebKit IPC: \(receivedMessage())")
+    print("Temporary profile initialized: \(FileManager.default.fileExists(atPath: settings.path))")
 }
 if let app = instance, !app.isTerminated { app.forceTerminate() }
 try? FileManager.default.removeItem(at: home)
