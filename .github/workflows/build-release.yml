@@ -4,14 +4,19 @@ on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      intel_mac:
+        description: Run the Mac build and launch tests on Intel
+        type: boolean
+        default: false
 
 concurrency:
-  group: build-solas-${{ github.ref }}
+  group: build-solas-${{ github.ref }}${{ inputs.intel_mac && '-intel' || '' }}
   cancel-in-progress: true
 
 jobs:
   build-macos:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.intel_mac && 'macos-15-intel' || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Test the downloadable Mac preview through LaunchServices
@@ -49,6 +54,7 @@ jobs:
             Solas-Client-macOS.dmg
 
   build-windows:
+    if: ${{ !inputs.intel_mac }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,4 @@
+# Finder must be able to execute the launcher even from a Windows checkout.
+**/MacOS/solasclient text eol=lf
+*.sh text eol=lf
+*.jxa text eol=lf
