@@ -4,6 +4,23 @@
   const R = window.ShellHelperRegistry;
   const GM = window.ShellHelperGM;
   const T = window.SolasThemes;
+  const IS_DEV_LANG = typeof __SOLAS_DEV_BUILD__ !== "undefined" && __SOLAS_DEV_BUILD__ && !!window.SolasI18n;
+  const tr = (key, fallback, params) => (window.SolasI18n ? window.SolasI18n.t(key, params, fallback) : fallback);
+  const trSecLabel = (sec) => tr("sec_" + sec.id, sec.label);
+  const trSecDesc = (sec) => tr("sec_" + sec.id + "_desc", sec.desc);
+  const trGroup = (grp) => tr("grp_" + String(grp || "").toLowerCase(), grp);
+
+  if (IS_DEV_LANG && typeof R.registerSection === "function") {
+    R.registerSection(
+      {
+        id: "language",
+        group: "STUDIO",
+        label: "Language",
+        desc: "Automatic system language detection & top 20 global languages"
+      },
+      "userscripts"
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // 1. Performance & Client Section Mods
@@ -93,12 +110,12 @@
       const depthTxt = wt && wt.depth ? "Q" + wt.depth : "Q2";
       const savedTxt = wt && wt.glSaved > 0 ? (wt.glSaved > 9999 ? (wt.glSaved / 1000).toFixed(1) + "k" : String(wt.glSaved)) : "0";
       bar.innerHTML = `
-        <div class="sh-hc-stat"><span>RENDER FPS</span><b>${fpsTxt}</b></div>
-        <div class="sh-hc-stat"><span>1% LOW</span><b>${low1Txt}</b></div>
-        <div class="sh-hc-stat"><span>0.1% LOW</span><b>${low01Txt}</b></div>
-        <div class="sh-hc-stat"><span>FRAME</span><b>${msTxt}</b></div>
-        <div class="sh-hc-stat"><span>CANVAS GAP</span><b>${gapTxt}</b></div>
-        <div class="sh-hc-stat"><span>GL SAVED</span><b>${savedTxt} (${depthTxt})</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_render_fps", "RENDER FPS")}</span><b>${fpsTxt}</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_low1", "1% LOW")}</span><b>${low1Txt}</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_low01", "0.1% LOW")}</span><b>${low01Txt}</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_frame", "FRAME")}</span><b>${msTxt}</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_canvas_gap", "CANVAS GAP")}</span><b>${gapTxt}</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_gl_saved", "GL SAVED")}</span><b>${savedTxt} (${depthTxt})</b></div>
       `;
     }
     const modeLbl = document.getElementById("sh-hc-active-lbl");
@@ -106,13 +123,13 @@
       const hz = window.__shEffectiveMonitorHz ? window.__shEffectiveMonitorHz() : 0;
       const effMode = m.enabled ? S.fpsMode : "display";
       let desc = "";
-      if (effMode === "uncapped" && S.targetFps === 0) desc = `Uncapped Turbo (Unlimited, ${S.depthBands}-Band Hi-Z, ${S.maxBlitGapMs > 0 ? S.maxBlitGapMs + "ms Heartbeat" : "Classic Present"})`;
-      else if (effMode === "custom" || (effMode === "uncapped" && S.targetFps >= 15)) desc = `Custom FPS Cap (${S.targetFps} FPS In-Game · ${S.pacingMethod.toUpperCase()})`;
-      else if (effMode === "controlled") desc = `Controlled Low-Latency (1-Frame Queue${S.targetFps >= 15 ? ", " + S.targetFps + " FPS Cap" : ""})`;
-      else desc = S.defaultFpsCap >= 30 ? `Capped (${S.defaultFpsCap} FPS Fallback)` : `Display Sync (${hz >= 30 ? hz + " Hz" : "VSync"}${S.steadyFrames ? " + Steady Frames" : ""})`;
-      const menuStr = S.menuFps < 0 ? "Uncapped" : S.menuFps >= 15 ? S.menuFps + " FPS" : "Display Hz";
-      const bgStr = S.bgFps > 0 ? S.bgFps + " FPS" : "Unthrottled";
-      modeLbl.textContent = `${desc}  |  Menu: ${menuStr}  |  BG: ${bgStr}`;
+      if (effMode === "uncapped" && S.targetFps === 0) desc = `${tr("hc_mode_uncapped", "Uncapped Turbo")} (${tr("hc_unlimited", "Unlimited")}, ${S.depthBands}-Band Hi-Z, ${S.maxBlitGapMs > 0 ? S.maxBlitGapMs + "ms" : "VSync"})`;
+      else if (effMode === "custom" || (effMode === "uncapped" && S.targetFps >= 15)) desc = `${tr("hc_mode_custom", "Custom FPS Cap")} (${S.targetFps} FPS · ${S.pacingMethod.toUpperCase()})`;
+      else if (effMode === "controlled") desc = `${tr("hc_mode_controlled", "Controlled Low-Latency")} (1-Frame Queue${S.targetFps >= 15 ? ", " + S.targetFps + " FPS" : ""})`;
+      else desc = S.defaultFpsCap >= 30 ? `${tr("hc_mode_custom", "Custom FPS Cap")} (${S.defaultFpsCap} FPS)` : `${tr("hc_mode_display", "Display Sync")} (${hz >= 30 ? hz + " Hz" : "VSync"}${S.steadyFrames ? " + Steady" : ""})`;
+      const menuStr = S.menuFps < 0 ? tr("hc_unlimited", "Unlimited") : S.menuFps >= 15 ? S.menuFps + " FPS" : tr("hc_display_hz", "Display Hz");
+      const bgStr = S.bgFps > 0 ? S.bgFps + " FPS" : tr("hc_unthrottled", "Unthrottled");
+      modeLbl.textContent = `${desc}  |  ${tr("hc_mode_menu", "Menu")}: ${menuStr}  |  ${tr("hc_mode_bg", "BG")}: ${bgStr}`;
     }
     const customInp = document.getElementById("sh-fps-custom-inp");
     if (customInp && document.activeElement !== customInp) {
@@ -322,32 +339,32 @@
       info.innerHTML = `
         <div id="sh-hc-telemetry-bar" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px;margin-bottom:10px;"></div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--solas-muted);flex-wrap:wrap;margin-bottom:6px;">
-          <span>Engine: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${engineName}</strong></span>
-          <span>Display: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${hz >= 30 ? hz + " Hz" : "VSync"}</strong></span>
-          <span>GPU: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${gpuShort}</strong></span>
+          <span>${tr("hc_engine", "Engine")}: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${engineName}</strong></span>
+          <span>${tr("hc_display", "Display")}: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${hz >= 30 ? hz + " Hz" : "VSync"}</strong></span>
+          <span>${tr("hc_gpu", "GPU")}: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${gpuShort}</strong></span>
         </div>
         <div id="sh-hc-active-lbl" style="font-size:11px;color:var(--solas-text);margin-bottom:9px;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);"></div>
-        <div style="font-size:10.5px;font-weight:600;color:var(--solas-muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">In-Game FPS Limit Presets &amp; Exact Target (Instant, Zero Restart)</div>
+        <div style="font-size:10.5px;font-weight:600;color:var(--solas-muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">${tr("hc_ingame_presets", "In-Game FPS Limit Presets & Exact Target (Instant, Zero Restart)")}</div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
-          ${inGamePresets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-fps-preset="${p}">${p === 0 ? "Unlimited" : p}</button>`).join("")}
+          ${inGamePresets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-fps-preset="${p}">${p === 0 ? tr("hc_unlimited", "Unlimited") : p}</button>`).join("")}
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-          <span style="font-size:11px;color:var(--solas-muted);">Custom FPS (0 = Unlimited, 15-2000):</span>
+          <span style="font-size:11px;color:var(--solas-muted);">${tr("hc_custom_fps", "Custom FPS (0 = Unlimited, 15-2000):")}</span>
           <input type="number" id="sh-fps-custom-inp" class="sh-input" min="0" max="2000" step="1" value="${S.targetFps || 0}" style="width:90px;height:26px;font-family:'JetBrains Mono',monospace;">
-          <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-fps-custom-apply">Apply Limit</button>
+          <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-fps-custom-apply">${tr("hc_apply_limit", "Apply Limit")}</button>
         </div>
-        <div style="font-size:10.5px;font-weight:600;color:var(--solas-muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">Menu / Lobby FPS Cap Presets</div>
+        <div style="font-size:10.5px;font-weight:600;color:var(--solas-muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">${tr("hc_menu_presets", "Menu / Lobby FPS Cap Presets")}</div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:${availEngines ? "10px" : "2px"};">
-          ${menuPresets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-menu-preset="${p}">${p === 0 ? "Display Hz" : p < 0 ? "Unlimited" : p}</button>`).join("")}
+          ${menuPresets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-menu-preset="${p}">${p === 0 ? tr("hc_display_hz", "Display Hz") : p < 0 ? tr("hc_unlimited", "Unlimited") : p}</button>`).join("")}
         </div>
         ${availEngines ? `
           <div style="padding-top:9px;border-top:1px solid var(--solas-border);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span style="font-size:11px;color:var(--solas-muted);">Desktop Browser Engine:</span>
+            <span style="font-size:11px;color:var(--solas-muted);">${tr("hc_browser_engine", "Desktop Browser Engine:")}</span>
             <select id="sh-hc-engine-sel" class="sh-input" style="height:26px;font-size:11px;">
-              <option value="auto" ${activeEngineId === "auto" ? "selected" : ""}>Auto (Fastest Detected)</option>
+              <option value="auto" ${activeEngineId === "auto" ? "selected" : ""}>${tr("hc_auto_fastest", "Auto (Fastest Detected)")}</option>
               ${availEngines.map((eng) => `<option value="${eng.id}" ${activeEngineId === eng.id ? "selected" : ""}>${eng.name}${eng.available ? "" : " (Not Installed)"}</option>`).join("")}
             </select>
-            <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-hc-engine-relaunch">Switch &amp; Relaunch</button>
+            <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-hc-engine-relaunch">${tr("hc_switch_relaunch", "Switch & Relaunch")}</button>
           </div>
         ` : ""}
       `;
@@ -568,7 +585,7 @@
       const presets = [300, 1024, 2048, 4096, 8192, MAX_SYS_RAM_MB].filter((v, i, arr) => v >= 300 && v <= MAX_SYS_RAM_MB && arr.indexOf(v) === i);
       box.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;margin-bottom:6px;flex-wrap:wrap;">
-          <span style="color:var(--solas-muted);">RAM Allocation Limiter</span>
+          <span style="color:var(--solas-muted);">${tr("ram_title", "RAM Allocation Limiter")}</span>
           <strong id="sh-ram-cap-lbl" style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${formatRamMb(curLim)} / ${formatRamMb(MAX_SYS_RAM_MB)} Max</strong>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;" id="sh-ram-presets">
@@ -576,7 +593,7 @@
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span style="font-size:11px;color:var(--solas-muted);">Working-set trim applies live; V8 heap flag applies on relaunch.</span>
-          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-trim-ram-btn">Optimize / Trim RAM Now</button>
+          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-trim-ram-btn">${tr("ram_trim_now", "Optimize / Trim RAM Now")}</button>
         </div>
       `;
       container.appendChild(box);
@@ -592,7 +609,7 @@
         if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
           try { window.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
         }
-        if (window.__shToast) window.__shToast("Memory caches cleared & RAM trimmed.", { type: "ok" });
+        if (window.__shToast) window.__shToast(tr("toast_ram_trimmed", "Memory caches cleared & RAM trimmed."), { type: "ok" });
       };
     }
   });
@@ -847,15 +864,15 @@
     box.innerHTML = `
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:8px;">
         <div style="padding:7px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);">
-          <div style="font-size:10px;color:var(--solas-muted);">Avg FPS</div>
+          <div style="font-size:10px;color:var(--solas-muted);">${tr("tele_avg_fps", "Avg FPS")}</div>
           <div style="font-size:14px;font-weight:700;color:var(--solas-accent);font-family:'JetBrains Mono',monospace;">${fpsStr}</div>
         </div>
         <div style="padding:7px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);">
-          <div style="font-size:10px;color:var(--solas-muted);">Avg Ping</div>
+          <div style="font-size:10px;color:var(--solas-muted);">${tr("tele_avg_ping", "Avg Ping")}</div>
           <div style="font-size:14px;font-weight:700;color:var(--solas-accent);font-family:'JetBrains Mono',monospace;">${pingStr}</div>
         </div>
         <div style="padding:7px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);">
-          <div style="font-size:10px;color:var(--solas-muted);">Avg Time / Map</div>
+          <div style="font-size:10px;color:var(--solas-muted);">${tr("tele_avg_map", "Avg Time / Map")}</div>
           <div style="font-size:14px;font-weight:700;color:var(--solas-accent);font-family:'JetBrains Mono',monospace;">${avgMapStr}</div>
         </div>
       </div>
@@ -931,7 +948,7 @@
       const copyBtn = document.createElement("button");
       copyBtn.type = "button";
       copyBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
-      copyBtn.textContent = "Copy Report";
+      copyBtn.textContent = tr("tele_copy_report", "Copy Report");
       copyBtn.onclick = () => {
         const s = getTelemetrySummary();
         const lines = [
@@ -953,7 +970,7 @@
       const resetBtn = document.createElement("button");
       resetBtn.type = "button";
       resetBtn.className = "sh-btn sh-btn-sm";
-      resetBtn.textContent = "Reset Stats";
+      resetBtn.textContent = tr("tele_reset_stats", "Reset Stats");
       resetBtn.onclick = () => {
         window.SolasTelemetry.reset();
         renderTelemetryBox(summaryDiv);
@@ -1184,19 +1201,19 @@
     const topBtn = typeof document !== "undefined" ? document.getElementById("sh-top-update-btn") : null;
     if (topBtn) {
       topBtn.style.display = avail ? "inline-flex" : "none";
-      topBtn.textContent = avail ? `Update v${updState.latest.version}` : "Update";
+      topBtn.textContent = avail ? `${tr("btn_update", "Update")} v${updState.latest.version}` : tr("btn_update", "Update");
     }
     const statusEl = typeof document !== "undefined" ? document.getElementById("sh-upd-status") : null;
     if (statusEl) {
       statusEl.textContent = updState.statusText || (avail
-        ? `Update available: v${updState.latest.version} (you have v${curVer})`
-        : `Up to date (v${curVer})`);
+        ? `${tr("btn_update", "Update")}: v${updState.latest.version} (v${curVer})`
+        : tr("upd_up_to_date", `Up to date (v${curVer})`, { ver: curVer }));
       statusEl.style.color = updState.statusErr ? "#f87171" : (avail ? "var(--solas-accent)" : "var(--solas-muted)");
     }
     const instBtn = typeof document !== "undefined" ? document.getElementById("sh-upd-install-btn") : null;
     if (instBtn) {
       instBtn.disabled = !avail && !(updState.latest && updState.latest.downloadUrl);
-      instBtn.textContent = avail ? `Update to v${updState.latest.version} & Relaunch` : "Reinstall / Update Now";
+      instBtn.textContent = avail ? `${tr("btn_update", "Update")} v${updState.latest.version}` : tr("upd_install_now", "Update & Relaunch Now");
     }
   }
 
@@ -1307,13 +1324,13 @@
       const chkBtn = document.createElement("button");
       chkBtn.type = "button";
       chkBtn.className = "sh-btn sh-btn-sm";
-      chkBtn.textContent = "Check for Updates";
+      chkBtn.textContent = tr("upd_check", "Check for Updates");
       chkBtn.onclick = () => checkForUpdates(true);
       const instBtn = document.createElement("button");
       instBtn.id = "sh-upd-install-btn";
       instBtn.type = "button";
       instBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
-      instBtn.textContent = "Update & Relaunch Now";
+      instBtn.textContent = tr("upd_install_now", "Update & Relaunch Now");
       instBtn.onclick = async () => {
         const latest = updState.latest || (await checkForUpdates(true));
         if (latest && latest.downloadUrl) triggerNativeUpdate(latest.downloadUrl, latest.version, latest.sha256);
@@ -1321,7 +1338,7 @@
       const relBtn = document.createElement("button");
       relBtn.type = "button";
       relBtn.className = "sh-btn sh-btn-sm";
-      relBtn.textContent = "Open Releases";
+      relBtn.textContent = tr("upd_open_releases", "Open Releases");
       relBtn.onclick = () => window.open("https://github.com/RibosOn/Solas-Shellshockers-Client/releases", "_blank", "noopener");
       row.append(chkBtn, instBtn, relBtn);
       box.append(st, row);
@@ -1449,7 +1466,7 @@
       const autoBtn = document.createElement("button");
       autoBtn.type = "button";
       autoBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
-      autoBtn.textContent = "Auto Scale";
+      autoBtn.textContent = tr("res_auto_scale", "Auto Scale");
       autoBtn.onclick = () => {
         R.setValue(mod.id, "uiScalePct", 0);
         renderContent();
@@ -1461,7 +1478,7 @@
         const fitBtn = document.createElement("button");
         fitBtn.type = "button";
         fitBtn.className = "sh-btn sh-btn-sm";
-        fitBtn.textContent = "Fit Window to Screen";
+        fitBtn.textContent = tr("res_fit_window", "Fit Window to Screen");
         fitBtn.onclick = () => {
           if (window.ipc && typeof window.ipc.postMessage === "function") {
             window.ipc.postMessage(JSON.stringify({ cmd: "fit_screen" }));
@@ -1489,10 +1506,10 @@
     automation: svgIcon('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
     fun: svgIcon('<path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/>'),
     shell_helper: svgIcon('<path d="M12 3c-4 0-7 5.5-7 10a7 7 0 0 0 14 0c0-4.5-3-10-7-10z"/>'),
-    friends: svgIcon('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
     spotify: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M7.5 9.8c3-1 6.5-.8 9.2.6"/><path d="M8.3 13c2.4-.7 5.2-.5 7.4.6"/><path d="M9.1 16c1.8-.5 3.9-.3 5.5.5"/>'),
     themes: svgIcon('<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0-1 19.95 1.8 1.8 0 0 0 1.8-1.8v-.7a1.8 1.8 0 0 1 1.8-1.8h2.2A5.2 5.2 0 0 0 22 12.4 10.4 10.4 0 0 0 12 2z"/>'),
     userscripts: svgIcon('<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'),
+    language: svgIcon('<circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14.5 14.5 0 0 1 0 18"/><path d="M12 3a14.5 14.5 0 0 0 0 18"/>'),
     performance: svgIcon('<path d="M12 13l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>'),
     search: svgIcon('<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>', 13),
     sliders: svgIcon('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>', 13),
@@ -2393,6 +2410,79 @@
     .solas-color-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 10px; }
     .solas-slider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 
+    /* Dev-Only Language Selector & Scoped Studio RTL Support */
+    .solas-lang-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+    .solas-lang-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+    .solas-lang-btn {
+      display: flex !important; align-items: center !important; gap: 10px !important;
+      padding: 9px 11px !important; margin: 0 !important; width: 100% !important;
+      border-radius: max(0px, calc(var(--solas-radius, 10px) - 2px));
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
+      background: rgba(0, 0, 0, 0.24);
+      color: var(--solas-text, #ededf0);
+      cursor: pointer; text-align: start !important;
+      transition: border-color 0.13s ease, background 0.13s ease, transform 0.1s ease;
+    }
+    .solas-lang-btn:hover { background: var(--solas-surface-hover, rgba(255, 255, 255, 0.06)); border-color: var(--solas-border-hi); }
+    .solas-lang-btn.active {
+      border-color: var(--solas-accent, #38bdf8);
+      background: var(--solas-accent-soft, rgba(56, 189, 248, 0.14));
+      box-shadow: inset 0 0 0 1px var(--solas-accent, #38bdf8);
+    }
+    #sh-client-root .solas-lang-code {
+      flex: none; min-width: 34px; height: 26px; padding: 0 6px; border-radius: 6px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid var(--solas-border);
+      font-family: "JetBrains Mono", Consolas, monospace !important;
+      font-size: 10.5px !important; font-weight: 700 !important; color: var(--solas-accent);
+    }
+    .solas-lang-names { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .solas-lang-native { font-size: 12.5px !important; font-weight: 600 !important; color: var(--solas-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .solas-lang-en { font-size: 10.5px !important; color: var(--solas-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .solas-lang-tags { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+    #sh-client-root .solas-lang-act-badge { color: var(--solas-accent); border-color: var(--solas-accent); }
+
+    /* Scoped RTL Overrides (Studio & Modals ONLY — never touches game canvas or HUD) */
+    #sh-client-shell[dir="rtl"],
+    #sh-profile-modal[dir="rtl"],
+    #sh-feedback-modal[dir="rtl"] {
+      direction: rtl;
+      text-align: right !important;
+    }
+    #sh-client-shell[dir="rtl"] .sh-sidebar {
+      border-right: none;
+      border-left: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
+    }
+    #sh-client-shell[dir="rtl"] .sh-tab {
+      text-align: right !important;
+    }
+    #sh-client-shell[dir="rtl"] .sh-tab.active::before {
+      left: auto;
+      right: 0;
+    }
+    #sh-client-shell[dir="rtl"] .sh-tab-cnt {
+      margin-left: 0 !important;
+      margin-right: auto !important;
+    }
+    #sh-client-shell[dir="rtl"] .sh-search-wrap {
+      margin-left: 0;
+      margin-right: auto;
+    }
+    #sh-client-shell[dir="rtl"] .sh-search-wrap > svg {
+      left: auto;
+      right: 9px;
+    }
+    #sh-client-shell[dir="rtl"] .sh-search {
+      padding: 0 28px 0 30px !important;
+    }
+    #sh-client-shell[dir="rtl"] .sh-kbd-hint {
+      right: auto;
+      left: 7px;
+    }
+    #sh-client-shell[dir="rtl"] .sh-tele-strip {
+      direction: ltr;
+    }
+
     /* Responsive Breakpoints */
     #sh-client-shell.sh-wide .sh-sidebar { width: 214px; }
     #sh-client-shell.sh-wide .sh-content { padding: 18px 22px; }
@@ -2471,11 +2561,11 @@
     const pingTxt = pingRaw > 0 ? Math.round(pingRaw) + "ms" : "--";
     const hzTxt = hzRaw >= 30 ? hzRaw + "Hz" : "VSync";
     strip.innerHTML = `
-      <span class="sh-tele-pill">FPS <b>${fpsTxt}</b></span>
+      <span class="sh-tele-pill">${tr("tele_fps", "FPS")} <b>${fpsTxt}</b></span>
       <span class="sh-tele-pill">1% <b>${low1Txt}</b></span>
-      <span class="sh-tele-pill">PING <b>${pingTxt}</b></span>
-      <span class="sh-tele-pill">DISP <b>${hzTxt}</b></span>
-      <span class="sh-tele-pill">ON <b>${activeCount}</b></span>
+      <span class="sh-tele-pill">${tr("tele_ping", "PING")} <b>${pingTxt}</b></span>
+      <span class="sh-tele-pill">${tr("tele_disp", "DISP")} <b>${hzTxt}</b></span>
+      <span class="sh-tele-pill">${tr("tele_on", "ON")} <b>${activeCount}</b></span>
     `;
   }
 
@@ -2498,9 +2588,9 @@
   function renderModCard(mod) {
     const card = document.createElement("div");
     const hasDrawer = (Array.isArray(mod.settings) && mod.settings.length > 0) || typeof mod.renderCustomPanel === "function";
-    const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "friends" && !searchQuery) || (mod.section === "spotify" && !searchQuery && mod.id === "spotify-player") || (mod.section === "fun" && mod.id === "troll-redeemer") || (mod.section === "performance" && !searchQuery && mod.id === "uncap-fps");
+    const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "spotify" && !searchQuery && mod.id === "spotify-player") || (mod.section === "fun" && mod.id === "troll-redeemer") || (mod.section === "performance" && !searchQuery && mod.id === "uncap-fps");
     const isExpanded = expandedCards.has(mod.id) || autoExpand;
-    const spanFull = isExpanded || mod.section === "shell_helper" || mod.section === "friends" || mod.section === "spotify" || mod.id === "troll-redeemer" || mod.id === "uncap-fps";
+    const spanFull = isExpanded || mod.section === "shell_helper" || mod.section === "spotify" || mod.id === "troll-redeemer" || mod.id === "uncap-fps";
     const pinned = !!(R.isPinned && R.isPinned(mod.id));
 
     card.className = "sh-card" + (mod.enabled ? " on" : "") + (spanFull ? " span-2" : "") + (pinned ? " pinned" : "");
@@ -2515,7 +2605,7 @@
       pinBtn.type = "button";
       pinBtn.className = "sh-pin" + (pinned ? " active" : "");
       pinBtn.innerHTML = SOLAS_ICONS.pin;
-      pinBtn.title = pinned ? "Unpin module" : "Pin module to top";
+      pinBtn.title = pinned ? tr("mod_unpin_title", "Unpin module") : tr("mod_pin_title", "Pin module to top");
       pinBtn.onclick = () => {
         R.togglePin(mod.id);
         renderContent();
@@ -2526,7 +2616,7 @@
     bindBtn.type = "button";
     bindBtn.className = "sh-bind" + (mod.bind ? " bound" : "");
     bindBtn.textContent = mod.bind ? R.formatKeyCode(mod.bind) : "—";
-    bindBtn.title = "Click to bind hotkey (Esc/Backspace to clear)";
+    bindBtn.title = tr("mod_bind_title", "Click to bind hotkey (Esc/Backspace to clear)");
     bindBtn.onclick = () => {
       bindBtn.textContent = "...";
       bindBtn.classList.add("recording");
@@ -2541,8 +2631,8 @@
       gearBtn = document.createElement("button");
       gearBtn.type = "button";
       gearBtn.className = "sh-gear sh-tile-opt-btn" + (isExpanded ? " open" : "");
-      gearBtn.innerHTML = `${SOLAS_ICONS.sliders}<span>${isExpanded ? "DONE" : "OPTIONS"}</span>`;
-      gearBtn.title = isExpanded ? "Collapse settings" : "Configure mod options";
+      gearBtn.innerHTML = `${SOLAS_ICONS.sliders}<span>${isExpanded ? tr("mod_done", "DONE") : tr("mod_options", "OPTIONS")}</span>`;
+      gearBtn.title = isExpanded ? tr("mod_done", "DONE") : tr("mod_options", "OPTIONS");
       gearBtn.onclick = () => {
         if (expandedCards.has(mod.id)) expandedCards.delete(mod.id);
         else expandedCards.add(mod.id);
@@ -2550,7 +2640,7 @@
       };
     }
 
-    const pinBadge = pinned ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">PINNED</span>` : "";
+    const pinBadge = pinned ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">${tr("mod_pinned", "PINNED")}</span>` : "";
 
     if (spanFull) {
       // Expanded Options Header Layout
@@ -2571,7 +2661,7 @@
         const actBtn = document.createElement("button");
         actBtn.type = "button";
         actBtn.className = "sh-btn sh-btn-xs sh-btn-gold";
-        actBtn.innerHTML = `${SOLAS_ICONS.play} <span>Run</span>`;
+        actBtn.innerHTML = `${SOLAS_ICONS.play} <span>${tr("mod_run", "Run")}</span>`;
         actBtn.onclick = () => R.setEnabled(mod.id, true);
         row.appendChild(actBtn);
       } else {
@@ -2608,20 +2698,20 @@
         actBtn.type = "button";
         actBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
         actBtn.style.flex = "1";
-        actBtn.innerHTML = `${SOLAS_ICONS.play} <span>RUN ACTION</span>`;
+        actBtn.innerHTML = `${SOLAS_ICONS.play} <span>${tr("mod_run_action", "RUN ACTION")}</span>`;
         actBtn.onclick = () => R.setEnabled(mod.id, true);
         actions.appendChild(actBtn);
       } else {
         const tog = document.createElement("label");
         tog.className = "sh-tile-toggle" + (mod.enabled ? " is-on" : "");
-        tog.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-tile-tog-lbl">${mod.enabled ? "ENABLED" : "DISABLED"}</span>`;
+        tog.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-tile-tog-lbl">${mod.enabled ? tr("mod_enabled", "ENABLED") : tr("mod_disabled", "DISABLED")}</span>`;
         const inp = tog.querySelector("input");
         const lbl = tog.querySelector(".sh-tile-tog-lbl");
         inp.onchange = (e) => {
           const next = e.target.checked;
           card.classList.toggle("on", next);
           tog.classList.toggle("is-on", next);
-          if (lbl) lbl.textContent = next ? "ENABLED" : "DISABLED";
+          if (lbl) lbl.textContent = next ? tr("mod_enabled", "ENABLED") : tr("mod_disabled", "DISABLED");
           R.setEnabled(mod.id, next, true);
           updateTopTelemetryStrip();
         };
@@ -2700,11 +2790,11 @@
         const rstBtn = document.createElement("button");
         rstBtn.type = "button";
         rstBtn.className = "sh-btn sh-btn-xs";
-        rstBtn.innerHTML = `${SOLAS_ICONS.reset} <span>Reset Defaults</span>`;
+        rstBtn.innerHTML = `${SOLAS_ICONS.reset} <span>${tr("mod_reset_defaults", "Reset Defaults")}</span>`;
         rstBtn.onclick = () => {
           R.resetMod(mod.id);
           renderContent();
-          if (window.__shToast) window.__shToast(`Reset ${mod.name} to defaults.`, { type: "ok" });
+          if (window.__shToast) window.__shToast(tr("toast_mod_reset", `Reset ${mod.name} to defaults.`, { name: mod.name }), { type: "ok" });
         };
         foot.appendChild(rstBtn);
         drawer.appendChild(foot);
@@ -2724,8 +2814,8 @@
     presetCard.className = "sh-card span-2";
     presetCard.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;gap:8px;flex-wrap:wrap;">
-        <div class="sh-card-title">Studio Theme Presets <span class="sh-badge">${Object.keys(T.PRESETS).length} palettes</span></div>
-        <span style="font-size:11px;color:var(--solas-muted);">Active: <b style="color:var(--solas-accent);">${(T.PRESETS[st.preset] && T.PRESETS[st.preset].name) || st.preset}</b></span>
+        <div class="sh-card-title">${tr("thm_presets_title", "Studio Theme Presets")} <span class="sh-badge">${Object.keys(T.PRESETS).length}</span></div>
+        <span style="font-size:11px;color:var(--solas-muted);">${tr("thm_active", "Active")}: <b style="color:var(--solas-accent);">${(T.PRESETS[st.preset] && T.PRESETS[st.preset].name) || st.preset}</b></span>
       </div>
       <div class="solas-preset-grid">
         ${Object.entries(T.PRESETS).map(([id, p]) => `
@@ -2749,7 +2839,7 @@
     const uploadCard = document.createElement("div");
     uploadCard.className = "sh-card span-2";
     uploadCard.innerHTML = `
-      <div class="sh-card-title" style="margin-bottom:4px;">Theme & Wallpaper Uploader</div>
+      <div class="sh-card-title" style="margin-bottom:4px;">${tr("thm_uploader_title", "Theme & Wallpaper Uploader")}</div>
       <div class="sh-card-desc" style="margin-bottom:10px;">Upload Shell Shockers <code>.css</code> stylesheets, Solas <code>.json</code> theme packages, or <code>.png/.jpg/.webp</code> background wallpapers.</div>
       <div class="solas-dropzone" id="solas-dropzone">
         ${SOLAS_ICONS.upload}
@@ -2758,12 +2848,12 @@
       </div>
       <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;">
         <input id="solas-url-inp" class="sh-input" placeholder="Import .css or .json from URL..." style="flex:1;min-width:180px;">
-        <button type="button" class="sh-btn" id="solas-url-btn">Fetch URL</button>
+        <button type="button" class="sh-btn" id="solas-url-btn">${tr("thm_fetch_url", "Fetch URL")}</button>
       </div>
       <div style="margin-top:10px;">
         <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
           <input id="solas-raw-name" class="sh-input" placeholder="Custom CSS Theme Name" style="width:210px;">
-          <button type="button" class="sh-btn sh-btn-gold" id="solas-raw-add">Add CSS Theme</button>
+          <button type="button" class="sh-btn sh-btn-gold" id="solas-raw-add">${tr("thm_add_css", "Add CSS Theme")}</button>
         </div>
         <textarea id="solas-raw-css" class="sh-input" rows="3" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;" placeholder="/* Paste custom CSS stylesheet here */"></textarea>
       </div>
@@ -2861,10 +2951,10 @@
     const wpPct = Math.round((Number.isFinite(Number(st.wallpaperOpacity)) ? Number(st.wallpaperOpacity) : 0.35) * 100);
     customCard.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-        <div class="sh-card-title">Live Customizer & Wallpaper</div>
+        <div class="sh-card-title">${tr("thm_customizer_title", "Live Customizer & Wallpaper")}</div>
         <div style="display:flex;gap:6px;align-items:center;">
-          <button type="button" class="sh-btn sh-btn-sm" id="solas-reset-custom">${SOLAS_ICONS.reset} Reset Tweaks</button>
-          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="solas-export-theme">${SOLAS_ICONS.download} Export .solas.json</button>
+          <button type="button" class="sh-btn sh-btn-sm" id="solas-reset-custom">${SOLAS_ICONS.reset} ${tr("thm_reset_tweaks", "Reset Tweaks")}</button>
+          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="solas-export-theme">${SOLAS_ICONS.download} ${tr("thm_export_pkg", "Export .solas.json")}</button>
         </div>
       </div>
       <div class="solas-color-grid">
@@ -2874,15 +2964,15 @@
         <label class="sh-setting-row"><span>Text</span><input type="color" data-cvar="text" value="${/^#/.test(st.vars.text) ? st.vars.text : "#ededf0"}"></label>
       </div>
       <div class="solas-slider-grid">
-        <div class="sh-setting-row"><span id="solas-rad-lbl">Corner Radius (${radNum}px)</span><input id="solas-rad-rng" type="range" min="0" max="24" step="1" value="${radNum}"></div>
-        <div class="sh-setting-row"><span id="solas-blur-lbl">Glass Blur (${blurNum}px)</span><input id="solas-blur-rng" type="range" min="0" max="32" step="1" value="${blurNum}"></div>
-        <div class="sh-setting-row"><span id="solas-bgop-lbl">Menu Opacity (${bgOpPct}%)</span><input id="solas-bgop-rng" type="range" min="35" max="100" step="1" value="${bgOpPct}"></div>
-        <div class="sh-setting-row"><span id="solas-wpop-lbl">Wallpaper Opacity (${wpPct}%)${st.hasWallpaper ? "" : " — upload image above"}</span><input id="solas-wpop-rng" type="range" min="5" max="100" step="1" value="${wpPct}"></div>
+        <div class="sh-setting-row"><span id="solas-rad-lbl">${tr("thm_rad_lbl", `Corner Radius (${radNum}px)`, { v: radNum })}</span><input id="solas-rad-rng" type="range" min="0" max="24" step="1" value="${radNum}"></div>
+        <div class="sh-setting-row"><span id="solas-blur-lbl">${tr("thm_blur_lbl", `Glass Blur (${blurNum}px)`, { v: blurNum })}</span><input id="solas-blur-rng" type="range" min="0" max="32" step="1" value="${blurNum}"></div>
+        <div class="sh-setting-row"><span id="solas-bgop-lbl">${tr("thm_bgop_lbl", `Menu Opacity (${bgOpPct}%)`, { v: bgOpPct })}</span><input id="solas-bgop-rng" type="range" min="35" max="100" step="1" value="${bgOpPct}"></div>
+        <div class="sh-setting-row"><span id="solas-wpop-lbl">${tr("thm_wpop_lbl", `Wallpaper Opacity (${wpPct}%)`, { v: wpPct })}${st.hasWallpaper ? "" : " — upload image above"}</span><input id="solas-wpop-rng" type="range" min="5" max="100" step="1" value="${wpPct}"></div>
         <div class="sh-setting-row">
-          <span>Apply Wallpaper to Home Menu</span>
+          <span>${tr("thm_wp_home", "Apply Wallpaper to Home Menu")}</span>
           <div style="display:flex;align-items:center;gap:6px;">
             <input type="checkbox" id="solas-wp-home" ${st.homeWallpaper ? "checked" : ""}>
-            ${st.hasWallpaper ? `<button type="button" class="sh-btn sh-btn-xs" id="solas-wp-clear">Clear Image</button>` : ""}
+            ${st.hasWallpaper ? `<button type="button" class="sh-btn sh-btn-xs" id="solas-wp-clear">${tr("thm_clear_img", "Clear Image")}</button>` : ""}
           </div>
         </div>
       </div>
@@ -2896,19 +2986,19 @@
     const wpOpLbl = customCard.querySelector("#solas-wpop-lbl");
     attachSmoothSlider(customCard.querySelector("#solas-rad-rng"), (v) => {
       T.setCustomVar("radius", v + "px");
-      if (radLbl) radLbl.textContent = `Corner Radius (${v}px)`;
+      if (radLbl) radLbl.textContent = tr("thm_rad_lbl", `Corner Radius (${v}px)`, { v });
     });
     attachSmoothSlider(customCard.querySelector("#solas-blur-rng"), (v) => {
       T.setCustomVar("blur", v + "px");
-      if (blurLbl) blurLbl.textContent = `Glass Blur (${v}px)`;
+      if (blurLbl) blurLbl.textContent = tr("thm_blur_lbl", `Glass Blur (${v}px)`, { v });
     });
     attachSmoothSlider(customCard.querySelector("#solas-bgop-rng"), (v) => {
       T.setBgOpacity(Number(v) / 100);
-      if (bgOpLbl) bgOpLbl.textContent = `Menu Opacity (${v}%)`;
+      if (bgOpLbl) bgOpLbl.textContent = tr("thm_bgop_lbl", `Menu Opacity (${v}%)`, { v });
     });
     attachSmoothSlider(customCard.querySelector("#solas-wpop-rng"), (v) => {
       T.setWallpaperOpts({ opacity: Number(v) / 100 });
-      if (wpOpLbl) wpOpLbl.textContent = `Wallpaper Opacity (${v}%)${T.getState().hasWallpaper ? "" : " — upload image above"}`;
+      if (wpOpLbl) wpOpLbl.textContent = `${tr("thm_wpop_lbl", `Wallpaper Opacity (${v}%)`, { v })}${T.getState().hasWallpaper ? "" : " — upload image above"}`;
     });
     customCard.querySelector("#solas-wp-home").onchange = function () { T.setWallpaperOpts({ homeWallpaper: this.checked }); };
     const clrBtn = customCard.querySelector("#solas-wp-clear");
@@ -2989,7 +3079,7 @@
           drawer.innerHTML = `
             <textarea class="sh-input" rows="5" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;">${item.css.replace(/</g, "&lt;")}</textarea>
             <div style="display:flex;justify-content:flex-end;">
-              <button type="button" class="sh-btn sh-btn-sm sh-btn-gold">Save CSS Changes</button>
+              <button type="button" class="sh-btn sh-btn-sm sh-btn-gold">${tr("thm_save_css", "Save CSS Changes")}</button>
             </div>
           `;
           drawer.querySelector("button").onclick = () => {
@@ -3044,17 +3134,17 @@
     installer.className = "sh-card span-2 on";
     installer.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-        <div class="sh-card-title">Userscript Studio (Full GM_* + @require Runtime)</div>
+        <div class="sh-card-title">${tr("usr_studio_title", "Userscript Studio (Full GM_* + @require Runtime)")}</div>
         <span class="sh-badge" style="color:var(--solas-accent);">${SOLAS_ICONS.shield} Function Anti-Cheat Active</span>
       </div>
       <div class="sh-card-desc" style="margin-bottom:9px;">Paste or drag-and-drop any <code>==UserScript==</code> below, upload a <code>.user.js</code> file, or drop scripts into <code>userscripts/</code>. Supports <code>@require</code>, <code>@resource</code>, <code>GM_xmlhttpRequest</code>, <code>GM_addElement</code>, <code>GM_openInTab</code>, and early <code>document-start</code> hooks. Only scripts calling ESP, Aimbot, Silent-Aim, or exploit functions are blocked.</div>
       <textarea id="sh-gm-code" class="sh-input" rows="5" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;margin-bottom:9px;" placeholder="// ==UserScript==&#10;// @name Custom Theme or HUD Script&#10;// @match *://*.shellshock.io/*&#10;// ==/UserScript=="></textarea>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-install">Install & Run Script</button>
-        <button type="button" class="sh-btn" id="sh-gm-scan">${SOLAS_ICONS.shield} Verify Anti-Cheat</button>
-        <button type="button" class="sh-btn" id="sh-gm-upload">Upload .user.js</button>
+        <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-install">${tr("usr_install_run", "Install & Run Script")}</button>
+        <button type="button" class="sh-btn" id="sh-gm-scan">${SOLAS_ICONS.shield} ${tr("usr_verify_ac", "Verify Anti-Cheat")}</button>
+        <button type="button" class="sh-btn" id="sh-gm-upload">${tr("usr_upload_file", "Upload .user.js")}</button>
         <input type="file" id="sh-gm-file" accept=".js,.user.js,text/javascript" style="display:none;">
-        <button type="button" class="sh-btn" id="sh-gm-sample">Load Sample Script</button>
+        <button type="button" class="sh-btn" id="sh-gm-sample">${tr("usr_load_sample", "Load Sample Script")}</button>
       </div>
     `;
     container.appendChild(installer);
@@ -3146,12 +3236,12 @@
       const loading = typeof GM.isLoading === "function" && GM.isLoading(s.id);
       const reqCount = s.meta && Array.isArray(s.meta.requires) ? s.meta.requires.length : 0;
       const statusBadge = s.lastError
-        ? `<span class="sh-badge" style="color:#f87171;border-color:rgba(248,113,113,0.4);">Error</span>`
+        ? `<span class="sh-badge" style="color:#f87171;border-color:rgba(248,113,113,0.4);">${tr("usr_error", "Error")}</span>`
         : loading
         ? `<span class="sh-badge" style="color:#fbbf24;">Loading @require...</span>`
         : running
-        ? `<span class="sh-badge" style="color:#34d399;border-color:rgba(52,211,153,0.35);">Running</span>`
-        : `<span class="sh-badge">Idle</span>`;
+        ? `<span class="sh-badge" style="color:#34d399;border-color:rgba(52,211,153,0.35);">${tr("usr_running", "Running")}</span>`
+        : `<span class="sh-badge">${tr("usr_idle", "Idle")}</span>`;
       const reqBadge = reqCount > 0 ? `<span class="sh-badge">${reqCount} @require</span>` : "";
 
       row.innerHTML = `
@@ -3220,8 +3310,8 @@
         edDrawer.innerHTML = `
           <textarea class="sh-input sh-usr-edit-ta" rows="7" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;"></textarea>
           <div style="display:flex;justify-content:flex-end;gap:6px;">
-            <button type="button" class="sh-btn sh-btn-sm sh-usr-cancel">Close</button>
-            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold sh-usr-save">Save & Re-Run</button>
+            <button type="button" class="sh-btn sh-btn-sm sh-usr-cancel">${tr("usr_close", "Close")}</button>
+            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold sh-usr-save">${tr("usr_save_rerun", "Save & Re-Run")}</button>
           </div>
         `;
         const ta = edDrawer.querySelector(".sh-usr-edit-ta");
@@ -3272,11 +3362,13 @@
         lastGroup = sec.group;
         const grp = document.createElement("div");
         grp.className = "sh-group-lbl";
-        grp.textContent = sec.group;
+        grp.textContent = trGroup(sec.group);
         sb.appendChild(grp);
       }
       const list = R.getBySection(sec.id);
-      const onCount = sec.id === "userscripts"
+      const tabBadge = sec.id === "language" && window.SolasI18n
+        ? window.SolasI18n.getLang().toUpperCase()
+        : sec.id === "userscripts"
         ? GM.list().filter((s) => s.enabled).length
         : sec.id === "themes"
         ? (T ? T.getState().uploadedThemes.filter((t) => t.enabled).length : 0)
@@ -3285,7 +3377,7 @@
       btn.type = "button";
       btn.className = "sh-tab" + (activeSection === sec.id && !searchQuery ? " active" : "");
       btn.setAttribute("data-section-tab", sec.id);
-      btn.innerHTML = `${SOLAS_ICONS[sec.id] || ""}<span>${sec.label}</span><span class="sh-tab-cnt">${onCount}</span>`;
+      btn.innerHTML = `${SOLAS_ICONS[sec.id] || ""}<span>${trSecLabel(sec)}</span><span class="sh-tab-cnt">${tabBadge}</span>`;
       btn.onclick = () => {
         activeSection = sec.id;
         searchQuery = "";
@@ -3301,12 +3393,12 @@
     foot.className = "sh-sidebar-foot";
     const presetName = T && T.PRESETS && T.getState() ? ((T.PRESETS[T.getState().preset] && T.PRESETS[T.getState().preset].name) || "Custom") : "Solas Midnight";
     foot.innerHTML = `
-      <div class="sh-sidebar-meta"><span>Theme</span><strong style="color:var(--solas-accent);font-weight:600;">${presetName}</strong></div>
+      <div class="sh-sidebar-meta"><span>${tr("sb_theme", "Theme")}</span><strong style="color:var(--solas-accent);font-weight:600;">${presetName}</strong></div>
       <div style="display:flex;gap:5px;">
-        <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-sb-hud" style="flex:1;" title="Drag Solas HUD overlays live">HUD Edit</button>
-        <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-themes" style="flex:1;" title="Open Theme Studio">Themes</button>
+        <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-sb-hud" style="flex:1;" title="${tr("sb_hud_edit", "HUD Edit")}">${tr("sb_hud_edit", "HUD Edit")}</button>
+        <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-themes" style="flex:1;" title="${tr("sb_themes", "Themes")}">${tr("sb_themes", "Themes")}</button>
       </div>
-      <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-collapse" style="width:100%;" title="Collapse expanded setting drawers">Collapse Open Options</button>
+      <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-collapse" style="width:100%;" title="${tr("sb_collapse_open", "Collapse Open Options")}">${tr("sb_collapse_open", "Collapse Open Options")}</button>
     `;
     foot.querySelector("#sh-sb-hud").onclick = () => {
       if (window.SolasHudPack && window.SolasHudPack.getMountedIds().length > 0) {
@@ -3337,10 +3429,10 @@
     const bar = document.createElement("div");
     bar.className = "sh-filter-bar";
     [
-      ["all", "All"],
-      ["enabled", "Enabled"],
-      ["pinned", "Pinned"],
-      ["bound", "Bound"]
+      ["all", tr("flt_all", "All")],
+      ["enabled", tr("flt_enabled", "Enabled")],
+      ["pinned", tr("flt_pinned", "Pinned")],
+      ["bound", tr("flt_bound", "Bound")]
     ].forEach(([id, lbl]) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -3372,7 +3464,7 @@
       head.className = "sh-sec-head";
       const titles = document.createElement("div");
       titles.className = "sh-sec-titles";
-      titles.innerHTML = `<h2>Search Results</h2><span>${matches.length} module${matches.length === 1 ? "" : "s"} matching "${String(searchQuery).replace(/</g, "&lt;")}"</span>`;
+      titles.innerHTML = `<h2>${tr("search_results", "Search Results")}</h2><span>${tr("search_count", `${matches.length} module${matches.length === 1 ? "" : "s"} matching "${String(searchQuery).replace(/</g, "&lt;")}"`, { count: matches.length, query: String(searchQuery).replace(/</g, "&lt;") })}</span>`;
       head.append(titles, buildFilterBar());
       ct.appendChild(head);
 
@@ -3381,7 +3473,7 @@
       if (!matches.length) {
         const empty = document.createElement("div");
         empty.className = "sh-card span-2";
-        empty.innerHTML = `<div class="sh-card-desc">No modules match your current search and filter.</div>`;
+        empty.innerHTML = `<div class="sh-card-desc">${tr("search_empty", "No modules match your current search and filter.")}</div>`;
         grid.appendChild(empty);
       } else {
         matches.forEach((m) => grid.appendChild(renderModCard(m)));
@@ -3396,10 +3488,10 @@
     head.className = "sh-sec-head";
     const titles = document.createElement("div");
     titles.className = "sh-sec-titles";
-    titles.innerHTML = `<h2>${sec.label}</h2><span>${sec.desc}</span>`;
+    titles.innerHTML = `<h2>${trSecLabel(sec)}</h2><span>${trSecDesc(sec)}</span>`;
     head.appendChild(titles);
 
-    const showFilterChips = !["themes", "userscripts", "friends", "spotify", "shell_helper"].includes(sec.id);
+    const showFilterChips = !["themes", "userscripts", "language", "spotify", "shell_helper"].includes(sec.id);
     if (showFilterChips) head.appendChild(buildFilterBar());
     ct.appendChild(head);
 
@@ -3417,6 +3509,15 @@
       ct.scrollTop = prevScroll;
       return;
     }
+    if (sec.id === "language" && IS_DEV_LANG && window.SolasI18n) {
+      window.SolasI18n.renderLanguageSection(grid, {
+        renderSidebar,
+        renderContent,
+        syncChrome: syncLocalizedChrome
+      });
+      ct.scrollTop = prevScroll;
+      return;
+    }
 
     const rawMods = R.getBySection(sec.id);
     const filtered = showFilterChips
@@ -3425,7 +3526,7 @@
     if (!filtered.length) {
       const empty = document.createElement("div");
       empty.className = "sh-card span-2";
-      empty.innerHTML = `<div class="sh-card-desc">No modules in ${sec.label} match the "${activeFilter}" filter.</div>`;
+      empty.innerHTML = `<div class="sh-card-desc">${tr("sec_empty", `No modules in ${trSecLabel(sec)} match the "${activeFilter}" filter.`, { section: trSecLabel(sec), filter: activeFilter })}</div>`;
       grid.appendChild(empty);
     } else {
       filtered.forEach((m) => grid.appendChild(renderModCard(m)));
@@ -3442,10 +3543,10 @@
       profileModalEl.innerHTML = `
         <div class="sh-fb-panel">
           <div class="sh-fb-head">
-            <h3>Solas Profile Manager</h3>
+            <h3 id="sh-prof-title">${tr("prof_title", "Solas Profile Manager")}</h3>
             <button type="button" class="sh-btn sh-btn-xs" id="sh-prof-close">${SOLAS_ICONS.close}</button>
           </div>
-          <div style="font-size:11px;color:var(--solas-muted);">1-Click Hardware &amp; Performance Quick Profiles:</div>
+          <div id="sh-prof-quick-lbl" style="font-size:11px;color:var(--solas-muted);">${tr("prof_quick_lbl", "1-Click Hardware & Performance Quick Profiles:")}</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;" id="sh-prof-quick-row">
             <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" data-qp="laptop_smooth">Laptop Smooth Uncap</button>
             <button type="button" class="sh-btn sh-btn-xs" data-qp="laptop_battery">Laptop Quiet / Battery</button>
@@ -3456,14 +3557,14 @@
           <textarea id="sh-prof-json" class="sh-input" rows="6" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;" placeholder='{"mods": ...}'></textarea>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-file-btn">Load .json File</button>
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-file-btn">${tr("prof_load_file", "Load .json File")}</button>
               <input type="file" id="sh-prof-file" accept=".json,application/json" style="display:none;">
-              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-dl-btn">${SOLAS_ICONS.download} Download Backup</button>
-              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-reset-btn">${SOLAS_ICONS.reset} Reset All</button>
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-dl-btn">${SOLAS_ICONS.download} ${tr("prof_download", "Download Backup")}</button>
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-reset-btn">${SOLAS_ICONS.reset} ${tr("prof_reset_all", "Reset All")}</button>
             </div>
             <div style="display:flex;gap:6px;">
-              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-cancel">Cancel</button>
-              <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-prof-apply">Import Profile</button>
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-cancel">${tr("prof_cancel", "Cancel")}</button>
+              <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-prof-apply">${tr("prof_import", "Import Profile")}</button>
             </div>
           </div>
         </div>
@@ -3514,7 +3615,7 @@
         renderSidebar();
         renderContent();
         close();
-        if (window.__shToast) window.__shToast("All modules reset to factory defaults.", { type: "ok" });
+        if (window.__shToast) window.__shToast(tr("toast_reset_all", "All modules reset to factory defaults."), { type: "ok" });
       };
       profileModalEl.querySelector("#sh-prof-apply").onclick = () => {
         const txt = (profileModalEl.querySelector("#sh-prof-json").value || "").trim();
@@ -3524,14 +3625,75 @@
           renderSidebar();
           renderContent();
           close();
-          if (window.__shToast) window.__shToast("Profile imported.", { type: "ok" });
+          if (window.__shToast) window.__shToast(tr("toast_profile_imported", "Profile imported."), { type: "ok" });
         } catch (err) {
           if (window.__shToast) window.__shToast("Invalid profile JSON: " + err.message, { type: "err" });
         }
       };
     }
+    syncLocalizedChrome();
     profileModalEl.querySelector("#sh-prof-json").value = R.exportJson();
     profileModalEl.style.display = "flex";
+  }
+
+  function syncLocalizedChrome() {
+    if (!window.SolasI18n) return;
+    const shell = rootEl ? rootEl.querySelector("#sh-client-shell") : document.getElementById("sh-client-shell");
+    if (shell) window.SolasI18n.applyDirectionTo(shell);
+    if (profileModalEl) {
+      window.SolasI18n.applyDirectionTo(profileModalEl);
+      const pt = profileModalEl.querySelector("#sh-prof-title");
+      if (pt) pt.textContent = tr("prof_title", "Solas Profile Manager");
+      const pq = profileModalEl.querySelector("#sh-prof-quick-lbl");
+      if (pq) pq.textContent = tr("prof_quick_lbl", "1-Click Hardware & Performance Quick Profiles:");
+      const pf = profileModalEl.querySelector("#sh-prof-file-btn");
+      if (pf) pf.textContent = tr("prof_load_file", "Load .json File");
+      const pd = profileModalEl.querySelector("#sh-prof-dl-btn");
+      if (pd) pd.innerHTML = `${SOLAS_ICONS.download} ${tr("prof_download", "Download Backup")}`;
+      const pr = profileModalEl.querySelector("#sh-prof-reset-btn");
+      if (pr) pr.innerHTML = `${SOLAS_ICONS.reset} ${tr("prof_reset_all", "Reset All")}`;
+      const pc = profileModalEl.querySelector("#sh-prof-cancel");
+      if (pc) pc.textContent = tr("prof_cancel", "Cancel");
+      const pa = profileModalEl.querySelector("#sh-prof-apply");
+      if (pa) pa.textContent = tr("prof_import", "Import Profile");
+    }
+    if (fbModalEl) {
+      window.SolasI18n.applyDirectionTo(fbModalEl);
+      const ft = fbModalEl.querySelector("#sh-fb-title");
+      if (ft) ft.textContent = tr("fb_title", "Solas Client Feedback");
+      const fu = fbModalEl.querySelector('label[for="sh-fb-username"]');
+      if (fu) fu.textContent = tr("fb_username", "Username");
+      const fc = fbModalEl.querySelector('label[for="sh-fb-type"]');
+      if (fc) fc.textContent = tr("fb_category", "Category");
+      const fm = fbModalEl.querySelector('label[for="sh-fb-message"]');
+      if (fm) fm.textContent = tr("fb_message", "Feedback Message");
+      const fcan = fbModalEl.querySelector("#sh-fb-cancel");
+      if (fcan) fcan.textContent = tr("fb_cancel", "Cancel");
+      const fsub = fbModalEl.querySelector("#sh-fb-submit");
+      if (fsub) fsub.textContent = tr("fb_send", "Send Feedback");
+    }
+    if (rootEl) {
+      const sInp = rootEl.querySelector(".sh-search");
+      if (sInp) sInp.placeholder = tr("search_placeholder", "Search mods...");
+      const hudBtn = rootEl.querySelector("#sh-top-hud-btn");
+      if (hudBtn) hudBtn.innerHTML = `${SOLAS_ICONS.hudEdit} ${tr("btn_hud", "HUD")}`;
+      const fbTop = rootEl.querySelector("#sh-top-fb-btn");
+      if (fbTop) fbTop.innerHTML = `${SOLAS_ICONS.feedback} ${tr("btn_feedback", "Feedback")}`;
+      const expBtn = rootEl.querySelector("#sh-export-btn");
+      if (expBtn) expBtn.textContent = tr("btn_export", "Export");
+      const impBtn = rootEl.querySelector("#sh-import-btn");
+      if (impBtn) impBtn.textContent = tr("btn_profiles", "Profiles");
+      const clsBtn = rootEl.querySelector("#sh-close-btn");
+      if (clsBtn) clsBtn.innerHTML = `${SOLAS_ICONS.close} ${tr("btn_close", "R-SHIFT")}`;
+      const stDot = rootEl.querySelector(".sh-status-dot");
+      if (stDot && !window.__SH_NATIVE_CLIENT__) stDot.textContent = tr("status_browser", "Browser");
+    }
+    if (fbBtnEl) {
+      fbBtnEl.innerHTML = `${SOLAS_ICONS.feedback} <span>${tr("dock_feedback", "FEEDBACK")}</span>`;
+    }
+    const spl = document.getElementById("solas-boot-splash");
+    if (spl) window.SolasI18n.applyDirectionTo(spl);
+    syncUpdaterUi();
   }
 
   function ensureGuiMounted() {
@@ -3541,26 +3703,26 @@
       rootEl = document.createElement("div");
       rootEl.id = "sh-client-root";
       const nativeLabel = window.__SH_NATIVE_CLIENT__
-        ? (window.__SH_NATIVE_CLIENT__.engineName || (window.__shPerfState && window.__shPerfState.isLaptop ? "Laptop" : "Native"))
-        : "Browser";
+        ? (window.__SH_NATIVE_CLIENT__.engineName || (window.__shPerfState && window.__shPerfState.isLaptop ? tr("status_laptop", "Laptop") : tr("status_native", "Native")))
+        : tr("status_browser", "Browser");
       rootEl.innerHTML = `
         <div id="sh-client-shell">
           <div id="solas-shell-wallpaper"></div>
           <div class="sh-topbar">
-            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "2.0.0"}</span></div>
+            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "2.0.1"}</span>${IS_DEV_LANG ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">DEV</span>` : ""}</div>
             <span class="sh-status-dot">${nativeLabel}</span>
             <div class="sh-tele-strip" id="sh-top-tele"></div>
             <div class="sh-search-wrap">
               ${SOLAS_ICONS.search}
-              <input class="sh-search" type="search" placeholder="Search mods...">
+              <input class="sh-search" type="search" placeholder="${tr("search_placeholder", "Search mods...")}">
               <span class="sh-kbd-hint">/</span>
             </div>
-            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-top-update-btn" style="display:none;">Update</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-hud-btn" title="Edit Solas & Game HUD Layout">${SOLAS_ICONS.hudEdit} HUD</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-fb-btn">${SOLAS_ICONS.feedback} Feedback</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-export-btn">Export</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-import-btn">Profiles</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-close-btn">${SOLAS_ICONS.close} R-SHIFT</button>
+            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-top-update-btn" style="display:none;">${tr("btn_update", "Update")}</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-hud-btn" title="Edit Solas & Game HUD Layout">${SOLAS_ICONS.hudEdit} ${tr("btn_hud", "HUD")}</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-fb-btn">${SOLAS_ICONS.feedback} ${tr("btn_feedback", "Feedback")}</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-export-btn">${tr("btn_export", "Export")}</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-import-btn">${tr("btn_profiles", "Profiles")}</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-close-btn">${SOLAS_ICONS.close} ${tr("btn_close", "R-SHIFT")}</button>
           </div>
           <div class="sh-main">
             <aside class="sh-sidebar"></aside>
@@ -3628,7 +3790,7 @@
         const json = R.exportJson();
         if (window.__shCopyText) window.__shCopyText(json);
         else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(json).catch(() => {});
-        if (window.__shToast) window.__shToast("Solas profile copied to clipboard.", { type: "ok" });
+        if (window.__shToast) window.__shToast(tr("toast_profile_copied", "Solas profile copied to clipboard."), { type: "ok" });
       };
       rootEl.querySelector("#sh-import-btn").onclick = () => {
         openProfileModal();
@@ -3642,7 +3804,7 @@
       fbBtnEl = document.createElement("button");
       fbBtnEl.id = "sh-feedback-btn";
       fbBtnEl.type = "button";
-      fbBtnEl.innerHTML = `${SOLAS_ICONS.feedback} <span>FEEDBACK</span>`;
+      fbBtnEl.innerHTML = `${SOLAS_ICONS.feedback} <span>${tr("dock_feedback", "FEEDBACK")}</span>`;
       fbBtnEl.onclick = () => openFeedbackModal();
 
       pillEl = document.createElement("button");
@@ -3654,6 +3816,7 @@
       dockEl.append(fbBtnEl, pillEl);
       document.body.appendChild(dockEl);
     }
+    syncLocalizedChrome();
     applyGuiResolution();
   }
 
@@ -3684,10 +3847,9 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 4. Discord Feedback Widget & Multi-Layer Slur Filter
+  // 4. Solas Feedback Widget (Cloudflare Worker Proxy) & Multi-Layer Slur Filter
   // ---------------------------------------------------------------------------
-  const FEEDBACK_WH_SEG_A = "VUZtbkUzai8wMDQ5NTQ5NTU0MzA2OTgxODUxL3Nrb29oYmV3L2lwYS9tb2MuZHJvY3NpZC8vOnNwdHRo";
-  const FEEDBACK_WH_SEG_B = "RWZvN1d6YURES3UyUTQ2SnhJSXNtLWRqVnlrdk1Lc0otOUxCOElXX0VhVllac0EtakZVN0l2LTRtWGg3RA==";
+  const FEEDBACK_PROXY_URL = "https://solas-feedback.solasshellshockers.workers.dev/api/feedback";
   const SLUR_RULES_B64 = "eyJzdWIiOiBbIm5pZ2dlciIsICJuaWdnYSIsICJuaWdndWgiLCAibmlnZ2F6IiwgIm5pZ2xldCIsICJmYWdnb3QiLCAiZmFnb3QiLCAiZmFnZ2V0IiwgImZhZ2dpdCIsICJ0cmFubnkiLCAidHJhbm5pZXMiLCAicmV0YXJkIiwgInJldGFyZGVkIiwgInJldGFyZHMiLCAid2V0YmFjayIsICJyYWdoZWFkIiwgInRvd2VsaGVhZCIsICJzYW5kbmlnZyIsICJzaGVtYWxlIiwgInNoZW1hbGVzIl0sICJ3b3JkIjogWyJuaWciLCAibmlncyIsICJmYWciLCAiZmFncyIsICJraWtlIiwgImtpa2VzIiwgImNoaW5rIiwgImNoaW5rcyIsICJzcGljIiwgInNwaWNzIiwgInNwaWNrIiwgInNwaWNrcyIsICJjb29uIiwgImNvb25zIiwgImJlYW5lciIsICJiZWFuZXJzIiwgImdvb2siLCAiZ29va3MiLCAiZHlrZSIsICJkeWtlcyJdfQ==";
 
   function decodeB64Utf8(b64) {
@@ -3707,11 +3869,6 @@
       }
     }
     return out;
-  }
-
-  function resolveFeedbackEndpoint() {
-    const rev = (s) => decodeB64Utf8(s).split("").reverse().join("");
-    return rev(FEEDBACK_WH_SEG_A) + rev(FEEDBACK_WH_SEG_B);
   }
 
   let SLUR_RULES = { sub: [], word: [] };
@@ -3807,15 +3964,15 @@
       fbModalEl.innerHTML = `
         <div class="sh-fb-panel">
           <div class="sh-fb-head">
-            <h3>Solas Client Feedback</h3>
+            <h3 id="sh-fb-title">${tr("fb_title", "Solas Client Feedback")}</h3>
             <button type="button" class="sh-btn sh-btn-xs" id="sh-fb-close">${SOLAS_ICONS.close}</button>
           </div>
           <div>
-            <label class="sh-fb-lbl" for="sh-fb-username">Username</label>
+            <label class="sh-fb-lbl" for="sh-fb-username">${tr("fb_username", "Username")}</label>
             <input id="sh-fb-username" class="sh-input" maxlength="40" placeholder="Your in-game name or Discord @username" style="width:100%;">
           </div>
           <div>
-            <label class="sh-fb-lbl" for="sh-fb-type">Category</label>
+            <label class="sh-fb-lbl" for="sh-fb-type">${tr("fb_category", "Category")}</label>
             <select id="sh-fb-type" class="sh-input" style="width:100%;">
               <option value="Suggestion / Feedback">Suggestion / Feedback</option>
               <option value="Bug Report">Bug Report</option>
@@ -3823,13 +3980,13 @@
             </select>
           </div>
           <div>
-            <label class="sh-fb-lbl" for="sh-fb-message">Feedback Message</label>
+            <label class="sh-fb-lbl" for="sh-fb-message">${tr("fb_message", "Feedback Message")}</label>
             <textarea id="sh-fb-message" class="sh-input" rows="4" maxlength="1000" placeholder="Share suggestions, bugs, or ideas..." style="width:100%;resize:vertical;"></textarea>
           </div>
           <div id="sh-fb-status" class="sh-fb-status"></div>
           <div style="display:flex;justify-content:flex-end;gap:8px;">
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-fb-cancel">Cancel</button>
-            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-fb-submit">Send Feedback</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-fb-cancel">${tr("fb_cancel", "Cancel")}</button>
+            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-fb-submit">${tr("fb_send", "Send Feedback")}</button>
           </div>
         </div>
       `;
@@ -3899,35 +4056,37 @@
         const hostLabel = window.__SH_NATIVE_CLIENT__ ? `Solas Native (${window.__SH_NATIVE_CLIENT__.platform || "desktop"})` : "Browser";
 
         const payload = {
-          allowed_mentions: { parse: [] },
-          embeds: [{
-            title: `Solas Client Feedback — ${cat}`,
-            description: cleanMsg,
-            color: 0xf59e0b,
-            fields: [
-              { name: "Username", value: cleanUser, inline: true },
-              { name: "Host", value: `${hostLabel} · ${m.vw}x${m.vh}`, inline: true },
-              { name: "Playtime Telemetry", value: telemetryLine, inline: false }
-            ],
-            footer: { text: "Solas Client Feedback System" },
-            timestamp: new Date().toISOString()
-          }]
+          username: cleanUser,
+          category: cat,
+          message: cleanMsg,
+          host: `${hostLabel} · ${m.vw}x${m.vh}`,
+          telemetry: telemetryLine
         };
 
         submitBtn.disabled = true;
         statusEl.textContent = "Sending feedback...";
         try {
-          const res = await fetch(resolveFeedbackEndpoint(), {
+          const res = await fetch(FEEDBACK_PROXY_URL, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "X-Solas-Client": String(window.SH_VERSION || "2.0.1")
+            },
             body: JSON.stringify(payload)
           });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) {
+            let errDetail = `HTTP ${res.status}`;
+            try {
+              const errData = await res.json();
+              if (errData && errData.error) errDetail = String(errData.error);
+            } catch (_) {}
+            throw new Error(errDetail);
+          }
           lastFeedbackSentAt = Date.now();
           msgEl.value = "";
           statusEl.className = "sh-fb-status ok";
           statusEl.textContent = "Feedback sent! Thank you for helping improve Solas Client.";
-          if (window.__shToast) window.__shToast("Feedback sent to Discord!", { type: "ok" });
+          if (window.__shToast) window.__shToast(tr("fb_sent_toast", "Feedback sent to Discord!"), { type: "ok" });
           setTimeout(closeFeedbackModal, 900);
         } catch (err) {
           statusEl.className = "sh-fb-status err";
@@ -3946,6 +4105,7 @@
     if (uInp && !uInp.value && savedUser) uInp.value = savedUser;
     const stEl = fbModalEl.querySelector("#sh-fb-status");
     if (stEl) { stEl.className = "sh-fb-status"; stEl.textContent = ""; }
+    syncLocalizedChrome();
     fbModalEl.style.display = "flex";
     syncDockVisibility();
   }
@@ -4004,6 +4164,15 @@
   document.addEventListener("sh:mods-changed", () => { if (guiOpen) { applyGuiResolution(); renderSidebar(); renderContent(); } });
   document.addEventListener("sh:userscripts-updated", () => { if (guiOpen) { renderSidebar(); renderContent(); } });
   document.addEventListener("solas:theme-changed", () => { if (guiOpen) { renderSidebar(); } });
+  if (IS_DEV_LANG) {
+    document.addEventListener("solas:language-changed", () => {
+      syncLocalizedChrome();
+      if (guiOpen) {
+        renderSidebar();
+        renderContent();
+      }
+    });
+  }
   document.addEventListener("pointerlockchange", syncDockVisibility);
 
   applyGuiResolution();

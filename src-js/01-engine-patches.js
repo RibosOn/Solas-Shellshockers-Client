@@ -1,6 +1,6 @@
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "2.0.0";
+const SH_CORE_VER = "2.0.1";
 window.SH_VERSION = SH_CORE_VER;
 
 window.__shCopyText = function (text) {
@@ -240,8 +240,11 @@ window.__shSkinVisualizer = false;
   if (typeof document === "undefined" || !document.documentElement) return;
   if (document.getElementById("solas-boot-splash")) return;
 
+  const _splTr = (k, fb) => (typeof window !== "undefined" && window.SolasI18n ? window.SolasI18n.t(k, null, fb) : fb);
+  const _isDevSpl = typeof __SOLAS_DEV_BUILD__ !== "undefined" && __SOLAS_DEV_BUILD__;
   const splash = document.createElement("div");
   splash.id = "solas-boot-splash";
+  if (typeof window !== "undefined" && window.SolasI18n) window.SolasI18n.applyDirectionTo(splash);
   splash.style.cssText = [
     "position:fixed", "inset:0", "z-index:2147483647",
     "background:radial-gradient(circle at 50% 34%, rgba(56,189,248,0.16) 0%, #090d16 55%, #05070c 100%)", "color:#f1f5f9",
@@ -252,14 +255,16 @@ window.__shSkinVisualizer = false;
   ].join(";");
 
   const solasEmblem = `<svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="rgba(56,189,248,0.28)" stroke-width="1.5"/><path d="M29.8 11.4A13.6 13.6 0 1 0 36.6 31.2A10.8 10.8 0 1 1 29.8 11.4Z" fill="#38bdf8"/><path d="M31.5 14.5L32.8 18.2L36.5 19.5L32.8 20.8L31.5 24.5L30.2 20.8L26.5 19.5L30.2 18.2L31.5 14.5Z" fill="#e0f2fe"/></svg>`;
+  const devTag = _isDevSpl ? `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.45);color:#fcd34d;font-family:'JetBrains Mono',Consolas,monospace;">DEV</span>` : "";
   splash.innerHTML = `
     <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 40px;border-radius:18px;background:rgba(12,16,26,0.78);border:1px solid rgba(148,163,184,0.16);box-shadow:0 32px 90px rgba(0,0,0,0.75),0 0 40px rgba(56,189,248,0.10),inset 0 1px 0 rgba(255,255,255,0.08);backdrop-filter:blur(20px);">
       <div style="width:68px;height:68px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%, rgba(56,189,248,0.22), rgba(15,23,42,0.85));border:1px solid rgba(56,189,248,0.38);box-shadow:0 12px 32px rgba(56,189,248,0.18);">${solasEmblem}</div>
       <div style="display:flex;align-items:center;gap:9px;">
         <span style="font-size:20px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;color:#f8fafc;">SOLAS CLIENT</span>
         <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.40);color:#7dd3fc;font-family:'JetBrains Mono',Consolas,monospace;">v${SH_CORE_VER}</span>
+        ${devTag}
       </div>
-      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing HyperCore v2 Engine, Precision FPS Limiter &amp; Solas Studio...</div>
+      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">${_splTr("spl_init", "Initializing HyperCore v2 Engine, Precision FPS Limiter & Solas Studio...")}</div>
       <div style="width:min(310px,74vw);height:5px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden;">
         <div id="solas-splash-bar" style="width:36%;height:100%;border-radius:999px;background:linear-gradient(90deg,#0284c7,#38bdf8,#bae6fd);transition:width 0.35s cubic-bezier(0.16,1,0.3,1);"></div>
       </div>
@@ -290,7 +295,7 @@ window.__shSkinVisualizer = false;
   setTimeout(() => {
     const st = splash.querySelector ? splash.querySelector("#solas-splash-stage") : null;
     const bar = splash.querySelector ? splash.querySelector("#solas-splash-bar") : null;
-    if (st) st.textContent = "Launching Shell Shockers...";
+    if (st) st.textContent = _splTr("spl_launching", "Launching Shell Shockers...");
     if (bar && bar.style) bar.style.width = "82%";
   }, 420);
 
@@ -1643,65 +1648,67 @@ window.__shFpsDiagnostic = async function () {
   };
 };
 
-// 7. Passive Services WebSocket Observer (captures firebaseId, sessionId & loadout for Loadout Saver)
-(function installServicesWsObserver() {
-  if (typeof window.WebSocket !== "function" || window.WebSocket.prototype.__shSvcObserved) return;
-  const origSend = window.WebSocket.prototype.send;
-  if (typeof origSend !== "function") return;
-  const observed = new WeakSet();
+  // 7. Passive Services WebSocket Observer (private closure — keeps firebaseId, sessionId & loadout strictly in local RAM for Loadout Saver; NEVER exposed on window or sent externally)
+  const __solasSvcPrivate = { ws: null, firebaseId: "", sessionId: "" };
+  (function installServicesWsObserver() {
+    if (typeof window.WebSocket !== "function" || window.WebSocket.prototype.__shSvcObserved) return;
+    const origSend = window.WebSocket.prototype.send;
+    if (typeof origSend !== "function") return;
+    const observed = new WeakSet();
 
-  function captureAuthAndLoadout(obj) {
-    if (!obj || typeof obj !== "object") return;
-    window.__shLoadoutAuth = window.__shLoadoutAuth || { firebaseId: "", sessionId: "" };
-    if (typeof obj.firebaseId === "string" && obj.firebaseId) {
-      window.__shLoadoutAuth.firebaseId = obj.firebaseId;
-    }
-    if (typeof obj.sessionId === "string" && obj.sessionId) {
-      window.__shLoadoutAuth.sessionId = obj.sessionId;
-    }
-    if (obj.loadout && typeof obj.loadout === "object") {
-      try {
-        window.__shLastLoadout = JSON.parse(JSON.stringify(obj.loadout));
-      } catch (_) {}
-    } else if (obj.data && typeof obj.data === "object" && obj.data.loadout && typeof obj.data.loadout === "object") {
-      try {
-        window.__shLastLoadout = JSON.parse(JSON.stringify(obj.data.loadout));
-      } catch (_) {}
-    }
-    if (obj.data && typeof obj.data === "object") {
-      if (typeof obj.data.firebaseId === "string" && obj.data.firebaseId) window.__shLoadoutAuth.firebaseId = obj.data.firebaseId;
-      if (typeof obj.data.sessionId === "string" && obj.data.sessionId) window.__shLoadoutAuth.sessionId = obj.data.sessionId;
-    }
-  }
-
-  function attachMsgListener(ws) {
-    if (!ws || observed.has(ws)) return;
-    observed.add(ws);
-    try {
-      ws.addEventListener("message", (ev) => {
-        if (!ev || typeof ev.data !== "string" || ev.data[0] !== "{") return;
-        try {
-          const parsed = JSON.parse(ev.data);
-          captureAuthAndLoadout(parsed);
-        } catch (_) {}
-      });
-    } catch (_) {}
-  }
-
-  const wrappedSend = function (data) {
-    try {
-      if (typeof data === "string" && data[0] === "{") {
-        const parsed = JSON.parse(data);
-        if (parsed && typeof parsed.cmd === "string") {
-          window.__shServicesWs = this;
-          attachMsgListener(this);
-          captureAuthAndLoadout(parsed);
-        }
+    function captureAuthAndLoadout(obj) {
+      if (!obj || typeof obj !== "object") return;
+      if (typeof obj.firebaseId === "string" && obj.firebaseId) {
+        __solasSvcPrivate.firebaseId = obj.firebaseId;
       }
-    } catch (_) {}
-    return origSend.apply(this, arguments);
-  };
-  wrappedSend.__shSvcObserved = true;
-  window.WebSocket.prototype.send = wrappedSend;
-  window.WebSocket.prototype.__shSvcObserved = true;
-})();
+      if (typeof obj.sessionId === "string" && obj.sessionId) {
+        __solasSvcPrivate.sessionId = obj.sessionId;
+      }
+      if (obj.loadout && typeof obj.loadout === "object") {
+        try {
+          window.__shLastLoadout = JSON.parse(JSON.stringify(obj.loadout));
+        } catch (_) {}
+      } else if (obj.data && typeof obj.data === "object" && obj.data.loadout && typeof obj.data.loadout === "object") {
+        try {
+          window.__shLastLoadout = JSON.parse(JSON.stringify(obj.data.loadout));
+        } catch (_) {}
+      }
+      if (obj.data && typeof obj.data === "object") {
+        if (typeof obj.data.firebaseId === "string" && obj.data.firebaseId) __solasSvcPrivate.firebaseId = obj.data.firebaseId;
+        if (typeof obj.data.sessionId === "string" && obj.data.sessionId) __solasSvcPrivate.sessionId = obj.data.sessionId;
+      }
+    }
+
+    function attachMsgListener(ws) {
+      if (!ws || observed.has(ws)) return;
+      observed.add(ws);
+      try {
+        ws.addEventListener("message", (ev) => {
+          if (!ev || typeof ev.data !== "string" || ev.data[0] !== "{") return;
+          try {
+            const parsed = JSON.parse(ev.data);
+            captureAuthAndLoadout(parsed);
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
+
+    const wrappedSend = function (data) {
+      try {
+        const wsUrl = String((this && this.url) || "");
+        const isRawIpWs = /^wss?:\/\/\d{1,3}(?:\.\d{1,3}){3}(?:[:/]|$)/i.test(wsUrl);
+        if (!isRawIpWs && typeof data === "string" && data[0] === "{") {
+          const parsed = JSON.parse(data);
+          if (parsed && typeof parsed.cmd === "string") {
+            __solasSvcPrivate.ws = this;
+            attachMsgListener(this);
+            captureAuthAndLoadout(parsed);
+          }
+        }
+      } catch (_) {}
+      return origSend.apply(this, arguments);
+    };
+    wrappedSend.__shSvcObserved = true;
+    window.WebSocket.prototype.send = wrappedSend;
+    window.WebSocket.prototype.__shSvcObserved = true;
+  })();

@@ -1,8 +1,8 @@
-// 08b-mods-replay.js — ShellShockers Replay Mod (Author: Lanrad | Credits: DANDE's ShellClips)
+// 08b-mods-replay.js — ShellShockers Replay Mod (Author: Lanrad | Credits: Seq's Replay Mod)
 /*
 MIT License
 Copyright (c) 2026 Lanrad (ShellShockers Replay Mod)
-Original ShellClips engine Copyright (c) 2026 DANDE.
+Original Replay Mod engine Copyright (c) 2026 Seq.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -22,9 +22,8 @@ copies or substantial portions of the Software.
   const R = window.ShellHelperRegistry;
   const VERSION = "1.2.0";
   const AUTHOR = "Lanrad";
-  const CREDITS = "Based on ShellClips by DANDE";
+  const CREDITS = "Based on Replay Mod by Seq";
   const STORE = "ssReplayMod";
-  const LEGACY_STORE = "ssShellClips";
   const ID = "ss-replay-mod";
   const MiB = 1024 * 1024;
   const warn = console.warn.bind(console, "[ShellShockers Replay Mod]");
@@ -142,7 +141,7 @@ copies or substantial portions of the Software.
 
   let saved;
   try {
-    const raw = localStorage.getItem(STORE) || localStorage.getItem(LEGACY_STORE);
+    const raw = localStorage.getItem(STORE);
     saved = clean(raw ? JSON.parse(raw) : null);
   } catch (_) {
     saved = clean();
@@ -2505,7 +2504,7 @@ copies or substantial portions of the Software.
     if (solasSyncFn) solasSyncFn();
   }
 
-  window.ssReplayMod = window.ssShellClips = {
+  window.ssReplayMod = {
     version: VERSION,
     author: AUTHOR,
     credits: CREDITS,
@@ -2547,7 +2546,7 @@ copies or substantial portions of the Software.
       id: "shellshockers-replay-mod",
       section: "hud_stats",
       name: "ShellShockers Replay Mod",
-      description: "Instant replays & full-session gameplay capture (max 1080p 60 FPS) with MP4/MKV export to Downloads. By Lanrad (credits: DANDE).",
+      description: "Instant replays & full-session gameplay capture (max 1080p 60 FPS) with MP4/MKV export to Downloads. By Lanrad (credits: Seq).",
       defaultEnabled: false,
       defaultBind: "",
       showInArray: false,

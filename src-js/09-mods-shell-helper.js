@@ -1,4 +1,4 @@
-// 09-mods-shell-helper.js â€” Shell Helper Section (Item Organizer, Loadout Saver, Population & Mirrors)
+// 09-mods-shell-helper.js — Shell Helper Section (Item Organizer, Loadout Saver, Population & Mirrors)
 
 (function () {
   const R = window.ShellHelperRegistry;
@@ -205,7 +205,7 @@
               <img class="sh-org-thumb" width="32" height="32" style="width:32px;height:32px;object-fit:contain;background:rgba(255,255,255,0.05);border-radius:6px;" decoding="async" loading="lazy">
               <div style="min-width:0;flex:1;">
                 <div style="font-size:12px;font-weight:800;color:#eef4ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${it.name}">${it.name}</div>
-                <div style="font-size:10px;color:#8fa6c2;">#${it.id} â€¢ ${it.item_type_name || "Item"}</div>
+                <div style="font-size:10px;color:#8fa6c2;">#${it.id} • ${it.item_type_name || "Item"}</div>
               </div>
               <button type="button" class="sh-org-fav" style="background:none;border:0;cursor:pointer;font-size:12px;font-weight:700;color:${isFav ? "var(--solas-accent,#ededf0)" : "var(--solas-dim,#6b6b76)"};" title="Favorite">${isFav ? "Saved" : "Save"}</button>
             </div>
@@ -313,7 +313,7 @@
   }
 
   function readLiveAuth() {
-    const auth = window.__shLoadoutAuth || {};
+    const auth = typeof __solasSvcPrivate !== "undefined" ? __solasSvcPrivate : {};
     const firebaseId =
       auth.firebaseId ||
       (window.vueData && window.vueData.firebaseId) ||
@@ -342,7 +342,7 @@
 
   function equipSavedLoadout(preset) {
     const packet = buildSaveLoadoutPacket(preset.loadout);
-    const ws = window.__shServicesWs;
+    const ws = typeof __solasSvcPrivate !== "undefined" ? __solasSvcPrivate.ws : null;
     let sent = false;
     if (ws && ws.readyState === 1 && packet.firebaseId && packet.sessionId) {
       try {
@@ -363,7 +363,7 @@
     if (sent) {
       if (window.__shToast) window.__shToast(`Equipped loadout "${preset.name}"!`, { type: "ok" });
     } else {
-      if (window.__shToast) window.__shToast(`Applied locally â€” sign in & change an item once to capture live Services WS session.`, { type: "warn" });
+      if (window.__shToast) window.__shToast(`Applied locally — sign in & change an item once to capture live Services WS session.`, { type: "warn" });
     }
     return packet;
   }
@@ -372,8 +372,7 @@
     getSaved: getSavedLoadouts,
     buildPacket: buildSaveLoadoutPacket,
     equip: equipSavedLoadout,
-    readLiveLoadout,
-    readLiveAuth
+    readLiveLoadout
   };
 
   R.registerMod({
@@ -407,13 +406,14 @@
 
       function updateStatus() {
         const auth = readLiveAuth();
-        const wsReady = !!(window.__shServicesWs && window.__shServicesWs.readyState === 1);
+        const wsRef = typeof __solasSvcPrivate !== "undefined" ? __solasSvcPrivate.ws : null;
+        const wsReady = !!(wsRef && wsRef.readyState === 1);
         const live = readLiveLoadout();
         if (wsReady && auth.firebaseId && auth.sessionId) {
-          statusEl.textContent = "Services WS Connected Â· Auth Ready";
+          statusEl.textContent = "Services WS Connected · Auth Ready";
           statusEl.style.color = "#4ade80";
         } else if (live) {
-          statusEl.textContent = "Loadout Captured Â· Waiting for WS";
+          statusEl.textContent = "Loadout Captured · Waiting for WS";
           statusEl.style.color = "#fbbf24";
         } else {
           statusEl.textContent = "Waiting for session (equip/save once in-game)";
@@ -484,7 +484,7 @@
       wrap.querySelector("#sh-lo-save").onclick = () => {
         const live = readLiveLoadout();
         if (!live) {
-          if (window.__shToast) window.__shToast("No live loadout captured yet â€” change a skin in-game once or use Import JSON.", { type: "warn" });
+          if (window.__shToast) window.__shToast("No live loadout captured yet — change a skin in-game once or use Import JSON.", { type: "warn" });
           return;
         }
         const name = (nameEl.value || "").trim() || `Loadout ${getSavedLoadouts().length + 1}`;
@@ -550,7 +550,7 @@
 
       wrap.innerHTML = `
         <div style="background:rgba(220,38,38,0.16);border:1px solid rgba(248,113,113,0.65);border-radius:8px;padding:8px 10px;margin-bottom:10px;color:#fecaca;font-size:12px;line-height:1.4;">
-          <b style="color:#fca5a5;">WARNING â€” DO NOT USE THE SAME EMAIL:</b> Never switch to, change to, or link an email address that is already used on another Shell Shockers account (or your current email). Using the same email across accounts may cause an auth conflict or delete your account!
+          <b style="color:#fca5a5;">WARNING — DO NOT USE THE SAME EMAIL:</b> Never switch to, change to, or link an email address that is already used on another Shell Shockers account (or your current email). Using the same email across accounts may cause an auth conflict or delete your account!
         </div>
         <div style="font-size:12px;color:#b8cbe0;margin-bottom:8px;">Current Account: <b id="sh-acc-cur" style="color:#ffb31a;">${curEmail}</b></div>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#fde68a;margin-bottom:10px;cursor:pointer;">
@@ -686,7 +686,6 @@
       };
     }
   });
-
 
   // ---------------------------------------------------------------------------
   // 4. Shell Helper Population Stats & Mirror Switcher

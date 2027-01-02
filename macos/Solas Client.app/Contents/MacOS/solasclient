@@ -17,7 +17,7 @@ for arg in "$@"; do
     if [[ -x "$RUST_BIN" ]]; then
       exec "$RUST_BIN" "$@"
     fi
-    echo "Solas Client v1.0.0 (macOS bundle)"
+    echo "Solas Client v2.0.1 (macOS bundle)"
     echo "Core Mod present: $([[ -f "$CORE_JS" ]] && echo true || echo false)"
     echo "Host JXA present: $([[ -f "$HOST_JXA" ]] && echo true || echo false)"
     exit 0
