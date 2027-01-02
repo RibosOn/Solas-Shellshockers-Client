@@ -25,6 +25,9 @@ fn find_webview2_loader(dir: &Path) -> Option<PathBuf> {
 
 fn main() {
     println!("cargo:rerun-if-changed=solascore.user.js");
+    if Path::new("solascore.dev.user.js").exists() {
+        println!("cargo:rerun-if-changed=solascore.dev.user.js");
+    }
     println!("cargo:rerun-if-changed=solas_photobooth.html");
     println!("cargo:rerun-if-changed=assets/solas.ico");
     println!("cargo:rerun-if-changed=assets/solas-icon-64.rgba");

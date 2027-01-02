@@ -1,9 +1,13 @@
 [package]
 name = "solasclient"
-version = "2.0.0"
+version = "2.0.1"
 edition = "2021"
 authors = ["Lanrad"]
 description = "Native Rust High-FPS Multi-Engine Browser Launcher & Fair-Play Mod Client for Shell Shockers (Solas Client v2)"
+
+[features]
+default = []
+dev-client = []
 
 [dependencies]
 tao = "0.30"

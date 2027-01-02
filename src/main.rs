@@ -19,10 +19,24 @@ use wry::{WebContext, WebViewBuilder};
 #[cfg(target_os = "windows")]
 use wry::WebViewBuilderExtWindows;
 
+#[cfg(feature = "dev-client")]
+pub(crate) const CORE_MOD_JS: &str = include_str!("../solascore.dev.user.js");
+#[cfg(not(feature = "dev-client"))]
 pub(crate) const CORE_MOD_JS: &str = include_str!("../solascore.user.js");
 const WINDOW_ICON_RGBA: &[u8] = include_bytes!("../assets/solas-icon-64.rgba");
 pub(crate) const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+#[cfg(feature = "dev-client")]
+const APP_EDITION: &str = "dev";
+#[cfg(not(feature = "dev-client"))]
 const APP_EDITION: &str = "clean";
+#[cfg(feature = "dev-client")]
+pub(crate) const IS_DEV_CLIENT: bool = true;
+#[cfg(not(feature = "dev-client"))]
+pub(crate) const IS_DEV_CLIENT: bool = false;
+#[cfg(feature = "dev-client")]
+const APP_DATA_DIR_NAME: &str = "SolasClientDev";
+#[cfg(not(feature = "dev-client"))]
+const APP_DATA_DIR_NAME: &str = "SolasClient";
 
 // Hint Windows hybrid-GPU laptops (NVIDIA Optimus / AMD Switchable Graphics) to prefer the high-performance GPU.
 #[cfg(target_os = "windows")]
@@ -127,6 +141,21 @@ struct SystemPowerStatus {
 }
 
 #[cfg(target_os = "windows")]
+#[repr(C)]
+struct WinProcessEntry32W {
+    dw_size: u32,
+    cnt_usage: u32,
+    th32_process_id: u32,
+    th32_default_heap_id: usize,
+    th32_module_id: u32,
+    cnt_threads: u32,
+    th32_parent_process_id: u32,
+    pc_pri_class_base: i32,
+    dw_flags: u32,
+    sz_exe_file: [u16; 260],
+}
+
+#[cfg(target_os = "windows")]
 #[link(name = "kernel32")]
 extern "system" {
     fn GetCurrentProcess() -> *mut core::ffi::c_void;
@@ -156,6 +185,10 @@ extern "system" {
         b_inherit_handle: i32,
         dw_process_id: u32,
     ) -> *mut core::ffi::c_void;
+    fn TerminateProcess(h_process: *mut core::ffi::c_void, u_exit_code: u32) -> i32;
+    fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> *mut core::ffi::c_void;
+    fn Process32FirstW(h_snapshot: *mut core::ffi::c_void, lppe: *mut WinProcessEntry32W) -> i32;
+    fn Process32NextW(h_snapshot: *mut core::ffi::c_void, lppe: *mut WinProcessEntry32W) -> i32;
     fn QueryFullProcessImageNameW(
         h_process: *mut core::ffi::c_void,
         dw_flags: u32,
@@ -176,6 +209,7 @@ extern "system" {
     ) -> i32;
     fn GlobalMemoryStatusEx(lp_buffer: *mut MemoryStatusEx) -> i32;
     fn GetSystemPowerStatus(lp_system_power_status: *mut SystemPowerStatus) -> i32;
+    fn GetUserDefaultLocaleName(lp_locale_name: *mut u16, cch_locale_name: i32) -> i32;
     fn AttachConsole(dw_process_id: u32) -> i32;
 }
 
@@ -269,6 +303,45 @@ fn query_power_status() -> (bool, bool, u8) {
 #[cfg(not(target_os = "windows"))]
 fn query_power_status() -> (bool, bool, u8) {
     (false, false, 255)
+}
+
+#[cfg(target_os = "windows")]
+fn query_system_locale() -> String {
+    const LOCALE_NAME_MAX_LENGTH: usize = 85;
+    let mut buf = [0u16; LOCALE_NAME_MAX_LENGTH];
+    let len = unsafe { GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
+    if len > 1 {
+        let end = (len as usize).min(buf.len());
+        let nul = buf[..end].iter().position(|&c| c == 0).unwrap_or(end);
+        let tag = String::from_utf16_lossy(&buf[..nul]).trim().to_string();
+        if !tag.is_empty() {
+            return tag;
+        }
+    }
+    "en-US".to_string()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn query_system_locale() -> String {
+    for var in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(val) = std::env::var(var) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                let base = trimmed
+                    .split(['.', '@'])
+                    .next()
+                    .unwrap_or("")
+                    .replace('_', "-");
+                if !base.is_empty()
+                    && !base.eq_ignore_ascii_case("C")
+                    && !base.eq_ignore_ascii_case("POSIX")
+                {
+                    return base;
+                }
+            }
+        }
+    }
+    "en-US".to_string()
 }
 
 #[cfg(target_os = "windows")]
@@ -587,6 +660,10 @@ struct DiskScript {
 struct NativeBootstrap {
     version: String,
     edition: String,
+    #[serde(rename = "devBuild")]
+    dev_build: bool,
+    #[serde(rename = "systemLocale")]
+    system_locale: String,
     platform: String,
     engine: String,
     #[serde(rename = "engineName")]
@@ -669,6 +746,125 @@ fn is_valid_release_zip_url(url: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'/' | b'-'))
 }
 
+fn init_launch_log(data_dir: &Path) {
+    let log_path = data_dir.join("last-launch.log");
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let header = format!(
+        "=== Solas Client v{APP_VERSION} ({}, {}, edition={APP_EDITION}) ===\n[ts={ts}] pid={}\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        std::process::id()
+    );
+    let _ = fs::write(log_path, header);
+}
+
+pub(crate) fn log_launch(data_dir: &Path, msg: &str) {
+    use std::io::Write;
+    let log_path = data_dir.join("last-launch.log");
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(log_path) {
+        let _ = writeln!(f, "[ts={ts}] {msg}");
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn show_fatal_error_dialog(title: &str, message: &str) {
+    const MB_OK: u32 = 0x0000_0000;
+    const MB_ICONERROR: u32 = 0x0000_0010;
+    const MB_SETFOREGROUND: u32 = 0x0001_0000;
+    let cap_w = to_wide(title);
+    let body_w = to_wide(message);
+    unsafe {
+        let _ = MessageBoxW(
+            core::ptr::null_mut(),
+            body_w.as_ptr(),
+            cap_w.as_ptr(),
+            MB_OK | MB_ICONERROR | MB_SETFOREGROUND,
+        );
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn show_fatal_error_dialog(title: &str, message: &str) {
+    eprintln!("{title}: {message}");
+}
+
+#[cfg(target_os = "windows")]
+fn terminate_other_solas_instances(my_pid: u32, target_exe_lower: &str) -> bool {
+    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
+    const PROCESS_TERMINATE: u32 = 0x0001;
+    let invalid = (-1isize) as *mut core::ffi::c_void;
+
+    let mut all_procs: Vec<(u32, u32, String)> = Vec::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap.is_null() || snap == invalid {
+            return false;
+        }
+        let mut pe = WinProcessEntry32W {
+            dw_size: core::mem::size_of::<WinProcessEntry32W>() as u32,
+            cnt_usage: 0,
+            th32_process_id: 0,
+            th32_default_heap_id: 0,
+            th32_module_id: 0,
+            cnt_threads: 0,
+            th32_parent_process_id: 0,
+            pc_pri_class_base: 0,
+            dw_flags: 0,
+            sz_exe_file: [0u16; 260],
+        };
+        if Process32FirstW(snap, &mut pe) != 0 {
+            loop {
+                let nul = pe.sz_exe_file.iter().position(|&c| c == 0).unwrap_or(pe.sz_exe_file.len());
+                let name = String::from_utf16_lossy(&pe.sz_exe_file[..nul]).to_ascii_lowercase();
+                all_procs.push((pe.th32_process_id, pe.th32_parent_process_id, name));
+                if Process32NextW(snap, &mut pe) == 0 {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snap);
+    }
+
+    let mut to_kill: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    for (pid, _ppid, name) in &all_procs {
+        if *pid != my_pid && *pid != 0 && name == target_exe_lower {
+            to_kill.insert(*pid);
+        }
+    }
+    if to_kill.is_empty() {
+        return false;
+    }
+
+    // Also collect direct/descendant child processes of the older Solas Client instance
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (pid, ppid, _name) in &all_procs {
+            if *pid != my_pid && to_kill.contains(ppid) && to_kill.insert(*pid) {
+                changed = true;
+            }
+        }
+    }
+
+    for pid in to_kill {
+        unsafe {
+            let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+            if !h.is_null() {
+                let _ = TerminateProcess(h, 0);
+                let _ = CloseHandle(h);
+            }
+        }
+    }
+    true
+}
+
 fn handoff_and_cleanup_old_version(data_dir: &Path) {
     let my_pid = std::process::id();
     let cur_exe = std::env::current_exe().ok();
@@ -684,28 +880,19 @@ fn handoff_and_cleanup_old_version(data_dir: &Path) {
 
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let _ = Command::new("taskkill")
-            .args([
-                "/F",
-                "/T",
-                "/IM",
-                "solasclient.exe",
-                "/FI",
-                &format!("PID ne {my_pid}"),
-            ])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output();
-        if let Some(ref p) = prev {
-            if p.pid > 0 && p.pid != my_pid {
-                let _ = Command::new("taskkill")
-                    .args(["/PID", &p.pid.to_string(), "/T", "/F"])
-                    .creation_flags(CREATE_NO_WINDOW)
-                    .output();
-            }
+        let my_exe_name = cur_exe
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .unwrap_or("solasclient.exe")
+            .to_ascii_lowercase();
+        let mut killed = terminate_other_solas_instances(my_pid, &my_exe_name);
+        if my_exe_name != "solasclient.exe" {
+            killed |= terminate_other_solas_instances(my_pid, "solasclient.exe");
         }
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        if killed {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
     }
 
     if let (Some(ref prev_rec), Some(ref cur_d)) = (&prev, &cur_dir) {
@@ -714,8 +901,7 @@ fn handoff_and_cleanup_old_version(data_dir: &Path) {
         let canon_prev = fs::canonicalize(&prev_dir).unwrap_or_else(|_| prev_dir.clone());
 
         #[cfg(target_os = "windows")]
-        let looks_like_install =
-            prev_dir.join("solasclient.exe").is_file() && prev_dir.join("WebView2Loader.dll").is_file();
+        let looks_like_install = prev_dir.join("solasclient.exe").is_file();
         #[cfg(not(target_os = "windows"))]
         let looks_like_install = prev_dir.join("solasclient").is_file();
 
@@ -935,14 +1121,17 @@ fn app_data_dir() -> PathBuf {
         let base = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-        return base.join("SolasClient");
+        return base.join(APP_DATA_DIR_NAME);
     }
     #[cfg(target_os = "macos")]
     {
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/tmp"));
-        return home.join("Library").join("Application Support").join("SolasClient");
+        return home
+            .join("Library")
+            .join("Application Support")
+            .join(APP_DATA_DIR_NAME);
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
@@ -950,7 +1139,7 @@ fn app_data_dir() -> PathBuf {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
             .unwrap_or_else(|| PathBuf::from("/tmp"));
-        base.join("SolasClient")
+        base.join(APP_DATA_DIR_NAME)
     }
 }
 
@@ -1055,6 +1244,8 @@ fn build_bootstrap_json(
     let bootstrap = NativeBootstrap {
         version: APP_VERSION.to_string(),
         edition: APP_EDITION.to_string(),
+        dev_build: IS_DEV_CLIENT,
+        system_locale: query_system_locale(),
         platform: format!("{}-rust", std::env::consts::OS),
         engine: engine.kind.as_str().to_string(),
         engine_name: engine.kind.display_name().to_string(),
@@ -1327,11 +1518,17 @@ fn set_watcher_startup_entry(enable: bool) {
 #[cfg(not(target_os = "windows"))]
 fn set_watcher_startup_entry(_enable: bool) {}
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "dev-client"))]
+const MAIN_RUNNING_MUTEX_NAME: &str = r"Local\SolasClientDevMainRunning";
+#[cfg(all(target_os = "windows", not(feature = "dev-client")))]
 const MAIN_RUNNING_MUTEX_NAME: &str = r"Local\SolasClientMainRunning";
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "dev-client"))]
+const WATCHER_MUTEX_NAME: &str = r"Local\SolasDevBrowserWatcherMutex";
+#[cfg(all(target_os = "windows", not(feature = "dev-client")))]
 const WATCHER_MUTEX_NAME: &str = r"Local\SolasBrowserWatcherMutex";
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "dev-client"))]
+const WATCHER_STOP_EVENT_NAME: &str = r"Local\SolasDevBrowserWatcherStop";
+#[cfg(all(target_os = "windows", not(feature = "dev-client")))]
 const WATCHER_STOP_EVENT_NAME: &str = r"Local\SolasBrowserWatcherStop";
 
 #[cfg(target_os = "windows")]
@@ -1443,7 +1640,7 @@ fn friendly_browser_name(exe_lower: &str) -> Option<&'static str> {
 #[cfg(target_os = "windows")]
 fn is_shellshock_browser_title(title: &str) -> bool {
     let lower = title.trim().to_ascii_lowercase();
-    if lower.is_empty() || lower.contains("solas client") {
+    if lower.is_empty() || lower.contains("solas client") || lower.contains("solas dev") {
         return false;
     }
     // Strip optional leading unread badge like "(3) Shell Shockers - Chrome"
@@ -1672,6 +1869,8 @@ fn run_self_test() -> i32 {
     let fastest = browser_host::resolve_engine("auto", &exe_dir);
     let avail = browser_host::list_available_engines(&exe_dir);
     println!("Solas Client v{APP_VERSION} ({}) [Edition: {APP_EDITION}]", std::env::consts::OS);
+    println!("Dev build: {IS_DEV_CLIENT}");
+    println!("Detected system locale: {}", query_system_locale());
     println!("Core Mod embedded bytes: {}", CORE_MOD_JS.len());
     println!("Core Mod valid markers: {has_core}");
     println!("Window icon RGBA bytes: {}", WINDOW_ICON_RGBA.len());
@@ -1687,7 +1886,12 @@ fn run_self_test() -> i32 {
     println!("Detected system RAM: {} MB", query_total_ram_mb());
     println!("Detected power profile: laptop={is_laptop}, onBattery={on_battery}, batteryPct={battery_pct}");
 
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", target_env = "msvc"))]
+    {
+        println!("WebView2Loader: statically linked (WebView2LoaderStatic.lib)");
+        if has_core && icon_ok { 0 } else { 1 }
+    }
+    #[cfg(all(target_os = "windows", not(target_env = "msvc")))]
     {
         let loader_dll = exe_dir.join("WebView2Loader.dll");
         let has_dll = loader_dll.is_file();
@@ -1723,7 +1927,10 @@ fn main() {
     let config_path = data_dir.join("config.json");
     let _ = fs::create_dir_all(&profile_dir);
     let _ = fs::create_dir_all(&userscripts_dir);
-    handoff_and_cleanup_old_version(&data_dir);
+    init_launch_log(&data_dir);
+    if !IS_DEV_CLIENT {
+        handoff_and_cleanup_old_version(&data_dir);
+    }
 
     let _main_running_guard = acquire_main_running_guard();
 
@@ -1753,6 +1960,9 @@ fn main() {
         } else {
             i += 1;
         }
+    }
+    if !is_allowed_shellshock_url(&cfg.url) || cfg.url.ends_with("/robots.txt") {
+        cfg.url = "https://shellshock.io/".to_string();
     }
     save_config(&config_path, &cfg);
     if cfg.browser_detector_enabled {
@@ -1787,40 +1997,62 @@ fn main() {
     let total_ram_mb = query_total_ram_mb();
     let power_status = query_power_status();
     let engine_pref = cli_engine_override.as_deref().unwrap_or(&cfg.engine);
-    let selected_engine = browser_host::resolve_engine(engine_pref, &exe_dir);
+    let candidates = browser_host::resolve_engine_candidates(engine_pref, &exe_dir);
     let available_engines = browser_host::list_available_engines(&exe_dir);
+    let cand_summary: Vec<&str> = candidates.iter().map(|c| c.kind.as_str()).collect();
+    log_launch(
+        &data_dir,
+        &format!(
+            "Engine preference='{}', fallback chain=[{}]",
+            engine_pref,
+            cand_summary.join(" -> ")
+        ),
+    );
 
-    // Primary high-FPS path: Thorium AVX2 / Brave / Chrome / Edge borderless --app window
-    if selected_engine.kind != browser_host::EngineKind::WebView2 && selected_engine.exe.is_some() {
-        let init_hz = query_monitor_hz(None);
+    // Primary high-FPS path: try each available Chromium engine in priority order with verified injection.
+    // If any engine crashes on startup or fails CDP/extension injection, seamlessly fall back to the next engine!
+    let init_hz_chromium = query_monitor_hz(None);
+    let mut engine_failures: Vec<String> = Vec::new();
+    for candidate in &candidates {
+        if candidate.kind == browser_host::EngineKind::WebView2 || candidate.exe.is_none() {
+            continue;
+        }
         let boot_json = build_bootstrap_json(
             &userscripts_dir,
             &extra_dirs,
-            &selected_engine,
+            candidate,
             available_engines.clone(),
-            init_hz,
+            init_hz_chromium,
             total_ram_mb,
             cfg.ram_limit_mb,
             cfg.uncap_fps,
             power_status,
             &cfg,
         );
-        if browser_host::run_chromium_host(
-            &selected_engine,
+        match browser_host::run_chromium_host(
+            candidate,
             &cfg,
             &data_dir,
             &config_path,
             &userscripts_dir,
             &boot_json,
             total_ram_mb,
-        )
-        .is_ok()
-        {
-            return;
+        ) {
+            Ok(()) => {
+                log_launch(&data_dir, &format!("Engine {} session ended cleanly", candidate.kind.as_str()));
+                return;
+            }
+            Err(err_msg) => {
+                log_launch(
+                    &data_dir,
+                    &format!("Engine {} failed ({err_msg}); falling back to next engine", candidate.kind.as_str()),
+                );
+                engine_failures.push(format!("{}: {err_msg}", candidate.kind.display_name()));
+            }
         }
-        // If Chromium launch failed unexpectedly, cleanly fall through to WebView2 fallback.
     }
 
+    log_launch(&data_dir, "Launching WebView2 engine");
     let event_loop: tao::event_loop::EventLoop<IpcMsg> = EventLoopBuilder::<IpcMsg>::with_user_event().build();
     let primary_mon = event_loop
         .primary_monitor()
@@ -1847,13 +2079,29 @@ fn main() {
     let (init_size, init_pos, min_size) = compute_window_geometry(primary_mon, &cfg);
 
     let win_icon = Icon::from_rgba(WINDOW_ICON_RGBA.to_vec(), 64, 64).ok();
-    let window = WindowBuilder::new()
-        .with_title(format!("Solas Client v{APP_VERSION} — Shell Shockers"))
+    let win_title = if IS_DEV_CLIENT {
+        format!("Solas Dev v{APP_VERSION} — Shell Shockers")
+    } else {
+        format!("Solas Client v{APP_VERSION} — Shell Shockers")
+    };
+    let window = match WindowBuilder::new()
+        .with_title(win_title)
         .with_inner_size(init_size)
         .with_min_inner_size(min_size)
         .with_window_icon(win_icon)
         .build(&event_loop)
-        .expect("Failed to create Solas Client window");
+    {
+        Ok(w) => w,
+        Err(e) => {
+            let msg = format!(
+                "Solas Client could not create a desktop window.\n\nError: {e}\n\nDiagnostic log:\n{}",
+                data_dir.join("last-launch.log").display()
+            );
+            log_launch(&data_dir, &format!("FATAL: window creation failed: {e}"));
+            show_fatal_error_dialog("Solas Client — Launch Error", &msg);
+            std::process::exit(1);
+        }
+    };
 
     if let Some(pos) = init_pos {
         window.set_outer_position(pos);
@@ -1975,12 +2223,41 @@ fn main() {
     };
 
     let webview = match build_main_webview(&mut web_ctx) {
-        Ok(wv) => wv,
-        Err(_) => {
+        Ok(wv) => {
+            log_launch(&data_dir, "WebView2 initialized cleanly");
+            wv
+        }
+        Err(first_err) => {
+            log_launch(&data_dir, &format!("WebView2 primary profile failed ({first_err}); retrying with clean profile"));
             let fallback_profile = data_dir.join(format!("profile-v{APP_VERSION}"));
             let _ = fs::create_dir_all(&fallback_profile);
             web_ctx = WebContext::new(Some(fallback_profile));
-            build_main_webview(&mut web_ctx).expect("Failed to initialize WebView2")
+            match build_main_webview(&mut web_ctx) {
+                Ok(wv) => {
+                    log_launch(&data_dir, "WebView2 initialized cleanly on fallback profile");
+                    wv
+                }
+                Err(second_err) => {
+                    let prev_summary = if engine_failures.is_empty() {
+                        String::new()
+                    } else {
+                        format!("\nPrevious engine attempts:\n- {}\n", engine_failures.join("\n- "))
+                    };
+                    let msg = format!(
+                        "Solas Client could not start a browser engine.\n\n\
+                         WebView2 error: {second_err}{prev_summary}\n\
+                         How to fix:\n\
+                         1. Install Google Chrome, Microsoft Edge, or Microsoft Edge WebView2 Runtime\n\
+                            (https://developer.microsoft.com/en-us/microsoft-edge/webview2/)\n\
+                         2. Extract the full Solas Client ZIP before launching.\n\n\
+                         Diagnostic log:\n{}",
+                        data_dir.join("last-launch.log").display()
+                    );
+                    log_launch(&data_dir, &format!("FATAL: WebView2 fallback failed: {second_err}"));
+                    show_fatal_error_dialog("Solas Client — Startup Error", &msg);
+                    std::process::exit(1);
+                }
+            }
         }
     };
 

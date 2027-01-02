@@ -9,6 +9,13 @@
 
 ---
 
+## `v2.0.1` — Full Release Hotfix (Windows Launch Fixes & Privacy Update)
+- **Fixes Windows launch crashes**: Now works out of the box on clean Windows 10/11 PCs without needing Visual C++ Redistributable (`VCRUNTIME140.dll`).
+- **Cleaner Chrome & Edge app windows with zero popups**: Launches straight into a clean borderless game window on Chrome and Edge with zero browser permission popups and automatic fallback (**Thorium → Brave → Chrome → Edge → WebView2**) if a browser is unavailable or blocked.
+- **Removes custom Chat feature**: Completely removed custom Chat and all third-party chat connections (zero chat WebSockets on startup or in-game).
+- **More private Feedback & Loadouts**: In-app Feedback now sends through Solas's secure proxy with no webhook exposed in the client, and loadout session details stay strictly private in memory.
+- **Updated Transparency Report & Credits**: Updated full line-by-line transparency documentation and community credits (**Seq** for Replay Mod).
+
 ## `v2.0.0` — Full Release (HyperCore v2 Engine, Thorium AVX2 Native Host & Precision FPS Limiters)
 - **Multi-Engine Native Chromium Host (`src/browser_host.rs`, `src/main.rs`)**:
   - Upgraded the native Rust launcher to auto-detect and host the fastest available browser engine in priority order: **Thorium AVX2** (bundled portable `runtime/thorium/` or system install) → **Brave** → **Google Chrome** (pure std-Rust loopback CDP `document_start` injection) → **Microsoft Edge** → **Edge WebView2** fallback, with a live engine switcher inside **Right-Shift → Performance**.

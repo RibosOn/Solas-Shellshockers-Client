@@ -1,5 +1,5 @@
 pkgname=solas-client
-pkgver=2.0.0
+pkgver=2.0.1
 pkgrel=1
 pkgdesc="Solas Client for Shell Shockers (GTK3 + WebKit2GTK runtime)"
 arch=('x86_64' 'aarch64')

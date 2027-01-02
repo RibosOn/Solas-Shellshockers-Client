@@ -312,7 +312,7 @@
   }
 
   function readLiveAuth() {
-    const auth = window.__shLoadoutAuth || {};
+    const auth = typeof __solasSvcPrivate !== "undefined" ? __solasSvcPrivate : {};
     const firebaseId =
       auth.firebaseId ||
       (window.vueData && window.vueData.firebaseId) ||
@@ -341,7 +341,7 @@
 
   function equipSavedLoadout(preset) {
     const packet = buildSaveLoadoutPacket(preset.loadout);
-    const ws = window.__shServicesWs;
+    const ws = typeof __solasSvcPrivate !== "undefined" ? __solasSvcPrivate.ws : null;
     let sent = false;
     if (ws && ws.readyState === 1 && packet.firebaseId && packet.sessionId) {
       try {
@@ -371,8 +371,7 @@
     getSaved: getSavedLoadouts,
     buildPacket: buildSaveLoadoutPacket,
     equip: equipSavedLoadout,
-    readLiveLoadout,
-    readLiveAuth
+    readLiveLoadout
   };
 
   R.registerMod({
@@ -406,7 +405,8 @@
 
       function updateStatus() {
         const auth = readLiveAuth();
-        const wsReady = !!(window.__shServicesWs && window.__shServicesWs.readyState === 1);
+        const wsRef = typeof __solasSvcPrivate !== "undefined" ? __solasSvcPrivate.ws : null;
+        const wsReady = !!(wsRef && wsRef.readyState === 1);
         const live = readLiveLoadout();
         if (wsReady && auth.firebaseId && auth.sessionId) {
           statusEl.textContent = "Services WS Connected · Auth Ready";

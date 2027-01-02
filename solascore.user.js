@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      2.0.0
-// @description  Solas Client v2 HyperCore for Shell Shockers: Thorium AVX2 native host, Lazy WebGL2 & BVH engine, precision customizable FPS limiters, Right-Shift Studio, Theme Uploader, Tampermonkey GM_* runtime with Anti-Cheat, Lanrad Stats, Crosshair Pro, Loadout Saver, Friends Chat, and Spotify.
+// @version      2.0.1
+// @description  Solas Client v2 HyperCore for Shell Shockers: Thorium AVX2 native host, Lazy WebGL2 & BVH engine, precision customizable FPS limiters, Right-Shift Studio, Theme Uploader, Tampermonkey GM_* runtime with Anti-Cheat, Lanrad Stats, Crosshair Pro, Loadout Saver, and Spotify.
 // @author       Lanrad
 // @license      MIT
 // @match        *://*.shellshock.io/*
@@ -89,12 +89,13 @@
 (function () {
 "use strict";
 if (typeof window !== "undefined" && window.top && window.self && window.self !== window.top) return;
+const __SOLAS_DEV_BUILD__ = false;
 const __SOLAS_SUN_ICON__ = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAALcUlEQVR42u2be4xcdRXHP7/7mNfO7HuBtvQBpVQUYoAoVKJEBRFBSE3ECCSYCP6hIf5l1Ghi5GEMGh4xBhSIiJKg0cSoMQEUiGkbqCX4wAIVaJd22263233MzmPnPn7+ce5l7tzu7L0z2+6COMnkzuPeO+d3zvd8z+N3RgGaFXgowDCar7UGT6+MHCuigLfLw1p2jSux9po+uPUjYvWcBXuOwE92LL9FrJWC3EgRbr4YGj70ZuHZ/4gC/ucRED5cH45VwfHBdWF2/l3iAlEkmAb4wdFUb2MFmEbkzQqxdSccY0SUqTX4eokK8Px3Dqt3Gk6tJLbuy8E3LoOcLUg4UoYfPgMNV77vFgw6UGz49JeIqhCl566CL22BqgPFDGzbC4/tElQs9BuJCChk4LoLoJQF24DXJuCOJ5t+3LXvKejPCwmWMlDMLk0BIUqHe+ALFwnBDhfks8d2tZc1UQGehmMVcLyAuEx44DoYm4a7npbP0yBBEfimAhMYnYYvPi7XWgZMzLUSoSYdKkLLn7cKbtkCgwU4NAM1R+5dnl8iCRqBpXpzMFMXS33uAtgzDrd3gAQdKDPU1FQV/vDS0n0+tPxAAW66SIxVcyBvw1BB3GBJqXDOhg+dAaeW4JuXSdamgco87NoPB6bhe09JXI/fzAgYWWtY1Qdf+1hTG0rJM3wfcoIfZIa7x+H+7U0uIoaI0KfPWwVf+bAY6cK10PDESDvegF/sEqT+42D7hSYioO7A03sEAbddKVnbzDwUc/DZ8+HVcfj+nxe+1o+EINuAredG4BARKFyg1qKEUhaezMKPt7U3jwpWtKoXbrgQpmoia9YU35+swp92tyKwKxcIqzbPh1t+BaeV4FuXg23C5JxAOWoVFVjmtF5BjGmA48JQHxRXh5qJCRUqIECAbcL5Cu6+RgTImfDPg/DT55uIMBR4iMWPVmBuXoy0Yy88shMOlwN+SAiLVtpwVWlIvj6QhzuvgoItgvbmWgkzXIyp4Jr3iRCuC9kCDPTHFKBbf0j7weIMsBV8+hw5tdeGjAEPPNe8v+8FyDJhMC8KGeoRJDzxykkoh0MkZC344DpZmKFEMTtHYbgI375CoO64MFiCK7cEiPDA7IHS5sXxqP2AHwxoTMPsK3KqbcL+CfjL30WQvAUvjsFDO+V3379aOMg2JQLsHk+fsVqdJi7VBjz72sIKuvocEcJ1IJuH/oHwQqAIDCYoOUSQAVkDBnpBB0S6Abhys7hIbxb8wF2OlOGpV5e5IWIakbK2RzhhpA+uuFhQ4rtgFqB4TkR7JqieRbQbPzbAn5WXyoTGFEzvaRLqviPw/Mvw4iH42a6mPEm5/wmpBj2/GYZyNlz1XigVoX8oOKEB9AADsUX6CQqIvrfBGGoqLwMMlAQdhgEbFAwHJnzIb5/qntRy2FAi30wNtA2DDqgcsDGwuBvDWpLl/cgxqjAHlA3WJvDK4B6CegOma5Lzh9GH5VRAmP7WGgFxhb6uQA3EFkQH0G+DCGWBOShE6Xlyb6Xlta+776NZ3fb0hovw3U+K7595NthFUGeLv4aKSAX1+DFqeR37zAUzC8bZMDAlGePH83B/DnYdhId3tmaOJ0cBgTx5Gz6xWXy/NACqAPSfAMvrxb9XFqh+yPpgFGGthsFNUPe7Y3Wrmzo+9P3pmtxhyAHDDXzeSFiwjvl83OIkfB98ph3wXJh3RI56ozsusLr1/boT8f1QUNWF5XUXiKBVQYpmXtApF1gd+34P3PkpGO6DszaD3QPGZoHmcQrwY0ed4nOV8H2gcDMPubNgaFoyw8tzUgTtHIOH/5Y+LHaMgKwNl26Evl4o9YKR5Ptxq+gE1tcpzgujQgmyLlCA1QPQeybMNpaAAKWSEaA1zNbBzMCQK4xvRH1/MR+PJ0T+IohIOi9wOe1JrdFwYbYWhOUU6wl7EFbcvxfz/Xijo22So1NkfGmQsRgSYpyjIuU4pM8KrdCyvTm4Z6t0VtxoHA/q88NluPW3QjY6LF2DJ36AgHZxPMmyuk008Be5PnLOW7LopmEuOQO+fpkUb1Ek+L6s9XcvwYM7IgiwDbhovezZOV7zIq2lBB49liLG6hTsn8QBi32exC8Ru40Uhatm51vR6vnSK/z3eIwDNNJVyVnHK6BhwVxjgd0WndKn0yCg0+tDDvCb3BRtwTmecFV5AQXYRhDG4xyQteQZ9aUQARkzwdBpLJs2P0jy/RTxPmzeNLzjFZC1pRUPYIXkNlOH6x8Vf9e6lQOUkhuFZbCO8UDb+N0Nu6flCh35zTA71OLjANteh8vvD97H9gotA47MxRDg+fDyeLpaoPuNuw7OS4MA1f4npmowNdZhHmAk5AGe3+y6hCmxjpTBi/qyTunzOqEqTIgCOtKU1Uk61jEFLBY71SJb0B35Lh1EgTTltG7Kp1SL56bKBTruo9gmrOuHNf1w32egtwRrzgAjD/b6JSIgre8DTgXqEzA1A5PjsH0U7t0uHaJD5ZNYDToevD4J03WoVCSk+JVIR1eljN9JGWA7TgjDnwtuFRo1qNVlc/X1Y8vUEVLIxshbe38qwsgqRUaXNgNs5/uqiV+lJORZZjN8dzLQ0VVP0I8kHVp3Udd30iJrhwwdCX2Ro7Fcg5K2Cat74fR+uG8rlHrg9A1Sp2fXpsjpSVHtLaBcpwK1CZgqw9HDsONNuHsb1FwYn1vGrrDjw+iUkE61Knt5XjWwQJwL0uT6OuH8SPnr1pu+P1mBfdMs/5hcGHbykdRZmbIrVHlVure5dScoL1Dg1mDusMR7I9iXNA0h4W58f0kKUJEBZ19LZPCCRMT3wK+3Ib1Os0a/uVfoe2J1pSSV9X0p28PfVV3685JHcy0DTi3CugH40VZhY8+BXB42bAzSbBesHOTXpOgPRCxePhTMJSmYLcPeA/J1wRLfv+uvUHfhaHWZXEBFKq1oIjg2K9vT5aqQo9OQrWm32lSASmpwcLzFnXoQVRXU6zAb3M+3ZTjjwGzTCNEI1cn4Xvr5gKBzNFKER66XjRHLhH2TcPPjcpNTi+KPrg8bBuC+a4MJEQfyBdiwfmES9KN5vZZrynOwd7+8z9vw/H6445nA34F5Tyy/ZT384FrpZfTlZSzmtifSL8zqhPBMJVNXm0aaCtCRBsSBmdbrZiuymIYTIKIW6y8GcI8rwDdgvibXa8DNiMUXSnELGdh8imSmQwUZiLIMkdf1kpVgpbX8UB5+foP0DD0tkyGFjCw8Xk1qYKICN/46GJHx4cxBuOfqBRQQRUBAqrkMvDAG33mqmXnW3dbenmnIAn0tHWHXl1mhD6yF7V+FP+6G21MgwUqb9BSzsHFYEFB1hX0brjRK4rtGISKiFsuYMFNtVYCKKEBHFNBwxeKH55K71L6WJMjzwLBEzpEirBlrdrGiMqbmgOhO0KM3iuUHCmLlfAZGJ+Gmx8T3JuYWvkloPR0Q1WA+1jbQx7tZeN28K7CO9/EXcoG+HFx6Fty9Febqcn15Xoz0+3/JQGfXs8KWAesHpZVcc+SmNQfKdXhjcvEuURwR8VQ1Gk26nUivOdL6Pjgjx4YHGQt6MjK+M1JcXMZUY3KuLwvIWbB/Cm78pWjYVEHk0p3N8vsa3nMKPPR5uXfRhp1vwpd/E0FI2lAW9Cxf2A+X3Asf3QT3bpUdY8dPVqyVZje4Gmw9W4a0mkePySI6zaKibbSwsRJOi49ORSZGO20zaqlJKg04PCst/EpDOGDe7VIBoTBHK3DNg02Gd/1WjljKiM28KwrIGEJ8LLHhqhQ8t0+QEM4xVBuRIc5uEOBrITlO0t9bos8lN5y1hMv6iW6JxYXTb+P/DB0nrz4BecDJWvBb7XV9Yv8sqfU75G9ztin9RNtsLWh4t/xxcqoKjpZp8nJ95QyxIh5tGs1RexUkSuX5//97fNkf/wWP5Dyv0DkH3QAAAABJRU5ErkJggg==";
 
 // ===== 01-engine-patches.js =====
 // 01-engine-patches.js — Engine Backbone, Performance Optimizations & Rust/WASM Worker Bridge
 
-const SH_CORE_VER = "2.0.0";
+const SH_CORE_VER = "2.0.1";
 window.SH_VERSION = SH_CORE_VER;
 
 window.__shCopyText = function (text) {
@@ -334,8 +335,11 @@ window.__shSkinVisualizer = false;
   if (typeof document === "undefined" || !document.documentElement) return;
   if (document.getElementById("solas-boot-splash")) return;
 
+  const _splTr = (k, fb) => (typeof window !== "undefined" && window.SolasI18n ? window.SolasI18n.t(k, null, fb) : fb);
+  const _isDevSpl = typeof __SOLAS_DEV_BUILD__ !== "undefined" && __SOLAS_DEV_BUILD__;
   const splash = document.createElement("div");
   splash.id = "solas-boot-splash";
+  if (typeof window !== "undefined" && window.SolasI18n) window.SolasI18n.applyDirectionTo(splash);
   splash.style.cssText = [
     "position:fixed", "inset:0", "z-index:2147483647",
     "background:radial-gradient(circle at 50% 34%, rgba(56,189,248,0.16) 0%, #090d16 55%, #05070c 100%)", "color:#f1f5f9",
@@ -346,14 +350,16 @@ window.__shSkinVisualizer = false;
   ].join(";");
 
   const solasEmblem = `<svg width="56" height="56" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="21" stroke="rgba(56,189,248,0.28)" stroke-width="1.5"/><path d="M29.8 11.4A13.6 13.6 0 1 0 36.6 31.2A10.8 10.8 0 1 1 29.8 11.4Z" fill="#38bdf8"/><path d="M31.5 14.5L32.8 18.2L36.5 19.5L32.8 20.8L31.5 24.5L30.2 20.8L26.5 19.5L30.2 18.2L31.5 14.5Z" fill="#e0f2fe"/></svg>`;
+  const devTag = _isDevSpl ? `<span style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,0.18);border:1px solid rgba(245,158,11,0.45);color:#fcd34d;font-family:'JetBrains Mono',Consolas,monospace;">DEV</span>` : "";
   splash.innerHTML = `
     <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 40px;border-radius:18px;background:rgba(12,16,26,0.78);border:1px solid rgba(148,163,184,0.16);box-shadow:0 32px 90px rgba(0,0,0,0.75),0 0 40px rgba(56,189,248,0.10),inset 0 1px 0 rgba(255,255,255,0.08);backdrop-filter:blur(20px);">
       <div style="width:68px;height:68px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 35% 30%, rgba(56,189,248,0.22), rgba(15,23,42,0.85));border:1px solid rgba(56,189,248,0.38);box-shadow:0 12px 32px rgba(56,189,248,0.18);">${solasEmblem}</div>
       <div style="display:flex;align-items:center;gap:9px;">
         <span style="font-size:20px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;color:#f8fafc;">SOLAS CLIENT</span>
         <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.40);color:#7dd3fc;font-family:'JetBrains Mono',Consolas,monospace;">v${SH_CORE_VER}</span>
+        ${devTag}
       </div>
-      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">Initializing HyperCore v2 Engine, Precision FPS Limiter &amp; Solas Studio...</div>
+      <div id="solas-splash-stage" style="font-size:11.5px;color:#94a3b8;font-family:'JetBrains Mono',Consolas,monospace;">${_splTr("spl_init", "Initializing HyperCore v2 Engine, Precision FPS Limiter & Solas Studio...")}</div>
       <div style="width:min(310px,74vw);height:5px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden;">
         <div id="solas-splash-bar" style="width:36%;height:100%;border-radius:999px;background:linear-gradient(90deg,#0284c7,#38bdf8,#bae6fd);transition:width 0.35s cubic-bezier(0.16,1,0.3,1);"></div>
       </div>
@@ -384,7 +390,7 @@ window.__shSkinVisualizer = false;
   setTimeout(() => {
     const st = splash.querySelector ? splash.querySelector("#solas-splash-stage") : null;
     const bar = splash.querySelector ? splash.querySelector("#solas-splash-bar") : null;
-    if (st) st.textContent = "Launching Shell Shockers...";
+    if (st) st.textContent = _splTr("spl_launching", "Launching Shell Shockers...");
     if (bar && bar.style) bar.style.width = "82%";
   }, 420);
 
@@ -1737,68 +1743,70 @@ window.__shFpsDiagnostic = async function () {
   };
 };
 
-// 7. Passive Services WebSocket Observer (captures firebaseId, sessionId & loadout for Loadout Saver)
-(function installServicesWsObserver() {
-  if (typeof window.WebSocket !== "function" || window.WebSocket.prototype.__shSvcObserved) return;
-  const origSend = window.WebSocket.prototype.send;
-  if (typeof origSend !== "function") return;
-  const observed = new WeakSet();
+  // 7. Passive Services WebSocket Observer (private closure — keeps firebaseId, sessionId & loadout strictly in local RAM for Loadout Saver; NEVER exposed on window or sent externally)
+  const __solasSvcPrivate = { ws: null, firebaseId: "", sessionId: "" };
+  (function installServicesWsObserver() {
+    if (typeof window.WebSocket !== "function" || window.WebSocket.prototype.__shSvcObserved) return;
+    const origSend = window.WebSocket.prototype.send;
+    if (typeof origSend !== "function") return;
+    const observed = new WeakSet();
 
-  function captureAuthAndLoadout(obj) {
-    if (!obj || typeof obj !== "object") return;
-    window.__shLoadoutAuth = window.__shLoadoutAuth || { firebaseId: "", sessionId: "" };
-    if (typeof obj.firebaseId === "string" && obj.firebaseId) {
-      window.__shLoadoutAuth.firebaseId = obj.firebaseId;
-    }
-    if (typeof obj.sessionId === "string" && obj.sessionId) {
-      window.__shLoadoutAuth.sessionId = obj.sessionId;
-    }
-    if (obj.loadout && typeof obj.loadout === "object") {
-      try {
-        window.__shLastLoadout = JSON.parse(JSON.stringify(obj.loadout));
-      } catch (_) {}
-    } else if (obj.data && typeof obj.data === "object" && obj.data.loadout && typeof obj.data.loadout === "object") {
-      try {
-        window.__shLastLoadout = JSON.parse(JSON.stringify(obj.data.loadout));
-      } catch (_) {}
-    }
-    if (obj.data && typeof obj.data === "object") {
-      if (typeof obj.data.firebaseId === "string" && obj.data.firebaseId) window.__shLoadoutAuth.firebaseId = obj.data.firebaseId;
-      if (typeof obj.data.sessionId === "string" && obj.data.sessionId) window.__shLoadoutAuth.sessionId = obj.data.sessionId;
-    }
-  }
-
-  function attachMsgListener(ws) {
-    if (!ws || observed.has(ws)) return;
-    observed.add(ws);
-    try {
-      ws.addEventListener("message", (ev) => {
-        if (!ev || typeof ev.data !== "string" || ev.data[0] !== "{") return;
-        try {
-          const parsed = JSON.parse(ev.data);
-          captureAuthAndLoadout(parsed);
-        } catch (_) {}
-      });
-    } catch (_) {}
-  }
-
-  const wrappedSend = function (data) {
-    try {
-      if (typeof data === "string" && data[0] === "{") {
-        const parsed = JSON.parse(data);
-        if (parsed && typeof parsed.cmd === "string") {
-          window.__shServicesWs = this;
-          attachMsgListener(this);
-          captureAuthAndLoadout(parsed);
-        }
+    function captureAuthAndLoadout(obj) {
+      if (!obj || typeof obj !== "object") return;
+      if (typeof obj.firebaseId === "string" && obj.firebaseId) {
+        __solasSvcPrivate.firebaseId = obj.firebaseId;
       }
-    } catch (_) {}
-    return origSend.apply(this, arguments);
-  };
-  wrappedSend.__shSvcObserved = true;
-  window.WebSocket.prototype.send = wrappedSend;
-  window.WebSocket.prototype.__shSvcObserved = true;
-})();
+      if (typeof obj.sessionId === "string" && obj.sessionId) {
+        __solasSvcPrivate.sessionId = obj.sessionId;
+      }
+      if (obj.loadout && typeof obj.loadout === "object") {
+        try {
+          window.__shLastLoadout = JSON.parse(JSON.stringify(obj.loadout));
+        } catch (_) {}
+      } else if (obj.data && typeof obj.data === "object" && obj.data.loadout && typeof obj.data.loadout === "object") {
+        try {
+          window.__shLastLoadout = JSON.parse(JSON.stringify(obj.data.loadout));
+        } catch (_) {}
+      }
+      if (obj.data && typeof obj.data === "object") {
+        if (typeof obj.data.firebaseId === "string" && obj.data.firebaseId) __solasSvcPrivate.firebaseId = obj.data.firebaseId;
+        if (typeof obj.data.sessionId === "string" && obj.data.sessionId) __solasSvcPrivate.sessionId = obj.data.sessionId;
+      }
+    }
+
+    function attachMsgListener(ws) {
+      if (!ws || observed.has(ws)) return;
+      observed.add(ws);
+      try {
+        ws.addEventListener("message", (ev) => {
+          if (!ev || typeof ev.data !== "string" || ev.data[0] !== "{") return;
+          try {
+            const parsed = JSON.parse(ev.data);
+            captureAuthAndLoadout(parsed);
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
+
+    const wrappedSend = function (data) {
+      try {
+        const wsUrl = String((this && this.url) || "");
+        const isRawIpWs = /^wss?:\/\/\d{1,3}(?:\.\d{1,3}){3}(?:[:/]|$)/i.test(wsUrl);
+        if (!isRawIpWs && typeof data === "string" && data[0] === "{") {
+          const parsed = JSON.parse(data);
+          if (parsed && typeof parsed.cmd === "string") {
+            __solasSvcPrivate.ws = this;
+            attachMsgListener(this);
+            captureAuthAndLoadout(parsed);
+          }
+        }
+      } catch (_) {}
+      return origSend.apply(this, arguments);
+    };
+    wrappedSend.__shSvcObserved = true;
+    window.WebSocket.prototype.send = wrappedSend;
+    window.WebSocket.prototype.__shSvcObserved = true;
+  })();
 
 // ===== 01b-hypercore-gl.js =====
 // 01b-hypercore-gl.js — Solas HyperCore v2 WebGL2 Engine & Precision Customizable FPS Limiter
@@ -5361,7 +5369,6 @@ window.ShellHelperRegistry = (function () {
     { id: "automation", group: "GAMEPLAY", label: "Automation", desc: "Fair-play QoL: auto server pick, ?STATS, quick maps" },
     { id: "fun", group: "GAMEPLAY", label: "Fun", desc: "Item Popup Redeemer, rare sets & comic kill popups" },
     { id: "shell_helper", group: "UTILITY", label: "Shell Helper", desc: "Item Organizer, Loadout Saver & Population Info" },
-    { id: "friends", group: "SOCIAL", label: "Friends", desc: "Direct friend chat & messaging — credits to saad" },
     { id: "spotify", group: "STUDIO", label: "Spotify", desc: "Link Spotify playlists/tracks, in-game mini-player & media keys" },
     { id: "themes", group: "STUDIO", label: "Themes", desc: "Minimal presets, custom .css/.json themes & wallpapers" },
     { id: "userscripts", group: "STUDIO", label: "Userscripts", desc: "Built-in Tampermonkey core runtime & GM_* manager" },
@@ -5450,7 +5457,10 @@ window.ShellHelperRegistry = (function () {
       window.__shErr("mod.toggle." + id, e);
     }
     if (!silent && window.__shToast && !document.pointerLockElement) {
-      window.__shToast(`${mod.name}: ${want ? "ON" : "OFF"}`, { type: want ? "ok" : "", ms: 1600 });
+      const stateLbl = window.SolasI18n
+        ? window.SolasI18n.t(want ? "status_on" : "status_off", null, want ? "ON" : "OFF")
+        : (want ? "ON" : "OFF");
+      window.__shToast(`${mod.name}: ${stateLbl}`, { type: want ? "ok" : "", ms: 1600 });
     }
     try { if (window.BAWK && window.BAWK.play) window.BAWK.play("ui_onchange"); } catch (_) {}
     document.dispatchEvent(new Event("sh:mods-changed"));
@@ -5540,7 +5550,7 @@ window.ShellHelperRegistry = (function () {
   }
 
   function formatKeyCode(code) {
-    if (!code) return "Unbound";
+    if (!code) return window.SolasI18n ? window.SolasI18n.t("key_unbound", null, "Unbound") : "Unbound";
     return String(code)
       .replace(/^Key/, "")
       .replace(/^Digit/, "")
@@ -5648,8 +5658,22 @@ window.ShellHelperRegistry = (function () {
   document.addEventListener("sh:mods-changed", renderActiveHud);
   document.addEventListener("DOMContentLoaded", renderActiveHud, { once: true });
 
+  function registerSection(sec, afterId) {
+    if (!sec || !sec.id || SECTIONS.some((s) => s.id === sec.id)) return false;
+    if (afterId) {
+      const idx = SECTIONS.findIndex((s) => s.id === afterId);
+      if (idx >= 0) {
+        SECTIONS.splice(idx + 1, 0, sec);
+        return true;
+      }
+    }
+    SECTIONS.push(sec);
+    return true;
+  }
+
   return {
     SECTIONS,
+    registerSection,
     registerMod,
     getMods: () => mods.slice(),
     getBySection: (secId) => mods.filter((m) => m.section === secId),
@@ -12583,11 +12607,11 @@ window.ShellHelperRegistry = (function () {
 })();
 
 // ===== 08b-mods-replay.js =====
-// 08b-mods-replay.js — ShellShockers Replay Mod (Author: Lanrad | Credits: DANDE's ShellClips)
+// 08b-mods-replay.js — ShellShockers Replay Mod (Author: Lanrad | Credits: Seq's Replay Mod)
 /*
 MIT License
 Copyright (c) 2026 Lanrad (ShellShockers Replay Mod)
-Original ShellClips engine Copyright (c) 2026 DANDE.
+Original Replay Mod engine Copyright (c) 2026 Seq.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -12607,9 +12631,8 @@ copies or substantial portions of the Software.
   const R = window.ShellHelperRegistry;
   const VERSION = "1.2.0";
   const AUTHOR = "Lanrad";
-  const CREDITS = "Based on ShellClips by DANDE";
+  const CREDITS = "Based on Replay Mod by Seq";
   const STORE = "ssReplayMod";
-  const LEGACY_STORE = "ssShellClips";
   const ID = "ss-replay-mod";
   const MiB = 1024 * 1024;
   const warn = console.warn.bind(console, "[ShellShockers Replay Mod]");
@@ -12727,7 +12750,7 @@ copies or substantial portions of the Software.
 
   let saved;
   try {
-    const raw = localStorage.getItem(STORE) || localStorage.getItem(LEGACY_STORE);
+    const raw = localStorage.getItem(STORE);
     saved = clean(raw ? JSON.parse(raw) : null);
   } catch (_) {
     saved = clean();
@@ -15090,7 +15113,7 @@ copies or substantial portions of the Software.
     if (solasSyncFn) solasSyncFn();
   }
 
-  window.ssReplayMod = window.ssShellClips = {
+  window.ssReplayMod = {
     version: VERSION,
     author: AUTHOR,
     credits: CREDITS,
@@ -15132,7 +15155,7 @@ copies or substantial portions of the Software.
       id: "shellshockers-replay-mod",
       section: "hud_stats",
       name: "ShellShockers Replay Mod",
-      description: "Instant replays & full-session gameplay capture (max 1080p 60 FPS) with MP4/MKV export to Downloads. By Lanrad (credits: DANDE).",
+      description: "Instant replays & full-session gameplay capture (max 1080p 60 FPS) with MP4/MKV export to Downloads. By Lanrad (credits: Seq).",
       defaultEnabled: false,
       defaultBind: "",
       showInArray: false,
@@ -17197,7 +17220,7 @@ copies or substantial portions of the Software.
   }
 
   function readLiveAuth() {
-    const auth = window.__shLoadoutAuth || {};
+    const auth = typeof __solasSvcPrivate !== "undefined" ? __solasSvcPrivate : {};
     const firebaseId =
       auth.firebaseId ||
       (window.vueData && window.vueData.firebaseId) ||
@@ -17226,7 +17249,7 @@ copies or substantial portions of the Software.
 
   function equipSavedLoadout(preset) {
     const packet = buildSaveLoadoutPacket(preset.loadout);
-    const ws = window.__shServicesWs;
+    const ws = typeof __solasSvcPrivate !== "undefined" ? __solasSvcPrivate.ws : null;
     let sent = false;
     if (ws && ws.readyState === 1 && packet.firebaseId && packet.sessionId) {
       try {
@@ -17256,8 +17279,7 @@ copies or substantial portions of the Software.
     getSaved: getSavedLoadouts,
     buildPacket: buildSaveLoadoutPacket,
     equip: equipSavedLoadout,
-    readLiveLoadout,
-    readLiveAuth
+    readLiveLoadout
   };
 
   R.registerMod({
@@ -17291,7 +17313,8 @@ copies or substantial portions of the Software.
 
       function updateStatus() {
         const auth = readLiveAuth();
-        const wsReady = !!(window.__shServicesWs && window.__shServicesWs.readyState === 1);
+        const wsRef = typeof __solasSvcPrivate !== "undefined" ? __solasSvcPrivate.ws : null;
+        const wsReady = !!(wsRef && wsRef.readyState === 1);
         const live = readLiveLoadout();
         if (wsReady && auth.firebaseId && auth.sessionId) {
           statusEl.textContent = "Services WS Connected · Auth Ready";
@@ -18972,748 +18995,6 @@ window.SolasThemes = (function () {
   };
 })();
 
-// ===== 09d-mods-friends.js =====
-// 09d-mods-friends.js — Custom Friends Chat Tab (credits to saad)
-
-(function () {
-  "use strict";
-
-  const R = window.ShellHelperRegistry;
-
-  // === Exact Shell Shockers | Friends code (credits to saad) ===
-  var pageWindow = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  function waitForElement(selector) {
-    return new Promise((resolve) => {
-      const intervalId = setInterval(() => {
-        const element = document.getElementById(selector);
-        if (element) {
-          console.dir(`found: ${element}`);
-          clearInterval(intervalId);
-          resolve(element);
-        }
-      }, 100);
-    });
-  }
-  var STYLE_ID = "shell-chat-styles";
-  var CHAT_ID = "shell-chat-panel";
-  var cfg = {
-    activeFriend: null,
-    chat: null,
-    ws: null,
-    registered: false
-  };
-  var WS_URL = "wss://188.245.41.10";
-  var notificationAudioContext = null;
-  var lastNotificationSoundAt = 0;
-  function unlockNotificationSound() {
-    try {
-      notificationAudioContext ??= new AudioContext();
-      if (notificationAudioContext.state === "suspended") notificationAudioContext.resume().catch(() => {});
-    } catch (error) {
-      console.warn("Could not initialise notification sound:", error);
-    }
-  }
-  function playNotificationSound() {
-    unlockNotificationSound();
-    const ctx = notificationAudioContext;
-    if (!ctx || ctx.state !== "running") return;
-    const nowMs = Date.now();
-    if (nowMs - lastNotificationSoundAt < 600) return;
-    lastNotificationSoundAt = nowMs;
-    const now = ctx.currentTime;
-    const oscillator = ctx.createOscillator();
-    const volume = ctx.createGain();
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(880, now);
-    oscillator.frequency.setValueAtTime(660, now + 0.12);
-    volume.gain.setValueAtTime(1e-4, now);
-    volume.gain.exponentialRampToValueAtTime(0.15, now + 0.02);
-    volume.gain.exponentialRampToValueAtTime(1e-4, now + 0.3);
-    oscillator.connect(volume);
-    volume.connect(ctx.destination);
-    oscillator.start(now);
-    oscillator.stop(now + 0.3);
-  }
-  var unreadCounts = new Map();
-  var BADGE_STYLE_ID = "shellchat-badge-style";
-  function addBadgeCSS() {
-    if (document.getElementById(BADGE_STYLE_ID)) return;
-    const style = document.createElement("style");
-    style.id = BADGE_STYLE_ID;
-    style.textContent = `
-        .friend-chat { position: relative; }
-
-        /* The game clips table cells, which would cut the badge off */
-        .friends-table td.friend-actions { overflow: visible; }
-
-        .friend-chat-unread,
-        .shellchat-unread-total {
-            position: absolute;
-            top: -.3em;
-            min-width: 1.3em;
-            height: 1.3em;
-            padding: 0 .2em;
-            border-radius: .65em;
-            background: var(--ss-red0);
-            color: var(--ss-white);
-            font: 700 .7em/1.3em Nunito, sans-serif;
-            text-align: center;
-            text-shadow: none;
-            pointer-events: none;
-        }
-
-        .friend-chat-unread { right: -.5em; }
-
-        /* Top left: the game uses top right for requests, bottom left for invites */
-        .shellchat-unread-total { left: -.3em; }
-    `;
-    document.head.appendChild(style);
-  }
-  function setBadge(button, className, count) {
-    let badge = button.querySelector(`.${className}`);
-    if (count <= 0) {
-      badge?.remove();
-      return;
-    }
-    addBadgeCSS();
-    if (!badge) {
-      badge = document.createElement("span");
-      badge.className = className;
-      button.appendChild(badge);
-    }
-    const label = count > 99 ? "99+" : String(count);
-    if (badge.textContent !== label) badge.textContent = label;
-  }
-  function syncUnreadBadge(button, friendId) {
-    button.dataset.friendId = String(friendId);
-    setBadge(button, "friend-chat-unread", unreadCounts.get(friendId) ?? 0);
-    updateMainBadge();
-  }
-  function updateMainBadge() {
-    const total = [...unreadCounts.values()].reduce((sum, count) => sum + count, 0);
-    document.querySelectorAll(".btn-peeps").forEach((button) => {
-      setBadge(button, "shellchat-unread-total", total);
-    });
-  }
-  function updateFriendBadges() {
-    document.querySelectorAll(".friend-chat[data-friend-id]").forEach((button) => {
-      const id = Number(button.dataset.friendId);
-      setBadge(button, "friend-chat-unread", unreadCounts.get(id) ?? 0);
-    });
-  }
-  function incrementUnread(friendId) {
-    unreadCounts.set(friendId, (unreadCounts.get(friendId) ?? 0) + 1);
-    updateFriendBadges();
-    updateMainBadge();
-    playNotificationSound();
-  }
-  function clearUnread(friendId) {
-    unreadCounts.delete(friendId);
-    updateFriendBadges();
-    updateMainBadge();
-  }
-  function addMessage({ author, content, own = false }) {
-    const current = getChat();
-    if (!current) return;
-    const list = current.messages;
-    list.querySelector(".friends-status")?.remove();
-    const follow = own || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
-    const last = list.lastElementChild;
-    const key = `${own}:${author}`;
-    const message = document.createElement("div");
-    message.className = "sc-message" + (own ? " own" : "");
-    if (last?.dataset.key === key) message.classList.add("grouped");
-    message.dataset.key = key;
-    const name = document.createElement("span");
-    name.className = "sc-message-author";
-    name.textContent = author;
-    const body = document.createElement("span");
-    body.className = "sc-message-content";
-    body.textContent = content;
-    message.append(name, body);
-    list.appendChild(message);
-    if (follow) list.scrollTop = list.scrollHeight;
-  }
-  function emit(type, detail) {
-    window.dispatchEvent(new CustomEvent(type, { detail }));
-  }
-  function openChat(friend) {
-    const current = getChat();
-    if (!current) return;
-    cfg.activeFriend = friend;
-    clearUnread(Number(friend.id));
-    current.element.hidden = false;
-    restorePosition(current.element);
-    current.input.disabled = false;
-    current.send.disabled = false;
-    current.messages.replaceChildren();
-    current.status.textContent = "Conversation with " + friend.name + " · credits to saad";
-    current.input.focus();
-    try { pageWindow.BAWK && pageWindow.BAWK.play("ui_popupopen"); } catch (_) {}
-    emit("shellchat:open", {
-      friendId: friend.id,
-      friendName: friend.name
-    });
-  }
-  function startObserver() {
-    const observer = new MutationObserver((mutations) => {
-      if (mutations.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && (n.matches(".friend-row") || n.querySelector(".friend-row"))))) {
-        const popup = document.querySelector("#friendsPopup");
-        if (popup) installButtons(popup);
-      }
-    });
-    const startObservingPopup = () => {
-      const popup = document.querySelector("#friendsPopup");
-      if (!popup) return false;
-      installButtons(popup);
-      observer.observe(popup, {
-        childList: true,
-        subtree: true
-      });
-      return true;
-    };
-    if (!startObservingPopup()) {
-      if (typeof window.__shPoll === "function") {
-        const stopPoll = window.__shPoll(() => {
-          if (startObservingPopup()) stopPoll();
-        }, 1200);
-      } else {
-        const tid = setInterval(() => {
-          if (startObservingPopup()) clearInterval(tid);
-        }, 1200);
-      }
-    }
-  }
-  var pendingMessages = [];
-  function connectWS() {
-    if (cfg.ws && (cfg.ws.readyState === WebSocket.OPEN || cfg.ws.readyState === WebSocket.CONNECTING)) return;
-    cfg.ws = new WebSocket(`${WS_URL}/`);
-    cfg.ws.addEventListener("open", () => {
-      console.log("WS OPENED");
-    });
-    cfg.ws.addEventListener("message", handleMessage);
-    cfg.ws.addEventListener("close", () => {
-      console.log("WS CLOSED");
-      cfg.registered = false;
-    });
-    cfg.ws.addEventListener("error", (e) => {
-      console.error(e);
-    });
-  }
-  function handleMessage(ev) {
-    try {
-      let data = JSON.parse(ev.data);
-      console.log("server", data);
-      switch (data.type) {
-        case "connected":
-          cfg.ws?.send(JSON.stringify({
-            type: "register",
-            playerId: pageWindow.vueData.id,
-            display_name: pageWindow.vueData.friends?.profile?.display_name ?? pageWindow.vueData.id.toString()
-          }));
-          break;
-        case "registered":
-          cfg.registered = true;
-          flushMessages();
-          break;
-        case "message":
-          emit("shellchat:incoming", {
-            friendId: data.message.senderId,
-            content: data.message.content
-          });
-          break;
-        case "message_sent":
-          emit("shellchat:sent", {
-            content: data.message.content,
-            friendId: data.message.receiverId
-          });
-          break;
-        case "history":
-          emit("shellchat:history", {
-            friendId: data.friendId,
-            messages: data.messages
-          });
-          break;
-      }
-    } catch (e) {
-      console.log(e);
-      return;
-    }
-  }
-  pageWindow.addEventListener("shellchat:send", (event) => {
-    const { friendId, content } = event.detail;
-    if (!friendId || !content.trim()) return;
-    pendingMessages.push({
-      receiverId: friendId,
-      content: content.trim()
-    });
-    connectWS();
-    flushMessages();
-    try { pageWindow.BAWK && pageWindow.BAWK.play("ui_click"); } catch (_) {}
-  });
-  pageWindow.addEventListener("shellchat:sent", (event) => {
-    const { content } = event.detail;
-    addMessage({
-      author: "You",
-      content,
-      own: true
-    });
-  });
-  pageWindow.addEventListener("shellchat:open", (event) => {
-    const { friendId } = event.detail;
-    connectWS();
-    getHistory(friendId);
-  });
-  pageWindow.addEventListener("shellchat:history", (event) => {
-    const { friendId, messages } = event.detail;
-    if (cfg.activeFriend?.id !== friendId) return;
-    const friend = getFriend(friendId);
-    const chat = getChat();
-    if (!chat) return;
-    chat.messages.replaceChildren();
-    if (messages.length === 0) {
-      chat.messages.textContent = "No messages yet. Say hello!";
-      return;
-    }
-    for (const message of messages) {
-      const own = message.senderId === pageWindow.vueData.id;
-      addMessage({
-        author: own ? "You" : friend?.nickname || friend?.display_name || "Friend",
-        content: message.content,
-        own
-      });
-    }
-  });
-  pageWindow.addEventListener("shellchat:incoming", (event) => {
-    const { content, friendId } = event.detail;
-    const current = getChat();
-    if (String(cfg.activeFriend?.id) === String(friendId) && current !== null && !current.element.hidden) {
-      const friend = getFriend(friendId);
-      addMessage({
-        author: friend?.nickname || friend?.display_name || `Friend ${friendId}`,
-        content,
-        own: false
-      });
-      return;
-    }
-    incrementUnread(Number(friendId));
-  });
-  function flushMessages() {
-    if (!cfg.ws || cfg.ws.readyState !== 1 || !cfg.registered) return;
-    while (pendingMessages.length > 0) {
-      const message = pendingMessages.shift();
-      if (!message?.receiverId) return;
-      const friend = getFriend(message?.receiverId);
-      cfg.ws.send(JSON.stringify({
-        type: "sendMessage",
-        content: message?.content.trim(),
-        receiverId: message?.receiverId,
-        name: friend?.display_name ?? String(message?.receiverId),
-        myName: pageWindow.vueData.friends?.profile?.display_name
-      }));
-    }
-  }
-  function getHistory(id) {
-    if (!cfg.ws || cfg.ws.readyState !== WebSocket.OPEN || !cfg.registered) return;
-    cfg.ws.send(JSON.stringify({
-      type: "getHistory",
-      receiverId: id
-    }));
-  }
-  function getFriend(id) {
-    return pageWindow.vueData?.friends?.friends?.find((a) => a.friend_id === id);
-  }
-  function buildUI() {
-    addCSS();
-    buildPanel();
-    startObserver();
-    connectWS();
-    installButtons(pageWindow.document);
-  }
-  function addCSS() {
-    if (document.getElementById("shell-chat-styles")) return;
-    const style = document.createElement("style");
-    style.id = STYLE_ID;
-    const c = `#${CHAT_ID}`;
-    style.textContent = `
-	#friendsPopup .friend-chat { margin-left: 4px; }
-
-	/* The game sets font-size on every element (*), so sizes here are relative to that */
-	${c} {
-		position: fixed; right: 24px; bottom: 24px; z-index: 100000;
-		width: 20em; height: 24em;
-		min-width: 260px; min-height: 260px;
-		max-width: calc(100vw - 20px); max-height: calc(100vh - 20px);
-		display: flex; flex-direction: column; gap: var(--ss-space-md);
-		margin: 0; padding: var(--ss-space-lg);
-		overflow: hidden; resize: both; text-align: left;
-		color: var(--ss-white); font-family: Nunito, sans-serif;
-		background: var(--ss-popupbackground);
-		border: var(--ss-common-border-width) solid var(--ss-blue5);
-		border-radius: var(--ss-space-md);
-		box-shadow: var(--ss-box-shadow-1);
-	}
-	${c}[hidden] { display: none; }
-
-	${c} .sc-header {
-		position: relative; flex-shrink: 0; padding: 0 2em; text-align: center;
-		cursor: grab; user-select: none; touch-action: none;
-	}
-	${c} .sc-header:active { cursor: grabbing; }
-	${c} .sc-title {
-		margin: 0; font-size: 1.3em; line-height: 1.2;
-		color: var(--ss-white); text-shadow: var(--ss-box-shadow-2);
-	}
-	${c} .sc-status { font-size: .65em; font-weight: 700; }
-	${c} .sc-close { top: 0; right: -.3em; cursor: pointer; }
-	${c} .sc-close i { font-size: 1.4em; }
-
-	${c} .sc-messages {
-		flex: 1; min-height: 0; overflow-y: auto;
-		display: flex; flex-direction: column; gap: var(--ss-space-md);
-		padding: var(--ss-space-md);
-		background: var(--ss-blue4); border-radius: var(--ss-space-sm);
-	}
-	${c} .friends-status { margin: auto; text-align: center; font-weight: 700; }
-
-	${c} .sc-message {
-		align-self: flex-start; max-width: 85%; flex-shrink: 0;
-		padding: var(--ss-space-sm) var(--ss-space-md);
-		background: var(--ss-blue6); color: var(--ss-blue5);
-		border-radius: var(--ss-space-md);
-		box-shadow: none; text-shadow: none;
-	}
-	${c} .sc-message.own {
-		align-self: flex-end;
-		background: var(--ss-yolk); color: var(--ss-blue5);
-	}
-	${c} .sc-message.grouped { margin-top: calc(-1 * var(--ss-space-sm)); }
-	${c} .sc-message-author {
-		display: block; font-size: .65em; font-weight: 800; color: var(--ss-blue5); text-shadow: none;
-	}
-	${c} .sc-message.grouped .sc-message-author { display: none; }
-	${c} .sc-message-content {
-		display: block; font-size: .8em; font-weight: 700; line-height: 1.35;
-		white-space: pre-wrap; overflow-wrap: anywhere;
-	}
-
-	${c} .sc-form {
-		display: flex; align-items: stretch; gap: var(--ss-space-md);
-		flex-shrink: 0; margin: 0;
-	}
-	${c} .sc-input { flex: 1; min-width: 0; margin: 0 !important; font-size: .8em; }
-	${c} .sc-send { margin: 0; min-width: 5em; font-size: .8em; }
-	`;
-    document.head.appendChild(style);
-  }
-  function buildPanel() {
-    const panel = document.createElement("section");
-    panel.id = CHAT_ID;
-    panel.hidden = true;
-    panel.innerHTML = `
-      <div class="sc-header">
-        <h3 class="sc-title">FRIEND CHAT</h3>
-        <div class="sc-status">Chat is ready. · credits to saad</div>
-        <button class="popup_close clickme roundme_sm sc-close" type="button"
-                title="Close chat" aria-label="Close chat">
-          <i class="fas fa-times text_white"></i>
-        </button>
-      </div>
-      <div class="sc-messages v_scroll" aria-live="polite">
-        <div class="friends-status">Select a friend to start chatting.</div>
-      </div>
-      <form class="sc-form">
-        <input class="ss_field sc-input" type="text" maxlength="4000"
-               placeholder="Write a message..." aria-label="Message"
-               autocomplete="off" disabled>
-        <button class="ss_button btn_green bevel_green sc-send"
-                type="submit" disabled>Send</button>
-      </form>
-    `;
-    const refs = {
-      element: panel,
-      input: panel.querySelector(".sc-input"),
-      send: panel.querySelector(".sc-send"),
-      messages: panel.querySelector(".sc-messages"),
-      status: panel.querySelector(".sc-status")
-    };
-    panel.querySelector(".sc-close")?.addEventListener("click", () => {
-      panel.hidden = true;
-      cfg.activeFriend = null;
-      try { pageWindow.BAWK && pageWindow.BAWK.play("ui_popupclose"); } catch (_) {}
-    });
-    panel.querySelector(".sc-form")?.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const content = refs.input?.value?.trim();
-      if (!content || !cfg.activeFriend) return;
-      const friend = getFriend(cfg.activeFriend.id);
-      emit("shellchat:send", {
-        friendId: cfg.activeFriend.id,
-        content,
-        displayName: friend?.display_name ?? String(cfg.activeFriend.id)
-      });
-      refs.input.value = "";
-    });
-    return refs;
-  }
-  var POSITION_KEY = "shellchat-position";
-  function placePanel(panel, left, top) {
-    const maxLeft = Math.max(0, window.innerWidth - panel.offsetWidth);
-    const maxTop = Math.max(0, window.innerHeight - panel.offsetHeight);
-    panel.style.left = `${Math.min(Math.max(0, left), maxLeft)}px`;
-    panel.style.top = `${Math.min(Math.max(0, top), maxTop)}px`;
-    panel.style.right = "auto";
-    panel.style.bottom = "auto";
-  }
-  function savePosition(panel) {
-    const { left, top } = panel.getBoundingClientRect();
-    try {
-      localStorage.setItem(POSITION_KEY, JSON.stringify({
-        left,
-        top
-      }));
-    } catch {}
-  }
-  function restorePosition(panel) {
-    try {
-      const saved = JSON.parse(localStorage.getItem(POSITION_KEY) ?? "null");
-      if (Number.isFinite(saved?.left) && Number.isFinite(saved?.top)) placePanel(panel, saved.left, saved.top);
-    } catch {}
-  }
-  function makePanelDraggable(panel) {
-    const header = panel.querySelector(".sc-header");
-    if (!header || header.dataset.dragReady) return;
-    header.dataset.dragReady = "true";
-    let activePointer = null;
-    let offsetX = 0;
-    let offsetY = 0;
-    header.addEventListener("pointerdown", (event) => {
-      if (event.target instanceof Element && event.target.closest("button")) return;
-      if (event.button !== 0) return;
-      const rect = panel.getBoundingClientRect();
-      placePanel(panel, rect.left, rect.top);
-      offsetX = event.clientX - rect.left;
-      offsetY = event.clientY - rect.top;
-      activePointer = event.pointerId;
-      header.setPointerCapture(event.pointerId);
-      header.style.cursor = "grabbing";
-      event.preventDefault();
-    });
-    header.addEventListener("pointermove", (event) => {
-      if (activePointer !== event.pointerId) return;
-      placePanel(panel, event.clientX - offsetX, event.clientY - offsetY);
-    });
-    const stopDragging = (event) => {
-      if (activePointer !== event.pointerId) return;
-      activePointer = null;
-      header.style.cursor = "grab";
-      savePosition(panel);
-    };
-    header.addEventListener("pointerup", stopDragging);
-    header.addEventListener("pointercancel", stopDragging);
-  }
-  function getChat() {
-    if (!cfg.chat || !cfg.chat.element.isConnected) {
-      cfg.chat = buildPanel();
-      document.body.appendChild(cfg.chat.element);
-      makePanelDraggable(cfg.chat.element);
-    }
-    return cfg.chat;
-  }
-  function installButtons(root) {
-    const popup = root.querySelector("#friendsPopup") ?? document.querySelector("#friendsPopup");
-    if (!popup) return;
-    cfg.chat = getChat();
-    const friendsApi = pageWindow.extern?.friends;
-    const friends = pageWindow.vueData?.friends?.friends;
-    if (!Array.isArray(friends) || !friendsApi) return;
-    const sortedFriends = friendsApi.sortRows(friends);
-    const friendsBody = popup.querySelector(".friends-tab-body .friends-table tbody");
-    if (!friendsBody) return;
-    const rows = Array.from(friendsBody.querySelectorAll(":scope > .friend-row"));
-    if (rows.length !== sortedFriends.length) {
-      console.warn("Friends list mismatch:", {
-        domRows: rows.length,
-        dataRows: sortedFriends.length
-      });
-      return;
-    }
-    rows.forEach((row, index) => {
-      const friendData = sortedFriends[index];
-      if (!friendData || friendData.friend_id == null) return;
-      const actions = row.querySelector(".friend-actions");
-      if (!actions) return;
-      if (actions.querySelector(".friend-chat")) return;
-      const friend = {
-        id: friendData.friend_id,
-        name: friendsApi.label(friendData)
-      };
-      row.dataset.friendId = String(friendData.friend_id ?? friend.id);
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "friend-chat friend-invite clickme";
-      button.title = `Chat with ${friend.name}`;
-      button.setAttribute("aria-label", `Chat with ${friend.name}`);
-      button.dataset.friendId = String(friend.id);
-      button.innerHTML = "<i class=\"fas fa-comments\"></i>";
-      syncUnreadBadge(button, friend.id);
-      button.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        console.log("Opening friend chat:", {
-          id: friend.id,
-          name: friend.name,
-          rowFriendId: row.dataset.friendId
-        });
-        openChat(friend);
-      });
-      actions.appendChild(button);
-    });
-  }
-  waitForElement("crosshairContainer").then(() => {
-    const interval = setInterval(() => {
-      const vueData = pageWindow?.vueData;
-      if (!vueData) return;
-      if (typeof vueData?.id === "number") {
-        clearInterval(interval);
-        buildUI();
-      }
-    }, 500);
-  });
-
-  // Bridge for Solas Client custom Friends tab
-  window.__shOpenFriendChat = function (friend) {
-    if (!friend || friend.id == null) return;
-    addCSS();
-    if (typeof window.__shCloseGui === "function") {
-      try { window.__shCloseGui(); } catch (_) {}
-    }
-    openChat({ id: friend.id, name: friend.name || String(friend.id) });
-  };
-
-  function getSortedFriends() {
-    const list = pageWindow.vueData?.friends?.friends;
-    if (!Array.isArray(list)) return [];
-    const api = pageWindow.extern?.friends;
-    if (api && typeof api.sortRows === "function") {
-      try { return api.sortRows(list); } catch (_) {}
-    }
-    return list;
-  }
-
-  function friendLabel(f) {
-    const api = pageWindow.extern?.friends;
-    if (api && typeof api.label === "function") {
-      try { return api.label(f); } catch (_) {}
-    }
-    return f.nickname || f.display_name || `Friend ${f.friend_id}`;
-  }
-
-  if (R) {
-    R.registerMod({
-      id: "sh-friends-chat",
-      section: "friends",
-      name: "Friends Chat",
-      description: "Send direct messages to your Shell Shockers friends — credits to saad.",
-      defaultEnabled: true,
-      defaultBind: "",
-      showInArray: false,
-      renderCustomPanel(container) {
-        const wrap = document.createElement("div");
-        wrap.className = "sh-subpanel";
-        wrap.innerHTML = `
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:7px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.28);margin-bottom:10px;">
-            <div>
-              <div style="font-size:12px;font-weight:700;color:#7dd3fc;">Shell Shockers Friend Chat</div>
-              <div style="font-size:11px;color:var(--solas-muted);">Direct messaging over friend relay · <b style="color:var(--solas-text);">credits to saad</b></div>
-            </div>
-            <span id="sh-fr-status" style="font-size:10.5px;font-family:'JetBrains Mono',monospace;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,0.06);color:var(--solas-muted);">Checking...</span>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-            <input id="sh-fr-search" class="sh-input" placeholder="Search friends..." style="flex:1;min-width:160px;">
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-fr-refresh">Refresh Friends</button>
-            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-fr-open-native">Open Friends Popup</button>
-          </div>
-          <div id="sh-fr-list" style="display:flex;flex-direction:column;gap:5px;max-height:320px;overflow-y:auto;"></div>
-          <div style="margin-top:8px;font-size:10.5px;color:var(--solas-dim);text-align:right;">credits to saad</div>
-        `;
-        container.appendChild(wrap);
-
-        const statusEl = wrap.querySelector("#sh-fr-status");
-        const searchEl = wrap.querySelector("#sh-fr-search");
-        const listEl = wrap.querySelector("#sh-fr-list");
-
-        function updateStatus() {
-          const totalUnread = [...unreadCounts.values()].reduce((s, c) => s + c, 0);
-          const connected = cfg.ws && cfg.ws.readyState === WebSocket.OPEN && cfg.registered;
-          statusEl.textContent = connected
-            ? `Connected${totalUnread ? ` · ${totalUnread} unread` : ""}`
-            : `Standby${totalUnread ? ` · ${totalUnread} unread` : ""}`;
-          statusEl.style.color = connected ? "#4ade80" : "var(--solas-muted)";
-        }
-
-        function renderList() {
-          updateStatus();
-          const q = (searchEl.value || "").trim().toLowerCase();
-          const friends = getSortedFriends().filter((f) => {
-            if (!f || f.friend_id == null) return false;
-            if (!q) return true;
-            return friendLabel(f).toLowerCase().includes(q) || String(f.friend_id).includes(q);
-          });
-          listEl.innerHTML = "";
-          if (!friends.length) {
-            const empty = document.createElement("div");
-            empty.style.cssText = "font-size:11.5px;color:var(--solas-muted);padding:12px;text-align:center;";
-            empty.textContent = Array.isArray(pageWindow.vueData?.friends?.friends)
-              ? "No friends match your search."
-              : "Sign in on the Shell Shockers home menu to load your friends list.";
-            listEl.appendChild(empty);
-            return;
-          }
-          friends.forEach((f) => {
-            const name = friendLabel(f);
-            const unread = unreadCounts.get(Number(f.friend_id)) ?? 0;
-            const row = document.createElement("div");
-            row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:7px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);";
-            const info = document.createElement("div");
-            info.style.cssText = "min-width:0;flex:1;";
-            const nm = document.createElement("div");
-            nm.style.cssText = "font-size:12.5px;font-weight:600;color:var(--solas-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
-            nm.textContent = name;
-            const meta = document.createElement("div");
-            meta.style.cssText = "font-size:10.5px;color:var(--solas-muted);";
-            meta.textContent = `ID: ${f.friend_id}${unread > 0 ? ` · ${unread} unread` : ""}`;
-            info.append(nm, meta);
-
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "sh-btn sh-btn-xs sh-btn-gold";
-            btn.textContent = unread > 0 ? `Chat (${unread})` : "Chat";
-            btn.onclick = () => window.__shOpenFriendChat({ id: f.friend_id, name });
-
-            row.append(info, btn);
-            listEl.appendChild(row);
-          });
-        }
-
-        searchEl.addEventListener("input", renderList);
-        wrap.querySelector("#sh-fr-refresh").onclick = () => {
-          connectWS();
-          renderList();
-        };
-        wrap.querySelector("#sh-fr-open-native").onclick = () => {
-          if (typeof window.__shCloseGui === "function") window.__shCloseGui();
-          const btn = document.querySelector(".btn-peeps");
-          if (btn) btn.click();
-          else if (window.__shToast) window.__shToast("Friends button not found yet — wait for home screen.", { type: "warn" });
-        };
-
-        renderList();
-      }
-    });
-  }
-})();
-
 // ===== 10-gui-right-shift.js =====
 // 10-gui-right-shift.js — Performance Section, Solas Minimalist Right-Shift GUI & Theme Uploader Studio
 
@@ -19721,6 +19002,23 @@ window.SolasThemes = (function () {
   const R = window.ShellHelperRegistry;
   const GM = window.ShellHelperGM;
   const T = window.SolasThemes;
+  const IS_DEV_LANG = typeof __SOLAS_DEV_BUILD__ !== "undefined" && __SOLAS_DEV_BUILD__ && !!window.SolasI18n;
+  const tr = (key, fallback, params) => (window.SolasI18n ? window.SolasI18n.t(key, params, fallback) : fallback);
+  const trSecLabel = (sec) => tr("sec_" + sec.id, sec.label);
+  const trSecDesc = (sec) => tr("sec_" + sec.id + "_desc", sec.desc);
+  const trGroup = (grp) => tr("grp_" + String(grp || "").toLowerCase(), grp);
+
+  if (IS_DEV_LANG && typeof R.registerSection === "function") {
+    R.registerSection(
+      {
+        id: "language",
+        group: "STUDIO",
+        label: "Language",
+        desc: "Automatic system language detection & top 20 global languages"
+      },
+      "userscripts"
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // 1. Performance & Client Section Mods
@@ -19810,12 +19108,12 @@ window.SolasThemes = (function () {
       const depthTxt = wt && wt.depth ? "Q" + wt.depth : "Q2";
       const savedTxt = wt && wt.glSaved > 0 ? (wt.glSaved > 9999 ? (wt.glSaved / 1000).toFixed(1) + "k" : String(wt.glSaved)) : "0";
       bar.innerHTML = `
-        <div class="sh-hc-stat"><span>RENDER FPS</span><b>${fpsTxt}</b></div>
-        <div class="sh-hc-stat"><span>1% LOW</span><b>${low1Txt}</b></div>
-        <div class="sh-hc-stat"><span>0.1% LOW</span><b>${low01Txt}</b></div>
-        <div class="sh-hc-stat"><span>FRAME</span><b>${msTxt}</b></div>
-        <div class="sh-hc-stat"><span>CANVAS GAP</span><b>${gapTxt}</b></div>
-        <div class="sh-hc-stat"><span>GL SAVED</span><b>${savedTxt} (${depthTxt})</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_render_fps", "RENDER FPS")}</span><b>${fpsTxt}</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_low1", "1% LOW")}</span><b>${low1Txt}</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_low01", "0.1% LOW")}</span><b>${low01Txt}</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_frame", "FRAME")}</span><b>${msTxt}</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_canvas_gap", "CANVAS GAP")}</span><b>${gapTxt}</b></div>
+        <div class="sh-hc-stat"><span>${tr("hc_gl_saved", "GL SAVED")}</span><b>${savedTxt} (${depthTxt})</b></div>
       `;
     }
     const modeLbl = document.getElementById("sh-hc-active-lbl");
@@ -19823,13 +19121,13 @@ window.SolasThemes = (function () {
       const hz = window.__shEffectiveMonitorHz ? window.__shEffectiveMonitorHz() : 0;
       const effMode = m.enabled ? S.fpsMode : "display";
       let desc = "";
-      if (effMode === "uncapped" && S.targetFps === 0) desc = `Uncapped Turbo (Unlimited, ${S.depthBands}-Band Hi-Z, ${S.maxBlitGapMs > 0 ? S.maxBlitGapMs + "ms Heartbeat" : "Classic Present"})`;
-      else if (effMode === "custom" || (effMode === "uncapped" && S.targetFps >= 15)) desc = `Custom FPS Cap (${S.targetFps} FPS In-Game · ${S.pacingMethod.toUpperCase()})`;
-      else if (effMode === "controlled") desc = `Controlled Low-Latency (1-Frame Queue${S.targetFps >= 15 ? ", " + S.targetFps + " FPS Cap" : ""})`;
-      else desc = S.defaultFpsCap >= 30 ? `Capped (${S.defaultFpsCap} FPS Fallback)` : `Display Sync (${hz >= 30 ? hz + " Hz" : "VSync"}${S.steadyFrames ? " + Steady Frames" : ""})`;
-      const menuStr = S.menuFps < 0 ? "Uncapped" : S.menuFps >= 15 ? S.menuFps + " FPS" : "Display Hz";
-      const bgStr = S.bgFps > 0 ? S.bgFps + " FPS" : "Unthrottled";
-      modeLbl.textContent = `${desc}  |  Menu: ${menuStr}  |  BG: ${bgStr}`;
+      if (effMode === "uncapped" && S.targetFps === 0) desc = `${tr("hc_mode_uncapped", "Uncapped Turbo")} (${tr("hc_unlimited", "Unlimited")}, ${S.depthBands}-Band Hi-Z, ${S.maxBlitGapMs > 0 ? S.maxBlitGapMs + "ms" : "VSync"})`;
+      else if (effMode === "custom" || (effMode === "uncapped" && S.targetFps >= 15)) desc = `${tr("hc_mode_custom", "Custom FPS Cap")} (${S.targetFps} FPS · ${S.pacingMethod.toUpperCase()})`;
+      else if (effMode === "controlled") desc = `${tr("hc_mode_controlled", "Controlled Low-Latency")} (1-Frame Queue${S.targetFps >= 15 ? ", " + S.targetFps + " FPS" : ""})`;
+      else desc = S.defaultFpsCap >= 30 ? `${tr("hc_mode_custom", "Custom FPS Cap")} (${S.defaultFpsCap} FPS)` : `${tr("hc_mode_display", "Display Sync")} (${hz >= 30 ? hz + " Hz" : "VSync"}${S.steadyFrames ? " + Steady" : ""})`;
+      const menuStr = S.menuFps < 0 ? tr("hc_unlimited", "Unlimited") : S.menuFps >= 15 ? S.menuFps + " FPS" : tr("hc_display_hz", "Display Hz");
+      const bgStr = S.bgFps > 0 ? S.bgFps + " FPS" : tr("hc_unthrottled", "Unthrottled");
+      modeLbl.textContent = `${desc}  |  ${tr("hc_mode_menu", "Menu")}: ${menuStr}  |  ${tr("hc_mode_bg", "BG")}: ${bgStr}`;
     }
     const customInp = document.getElementById("sh-fps-custom-inp");
     if (customInp && document.activeElement !== customInp) {
@@ -20039,32 +19337,32 @@ window.SolasThemes = (function () {
       info.innerHTML = `
         <div id="sh-hc-telemetry-bar" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px;margin-bottom:10px;"></div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--solas-muted);flex-wrap:wrap;margin-bottom:6px;">
-          <span>Engine: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${engineName}</strong></span>
-          <span>Display: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${hz >= 30 ? hz + " Hz" : "VSync"}</strong></span>
-          <span>GPU: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${gpuShort}</strong></span>
+          <span>${tr("hc_engine", "Engine")}: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${engineName}</strong></span>
+          <span>${tr("hc_display", "Display")}: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${hz >= 30 ? hz + " Hz" : "VSync"}</strong></span>
+          <span>${tr("hc_gpu", "GPU")}: <strong style="font-family:'JetBrains Mono',monospace;color:var(--solas-text);">${gpuShort}</strong></span>
         </div>
         <div id="sh-hc-active-lbl" style="font-size:11px;color:var(--solas-text);margin-bottom:9px;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);"></div>
-        <div style="font-size:10.5px;font-weight:600;color:var(--solas-muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">In-Game FPS Limit Presets &amp; Exact Target (Instant, Zero Restart)</div>
+        <div style="font-size:10.5px;font-weight:600;color:var(--solas-muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">${tr("hc_ingame_presets", "In-Game FPS Limit Presets & Exact Target (Instant, Zero Restart)")}</div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
-          ${inGamePresets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-fps-preset="${p}">${p === 0 ? "Unlimited" : p}</button>`).join("")}
+          ${inGamePresets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-fps-preset="${p}">${p === 0 ? tr("hc_unlimited", "Unlimited") : p}</button>`).join("")}
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-          <span style="font-size:11px;color:var(--solas-muted);">Custom FPS (0 = Unlimited, 15-2000):</span>
+          <span style="font-size:11px;color:var(--solas-muted);">${tr("hc_custom_fps", "Custom FPS (0 = Unlimited, 15-2000):")}</span>
           <input type="number" id="sh-fps-custom-inp" class="sh-input" min="0" max="2000" step="1" value="${S.targetFps || 0}" style="width:90px;height:26px;font-family:'JetBrains Mono',monospace;">
-          <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-fps-custom-apply">Apply Limit</button>
+          <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-fps-custom-apply">${tr("hc_apply_limit", "Apply Limit")}</button>
         </div>
-        <div style="font-size:10.5px;font-weight:600;color:var(--solas-muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">Menu / Lobby FPS Cap Presets</div>
+        <div style="font-size:10.5px;font-weight:600;color:var(--solas-muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.06em;">${tr("hc_menu_presets", "Menu / Lobby FPS Cap Presets")}</div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:${availEngines ? "10px" : "2px"};">
-          ${menuPresets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-menu-preset="${p}">${p === 0 ? "Display Hz" : p < 0 ? "Unlimited" : p}</button>`).join("")}
+          ${menuPresets.map((p) => `<button type="button" class="sh-btn sh-btn-xs" data-menu-preset="${p}">${p === 0 ? tr("hc_display_hz", "Display Hz") : p < 0 ? tr("hc_unlimited", "Unlimited") : p}</button>`).join("")}
         </div>
         ${availEngines ? `
           <div style="padding-top:9px;border-top:1px solid var(--solas-border);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span style="font-size:11px;color:var(--solas-muted);">Desktop Browser Engine:</span>
+            <span style="font-size:11px;color:var(--solas-muted);">${tr("hc_browser_engine", "Desktop Browser Engine:")}</span>
             <select id="sh-hc-engine-sel" class="sh-input" style="height:26px;font-size:11px;">
-              <option value="auto" ${activeEngineId === "auto" ? "selected" : ""}>Auto (Fastest Detected)</option>
+              <option value="auto" ${activeEngineId === "auto" ? "selected" : ""}>${tr("hc_auto_fastest", "Auto (Fastest Detected)")}</option>
               ${availEngines.map((eng) => `<option value="${eng.id}" ${activeEngineId === eng.id ? "selected" : ""}>${eng.name}${eng.available ? "" : " (Not Installed)"}</option>`).join("")}
             </select>
-            <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-hc-engine-relaunch">Switch &amp; Relaunch</button>
+            <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-hc-engine-relaunch">${tr("hc_switch_relaunch", "Switch & Relaunch")}</button>
           </div>
         ` : ""}
       `;
@@ -20285,7 +19583,7 @@ window.SolasThemes = (function () {
       const presets = [300, 1024, 2048, 4096, 8192, MAX_SYS_RAM_MB].filter((v, i, arr) => v >= 300 && v <= MAX_SYS_RAM_MB && arr.indexOf(v) === i);
       box.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;margin-bottom:6px;flex-wrap:wrap;">
-          <span style="color:var(--solas-muted);">RAM Allocation Limiter</span>
+          <span style="color:var(--solas-muted);">${tr("ram_title", "RAM Allocation Limiter")}</span>
           <strong id="sh-ram-cap-lbl" style="font-family:'JetBrains Mono',monospace;color:var(--solas-accent);">${formatRamMb(curLim)} / ${formatRamMb(MAX_SYS_RAM_MB)} Max</strong>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;" id="sh-ram-presets">
@@ -20293,7 +19591,7 @@ window.SolasThemes = (function () {
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span style="font-size:11px;color:var(--solas-muted);">Working-set trim applies live; V8 heap flag applies on relaunch.</span>
-          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-trim-ram-btn">Optimize / Trim RAM Now</button>
+          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-trim-ram-btn">${tr("ram_trim_now", "Optimize / Trim RAM Now")}</button>
         </div>
       `;
       container.appendChild(box);
@@ -20309,7 +19607,7 @@ window.SolasThemes = (function () {
         if (window.__SH_NATIVE_CLIENT__ && window.ipc && typeof window.ipc.postMessage === "function") {
           try { window.ipc.postMessage(JSON.stringify({ cmd: "trim_ram" })); } catch (_) {}
         }
-        if (window.__shToast) window.__shToast("Memory caches cleared & RAM trimmed.", { type: "ok" });
+        if (window.__shToast) window.__shToast(tr("toast_ram_trimmed", "Memory caches cleared & RAM trimmed."), { type: "ok" });
       };
     }
   });
@@ -20564,15 +19862,15 @@ window.SolasThemes = (function () {
     box.innerHTML = `
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:8px;">
         <div style="padding:7px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);">
-          <div style="font-size:10px;color:var(--solas-muted);">Avg FPS</div>
+          <div style="font-size:10px;color:var(--solas-muted);">${tr("tele_avg_fps", "Avg FPS")}</div>
           <div style="font-size:14px;font-weight:700;color:var(--solas-accent);font-family:'JetBrains Mono',monospace;">${fpsStr}</div>
         </div>
         <div style="padding:7px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);">
-          <div style="font-size:10px;color:var(--solas-muted);">Avg Ping</div>
+          <div style="font-size:10px;color:var(--solas-muted);">${tr("tele_avg_ping", "Avg Ping")}</div>
           <div style="font-size:14px;font-weight:700;color:var(--solas-accent);font-family:'JetBrains Mono',monospace;">${pingStr}</div>
         </div>
         <div style="padding:7px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--solas-border);">
-          <div style="font-size:10px;color:var(--solas-muted);">Avg Time / Map</div>
+          <div style="font-size:10px;color:var(--solas-muted);">${tr("tele_avg_map", "Avg Time / Map")}</div>
           <div style="font-size:14px;font-weight:700;color:var(--solas-accent);font-family:'JetBrains Mono',monospace;">${avgMapStr}</div>
         </div>
       </div>
@@ -20648,7 +19946,7 @@ window.SolasThemes = (function () {
       const copyBtn = document.createElement("button");
       copyBtn.type = "button";
       copyBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
-      copyBtn.textContent = "Copy Report";
+      copyBtn.textContent = tr("tele_copy_report", "Copy Report");
       copyBtn.onclick = () => {
         const s = getTelemetrySummary();
         const lines = [
@@ -20670,7 +19968,7 @@ window.SolasThemes = (function () {
       const resetBtn = document.createElement("button");
       resetBtn.type = "button";
       resetBtn.className = "sh-btn sh-btn-sm";
-      resetBtn.textContent = "Reset Stats";
+      resetBtn.textContent = tr("tele_reset_stats", "Reset Stats");
       resetBtn.onclick = () => {
         window.SolasTelemetry.reset();
         renderTelemetryBox(summaryDiv);
@@ -20901,19 +20199,19 @@ window.SolasThemes = (function () {
     const topBtn = typeof document !== "undefined" ? document.getElementById("sh-top-update-btn") : null;
     if (topBtn) {
       topBtn.style.display = avail ? "inline-flex" : "none";
-      topBtn.textContent = avail ? `Update v${updState.latest.version}` : "Update";
+      topBtn.textContent = avail ? `${tr("btn_update", "Update")} v${updState.latest.version}` : tr("btn_update", "Update");
     }
     const statusEl = typeof document !== "undefined" ? document.getElementById("sh-upd-status") : null;
     if (statusEl) {
       statusEl.textContent = updState.statusText || (avail
-        ? `Update available: v${updState.latest.version} (you have v${curVer})`
-        : `Up to date (v${curVer})`);
+        ? `${tr("btn_update", "Update")}: v${updState.latest.version} (v${curVer})`
+        : tr("upd_up_to_date", `Up to date (v${curVer})`, { ver: curVer }));
       statusEl.style.color = updState.statusErr ? "#f87171" : (avail ? "var(--solas-accent)" : "var(--solas-muted)");
     }
     const instBtn = typeof document !== "undefined" ? document.getElementById("sh-upd-install-btn") : null;
     if (instBtn) {
       instBtn.disabled = !avail && !(updState.latest && updState.latest.downloadUrl);
-      instBtn.textContent = avail ? `Update to v${updState.latest.version} & Relaunch` : "Reinstall / Update Now";
+      instBtn.textContent = avail ? `${tr("btn_update", "Update")} v${updState.latest.version}` : tr("upd_install_now", "Update & Relaunch Now");
     }
   }
 
@@ -21024,13 +20322,13 @@ window.SolasThemes = (function () {
       const chkBtn = document.createElement("button");
       chkBtn.type = "button";
       chkBtn.className = "sh-btn sh-btn-sm";
-      chkBtn.textContent = "Check for Updates";
+      chkBtn.textContent = tr("upd_check", "Check for Updates");
       chkBtn.onclick = () => checkForUpdates(true);
       const instBtn = document.createElement("button");
       instBtn.id = "sh-upd-install-btn";
       instBtn.type = "button";
       instBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
-      instBtn.textContent = "Update & Relaunch Now";
+      instBtn.textContent = tr("upd_install_now", "Update & Relaunch Now");
       instBtn.onclick = async () => {
         const latest = updState.latest || (await checkForUpdates(true));
         if (latest && latest.downloadUrl) triggerNativeUpdate(latest.downloadUrl, latest.version, latest.sha256);
@@ -21038,7 +20336,7 @@ window.SolasThemes = (function () {
       const relBtn = document.createElement("button");
       relBtn.type = "button";
       relBtn.className = "sh-btn sh-btn-sm";
-      relBtn.textContent = "Open Releases";
+      relBtn.textContent = tr("upd_open_releases", "Open Releases");
       relBtn.onclick = () => window.open("https://github.com/RibosOn/Solas-Shellshockers-Client/releases", "_blank", "noopener");
       row.append(chkBtn, instBtn, relBtn);
       box.append(st, row);
@@ -21166,7 +20464,7 @@ window.SolasThemes = (function () {
       const autoBtn = document.createElement("button");
       autoBtn.type = "button";
       autoBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
-      autoBtn.textContent = "Auto Scale";
+      autoBtn.textContent = tr("res_auto_scale", "Auto Scale");
       autoBtn.onclick = () => {
         R.setValue(mod.id, "uiScalePct", 0);
         renderContent();
@@ -21178,7 +20476,7 @@ window.SolasThemes = (function () {
         const fitBtn = document.createElement("button");
         fitBtn.type = "button";
         fitBtn.className = "sh-btn sh-btn-sm";
-        fitBtn.textContent = "Fit Window to Screen";
+        fitBtn.textContent = tr("res_fit_window", "Fit Window to Screen");
         fitBtn.onclick = () => {
           if (window.ipc && typeof window.ipc.postMessage === "function") {
             window.ipc.postMessage(JSON.stringify({ cmd: "fit_screen" }));
@@ -21206,10 +20504,10 @@ window.SolasThemes = (function () {
     automation: svgIcon('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
     fun: svgIcon('<path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/>'),
     shell_helper: svgIcon('<path d="M12 3c-4 0-7 5.5-7 10a7 7 0 0 0 14 0c0-4.5-3-10-7-10z"/>'),
-    friends: svgIcon('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
     spotify: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M7.5 9.8c3-1 6.5-.8 9.2.6"/><path d="M8.3 13c2.4-.7 5.2-.5 7.4.6"/><path d="M9.1 16c1.8-.5 3.9-.3 5.5.5"/>'),
     themes: svgIcon('<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0-1 19.95 1.8 1.8 0 0 0 1.8-1.8v-.7a1.8 1.8 0 0 1 1.8-1.8h2.2A5.2 5.2 0 0 0 22 12.4 10.4 10.4 0 0 0 12 2z"/>'),
     userscripts: svgIcon('<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'),
+    language: svgIcon('<circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14.5 14.5 0 0 1 0 18"/><path d="M12 3a14.5 14.5 0 0 0 0 18"/>'),
     performance: svgIcon('<path d="M12 13l4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>'),
     search: svgIcon('<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>', 13),
     sliders: svgIcon('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>', 13),
@@ -22110,6 +21408,79 @@ window.SolasThemes = (function () {
     .solas-color-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 10px; }
     .solas-slider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 
+    /* Dev-Only Language Selector & Scoped Studio RTL Support */
+    .solas-lang-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+    .solas-lang-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+    .solas-lang-btn {
+      display: flex !important; align-items: center !important; gap: 10px !important;
+      padding: 9px 11px !important; margin: 0 !important; width: 100% !important;
+      border-radius: max(0px, calc(var(--solas-radius, 10px) - 2px));
+      border: 1px solid var(--solas-border, rgba(255, 255, 255, 0.1));
+      background: rgba(0, 0, 0, 0.24);
+      color: var(--solas-text, #ededf0);
+      cursor: pointer; text-align: start !important;
+      transition: border-color 0.13s ease, background 0.13s ease, transform 0.1s ease;
+    }
+    .solas-lang-btn:hover { background: var(--solas-surface-hover, rgba(255, 255, 255, 0.06)); border-color: var(--solas-border-hi); }
+    .solas-lang-btn.active {
+      border-color: var(--solas-accent, #38bdf8);
+      background: var(--solas-accent-soft, rgba(56, 189, 248, 0.14));
+      box-shadow: inset 0 0 0 1px var(--solas-accent, #38bdf8);
+    }
+    #sh-client-root .solas-lang-code {
+      flex: none; min-width: 34px; height: 26px; padding: 0 6px; border-radius: 6px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid var(--solas-border);
+      font-family: "JetBrains Mono", Consolas, monospace !important;
+      font-size: 10.5px !important; font-weight: 700 !important; color: var(--solas-accent);
+    }
+    .solas-lang-names { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .solas-lang-native { font-size: 12.5px !important; font-weight: 600 !important; color: var(--solas-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .solas-lang-en { font-size: 10.5px !important; color: var(--solas-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .solas-lang-tags { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+    #sh-client-root .solas-lang-act-badge { color: var(--solas-accent); border-color: var(--solas-accent); }
+
+    /* Scoped RTL Overrides (Studio & Modals ONLY — never touches game canvas or HUD) */
+    #sh-client-shell[dir="rtl"],
+    #sh-profile-modal[dir="rtl"],
+    #sh-feedback-modal[dir="rtl"] {
+      direction: rtl;
+      text-align: right !important;
+    }
+    #sh-client-shell[dir="rtl"] .sh-sidebar {
+      border-right: none;
+      border-left: 1px solid var(--solas-border, rgba(255, 255, 255, 0.08));
+    }
+    #sh-client-shell[dir="rtl"] .sh-tab {
+      text-align: right !important;
+    }
+    #sh-client-shell[dir="rtl"] .sh-tab.active::before {
+      left: auto;
+      right: 0;
+    }
+    #sh-client-shell[dir="rtl"] .sh-tab-cnt {
+      margin-left: 0 !important;
+      margin-right: auto !important;
+    }
+    #sh-client-shell[dir="rtl"] .sh-search-wrap {
+      margin-left: 0;
+      margin-right: auto;
+    }
+    #sh-client-shell[dir="rtl"] .sh-search-wrap > svg {
+      left: auto;
+      right: 9px;
+    }
+    #sh-client-shell[dir="rtl"] .sh-search {
+      padding: 0 28px 0 30px !important;
+    }
+    #sh-client-shell[dir="rtl"] .sh-kbd-hint {
+      right: auto;
+      left: 7px;
+    }
+    #sh-client-shell[dir="rtl"] .sh-tele-strip {
+      direction: ltr;
+    }
+
     /* Responsive Breakpoints */
     #sh-client-shell.sh-wide .sh-sidebar { width: 214px; }
     #sh-client-shell.sh-wide .sh-content { padding: 18px 22px; }
@@ -22188,11 +21559,11 @@ window.SolasThemes = (function () {
     const pingTxt = pingRaw > 0 ? Math.round(pingRaw) + "ms" : "--";
     const hzTxt = hzRaw >= 30 ? hzRaw + "Hz" : "VSync";
     strip.innerHTML = `
-      <span class="sh-tele-pill">FPS <b>${fpsTxt}</b></span>
+      <span class="sh-tele-pill">${tr("tele_fps", "FPS")} <b>${fpsTxt}</b></span>
       <span class="sh-tele-pill">1% <b>${low1Txt}</b></span>
-      <span class="sh-tele-pill">PING <b>${pingTxt}</b></span>
-      <span class="sh-tele-pill">DISP <b>${hzTxt}</b></span>
-      <span class="sh-tele-pill">ON <b>${activeCount}</b></span>
+      <span class="sh-tele-pill">${tr("tele_ping", "PING")} <b>${pingTxt}</b></span>
+      <span class="sh-tele-pill">${tr("tele_disp", "DISP")} <b>${hzTxt}</b></span>
+      <span class="sh-tele-pill">${tr("tele_on", "ON")} <b>${activeCount}</b></span>
     `;
   }
 
@@ -22215,9 +21586,9 @@ window.SolasThemes = (function () {
   function renderModCard(mod) {
     const card = document.createElement("div");
     const hasDrawer = (Array.isArray(mod.settings) && mod.settings.length > 0) || typeof mod.renderCustomPanel === "function";
-    const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "friends" && !searchQuery) || (mod.section === "spotify" && !searchQuery && mod.id === "spotify-player") || (mod.section === "fun" && mod.id === "troll-redeemer") || (mod.section === "performance" && !searchQuery && mod.id === "uncap-fps");
+    const autoExpand = (mod.section === "shell_helper" && !searchQuery) || (mod.section === "spotify" && !searchQuery && mod.id === "spotify-player") || (mod.section === "fun" && mod.id === "troll-redeemer") || (mod.section === "performance" && !searchQuery && mod.id === "uncap-fps");
     const isExpanded = expandedCards.has(mod.id) || autoExpand;
-    const spanFull = isExpanded || mod.section === "shell_helper" || mod.section === "friends" || mod.section === "spotify" || mod.id === "troll-redeemer" || mod.id === "uncap-fps";
+    const spanFull = isExpanded || mod.section === "shell_helper" || mod.section === "spotify" || mod.id === "troll-redeemer" || mod.id === "uncap-fps";
     const pinned = !!(R.isPinned && R.isPinned(mod.id));
 
     card.className = "sh-card" + (mod.enabled ? " on" : "") + (spanFull ? " span-2" : "") + (pinned ? " pinned" : "");
@@ -22232,7 +21603,7 @@ window.SolasThemes = (function () {
       pinBtn.type = "button";
       pinBtn.className = "sh-pin" + (pinned ? " active" : "");
       pinBtn.innerHTML = SOLAS_ICONS.pin;
-      pinBtn.title = pinned ? "Unpin module" : "Pin module to top";
+      pinBtn.title = pinned ? tr("mod_unpin_title", "Unpin module") : tr("mod_pin_title", "Pin module to top");
       pinBtn.onclick = () => {
         R.togglePin(mod.id);
         renderContent();
@@ -22243,7 +21614,7 @@ window.SolasThemes = (function () {
     bindBtn.type = "button";
     bindBtn.className = "sh-bind" + (mod.bind ? " bound" : "");
     bindBtn.textContent = mod.bind ? R.formatKeyCode(mod.bind) : "—";
-    bindBtn.title = "Click to bind hotkey (Esc/Backspace to clear)";
+    bindBtn.title = tr("mod_bind_title", "Click to bind hotkey (Esc/Backspace to clear)");
     bindBtn.onclick = () => {
       bindBtn.textContent = "...";
       bindBtn.classList.add("recording");
@@ -22258,8 +21629,8 @@ window.SolasThemes = (function () {
       gearBtn = document.createElement("button");
       gearBtn.type = "button";
       gearBtn.className = "sh-gear sh-tile-opt-btn" + (isExpanded ? " open" : "");
-      gearBtn.innerHTML = `${SOLAS_ICONS.sliders}<span>${isExpanded ? "DONE" : "OPTIONS"}</span>`;
-      gearBtn.title = isExpanded ? "Collapse settings" : "Configure mod options";
+      gearBtn.innerHTML = `${SOLAS_ICONS.sliders}<span>${isExpanded ? tr("mod_done", "DONE") : tr("mod_options", "OPTIONS")}</span>`;
+      gearBtn.title = isExpanded ? tr("mod_done", "DONE") : tr("mod_options", "OPTIONS");
       gearBtn.onclick = () => {
         if (expandedCards.has(mod.id)) expandedCards.delete(mod.id);
         else expandedCards.add(mod.id);
@@ -22267,7 +21638,7 @@ window.SolasThemes = (function () {
       };
     }
 
-    const pinBadge = pinned ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">PINNED</span>` : "";
+    const pinBadge = pinned ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">${tr("mod_pinned", "PINNED")}</span>` : "";
 
     if (spanFull) {
       // Expanded Options Header Layout
@@ -22288,7 +21659,7 @@ window.SolasThemes = (function () {
         const actBtn = document.createElement("button");
         actBtn.type = "button";
         actBtn.className = "sh-btn sh-btn-xs sh-btn-gold";
-        actBtn.innerHTML = `${SOLAS_ICONS.play} <span>Run</span>`;
+        actBtn.innerHTML = `${SOLAS_ICONS.play} <span>${tr("mod_run", "Run")}</span>`;
         actBtn.onclick = () => R.setEnabled(mod.id, true);
         row.appendChild(actBtn);
       } else {
@@ -22325,20 +21696,20 @@ window.SolasThemes = (function () {
         actBtn.type = "button";
         actBtn.className = "sh-btn sh-btn-sm sh-btn-gold";
         actBtn.style.flex = "1";
-        actBtn.innerHTML = `${SOLAS_ICONS.play} <span>RUN ACTION</span>`;
+        actBtn.innerHTML = `${SOLAS_ICONS.play} <span>${tr("mod_run_action", "RUN ACTION")}</span>`;
         actBtn.onclick = () => R.setEnabled(mod.id, true);
         actions.appendChild(actBtn);
       } else {
         const tog = document.createElement("label");
         tog.className = "sh-tile-toggle" + (mod.enabled ? " is-on" : "");
-        tog.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-tile-tog-lbl">${mod.enabled ? "ENABLED" : "DISABLED"}</span>`;
+        tog.innerHTML = `<input class="sh-sw-inp" type="checkbox" ${mod.enabled ? "checked" : ""}><span class="sh-tile-tog-lbl">${mod.enabled ? tr("mod_enabled", "ENABLED") : tr("mod_disabled", "DISABLED")}</span>`;
         const inp = tog.querySelector("input");
         const lbl = tog.querySelector(".sh-tile-tog-lbl");
         inp.onchange = (e) => {
           const next = e.target.checked;
           card.classList.toggle("on", next);
           tog.classList.toggle("is-on", next);
-          if (lbl) lbl.textContent = next ? "ENABLED" : "DISABLED";
+          if (lbl) lbl.textContent = next ? tr("mod_enabled", "ENABLED") : tr("mod_disabled", "DISABLED");
           R.setEnabled(mod.id, next, true);
           updateTopTelemetryStrip();
         };
@@ -22417,11 +21788,11 @@ window.SolasThemes = (function () {
         const rstBtn = document.createElement("button");
         rstBtn.type = "button";
         rstBtn.className = "sh-btn sh-btn-xs";
-        rstBtn.innerHTML = `${SOLAS_ICONS.reset} <span>Reset Defaults</span>`;
+        rstBtn.innerHTML = `${SOLAS_ICONS.reset} <span>${tr("mod_reset_defaults", "Reset Defaults")}</span>`;
         rstBtn.onclick = () => {
           R.resetMod(mod.id);
           renderContent();
-          if (window.__shToast) window.__shToast(`Reset ${mod.name} to defaults.`, { type: "ok" });
+          if (window.__shToast) window.__shToast(tr("toast_mod_reset", `Reset ${mod.name} to defaults.`, { name: mod.name }), { type: "ok" });
         };
         foot.appendChild(rstBtn);
         drawer.appendChild(foot);
@@ -22441,8 +21812,8 @@ window.SolasThemes = (function () {
     presetCard.className = "sh-card span-2";
     presetCard.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;gap:8px;flex-wrap:wrap;">
-        <div class="sh-card-title">Studio Theme Presets <span class="sh-badge">${Object.keys(T.PRESETS).length} palettes</span></div>
-        <span style="font-size:11px;color:var(--solas-muted);">Active: <b style="color:var(--solas-accent);">${(T.PRESETS[st.preset] && T.PRESETS[st.preset].name) || st.preset}</b></span>
+        <div class="sh-card-title">${tr("thm_presets_title", "Studio Theme Presets")} <span class="sh-badge">${Object.keys(T.PRESETS).length}</span></div>
+        <span style="font-size:11px;color:var(--solas-muted);">${tr("thm_active", "Active")}: <b style="color:var(--solas-accent);">${(T.PRESETS[st.preset] && T.PRESETS[st.preset].name) || st.preset}</b></span>
       </div>
       <div class="solas-preset-grid">
         ${Object.entries(T.PRESETS).map(([id, p]) => `
@@ -22466,7 +21837,7 @@ window.SolasThemes = (function () {
     const uploadCard = document.createElement("div");
     uploadCard.className = "sh-card span-2";
     uploadCard.innerHTML = `
-      <div class="sh-card-title" style="margin-bottom:4px;">Theme & Wallpaper Uploader</div>
+      <div class="sh-card-title" style="margin-bottom:4px;">${tr("thm_uploader_title", "Theme & Wallpaper Uploader")}</div>
       <div class="sh-card-desc" style="margin-bottom:10px;">Upload Shell Shockers <code>.css</code> stylesheets, Solas <code>.json</code> theme packages, or <code>.png/.jpg/.webp</code> background wallpapers.</div>
       <div class="solas-dropzone" id="solas-dropzone">
         ${SOLAS_ICONS.upload}
@@ -22475,12 +21846,12 @@ window.SolasThemes = (function () {
       </div>
       <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;">
         <input id="solas-url-inp" class="sh-input" placeholder="Import .css or .json from URL..." style="flex:1;min-width:180px;">
-        <button type="button" class="sh-btn" id="solas-url-btn">Fetch URL</button>
+        <button type="button" class="sh-btn" id="solas-url-btn">${tr("thm_fetch_url", "Fetch URL")}</button>
       </div>
       <div style="margin-top:10px;">
         <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
           <input id="solas-raw-name" class="sh-input" placeholder="Custom CSS Theme Name" style="width:210px;">
-          <button type="button" class="sh-btn sh-btn-gold" id="solas-raw-add">Add CSS Theme</button>
+          <button type="button" class="sh-btn sh-btn-gold" id="solas-raw-add">${tr("thm_add_css", "Add CSS Theme")}</button>
         </div>
         <textarea id="solas-raw-css" class="sh-input" rows="3" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;" placeholder="/* Paste custom CSS stylesheet here */"></textarea>
       </div>
@@ -22578,10 +21949,10 @@ window.SolasThemes = (function () {
     const wpPct = Math.round((Number.isFinite(Number(st.wallpaperOpacity)) ? Number(st.wallpaperOpacity) : 0.35) * 100);
     customCard.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-        <div class="sh-card-title">Live Customizer & Wallpaper</div>
+        <div class="sh-card-title">${tr("thm_customizer_title", "Live Customizer & Wallpaper")}</div>
         <div style="display:flex;gap:6px;align-items:center;">
-          <button type="button" class="sh-btn sh-btn-sm" id="solas-reset-custom">${SOLAS_ICONS.reset} Reset Tweaks</button>
-          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="solas-export-theme">${SOLAS_ICONS.download} Export .solas.json</button>
+          <button type="button" class="sh-btn sh-btn-sm" id="solas-reset-custom">${SOLAS_ICONS.reset} ${tr("thm_reset_tweaks", "Reset Tweaks")}</button>
+          <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="solas-export-theme">${SOLAS_ICONS.download} ${tr("thm_export_pkg", "Export .solas.json")}</button>
         </div>
       </div>
       <div class="solas-color-grid">
@@ -22591,15 +21962,15 @@ window.SolasThemes = (function () {
         <label class="sh-setting-row"><span>Text</span><input type="color" data-cvar="text" value="${/^#/.test(st.vars.text) ? st.vars.text : "#ededf0"}"></label>
       </div>
       <div class="solas-slider-grid">
-        <div class="sh-setting-row"><span id="solas-rad-lbl">Corner Radius (${radNum}px)</span><input id="solas-rad-rng" type="range" min="0" max="24" step="1" value="${radNum}"></div>
-        <div class="sh-setting-row"><span id="solas-blur-lbl">Glass Blur (${blurNum}px)</span><input id="solas-blur-rng" type="range" min="0" max="32" step="1" value="${blurNum}"></div>
-        <div class="sh-setting-row"><span id="solas-bgop-lbl">Menu Opacity (${bgOpPct}%)</span><input id="solas-bgop-rng" type="range" min="35" max="100" step="1" value="${bgOpPct}"></div>
-        <div class="sh-setting-row"><span id="solas-wpop-lbl">Wallpaper Opacity (${wpPct}%)${st.hasWallpaper ? "" : " — upload image above"}</span><input id="solas-wpop-rng" type="range" min="5" max="100" step="1" value="${wpPct}"></div>
+        <div class="sh-setting-row"><span id="solas-rad-lbl">${tr("thm_rad_lbl", `Corner Radius (${radNum}px)`, { v: radNum })}</span><input id="solas-rad-rng" type="range" min="0" max="24" step="1" value="${radNum}"></div>
+        <div class="sh-setting-row"><span id="solas-blur-lbl">${tr("thm_blur_lbl", `Glass Blur (${blurNum}px)`, { v: blurNum })}</span><input id="solas-blur-rng" type="range" min="0" max="32" step="1" value="${blurNum}"></div>
+        <div class="sh-setting-row"><span id="solas-bgop-lbl">${tr("thm_bgop_lbl", `Menu Opacity (${bgOpPct}%)`, { v: bgOpPct })}</span><input id="solas-bgop-rng" type="range" min="35" max="100" step="1" value="${bgOpPct}"></div>
+        <div class="sh-setting-row"><span id="solas-wpop-lbl">${tr("thm_wpop_lbl", `Wallpaper Opacity (${wpPct}%)`, { v: wpPct })}${st.hasWallpaper ? "" : " — upload image above"}</span><input id="solas-wpop-rng" type="range" min="5" max="100" step="1" value="${wpPct}"></div>
         <div class="sh-setting-row">
-          <span>Apply Wallpaper to Home Menu</span>
+          <span>${tr("thm_wp_home", "Apply Wallpaper to Home Menu")}</span>
           <div style="display:flex;align-items:center;gap:6px;">
             <input type="checkbox" id="solas-wp-home" ${st.homeWallpaper ? "checked" : ""}>
-            ${st.hasWallpaper ? `<button type="button" class="sh-btn sh-btn-xs" id="solas-wp-clear">Clear Image</button>` : ""}
+            ${st.hasWallpaper ? `<button type="button" class="sh-btn sh-btn-xs" id="solas-wp-clear">${tr("thm_clear_img", "Clear Image")}</button>` : ""}
           </div>
         </div>
       </div>
@@ -22613,19 +21984,19 @@ window.SolasThemes = (function () {
     const wpOpLbl = customCard.querySelector("#solas-wpop-lbl");
     attachSmoothSlider(customCard.querySelector("#solas-rad-rng"), (v) => {
       T.setCustomVar("radius", v + "px");
-      if (radLbl) radLbl.textContent = `Corner Radius (${v}px)`;
+      if (radLbl) radLbl.textContent = tr("thm_rad_lbl", `Corner Radius (${v}px)`, { v });
     });
     attachSmoothSlider(customCard.querySelector("#solas-blur-rng"), (v) => {
       T.setCustomVar("blur", v + "px");
-      if (blurLbl) blurLbl.textContent = `Glass Blur (${v}px)`;
+      if (blurLbl) blurLbl.textContent = tr("thm_blur_lbl", `Glass Blur (${v}px)`, { v });
     });
     attachSmoothSlider(customCard.querySelector("#solas-bgop-rng"), (v) => {
       T.setBgOpacity(Number(v) / 100);
-      if (bgOpLbl) bgOpLbl.textContent = `Menu Opacity (${v}%)`;
+      if (bgOpLbl) bgOpLbl.textContent = tr("thm_bgop_lbl", `Menu Opacity (${v}%)`, { v });
     });
     attachSmoothSlider(customCard.querySelector("#solas-wpop-rng"), (v) => {
       T.setWallpaperOpts({ opacity: Number(v) / 100 });
-      if (wpOpLbl) wpOpLbl.textContent = `Wallpaper Opacity (${v}%)${T.getState().hasWallpaper ? "" : " — upload image above"}`;
+      if (wpOpLbl) wpOpLbl.textContent = `${tr("thm_wpop_lbl", `Wallpaper Opacity (${v}%)`, { v })}${T.getState().hasWallpaper ? "" : " — upload image above"}`;
     });
     customCard.querySelector("#solas-wp-home").onchange = function () { T.setWallpaperOpts({ homeWallpaper: this.checked }); };
     const clrBtn = customCard.querySelector("#solas-wp-clear");
@@ -22706,7 +22077,7 @@ window.SolasThemes = (function () {
           drawer.innerHTML = `
             <textarea class="sh-input" rows="5" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;">${item.css.replace(/</g, "&lt;")}</textarea>
             <div style="display:flex;justify-content:flex-end;">
-              <button type="button" class="sh-btn sh-btn-sm sh-btn-gold">Save CSS Changes</button>
+              <button type="button" class="sh-btn sh-btn-sm sh-btn-gold">${tr("thm_save_css", "Save CSS Changes")}</button>
             </div>
           `;
           drawer.querySelector("button").onclick = () => {
@@ -22761,17 +22132,17 @@ window.SolasThemes = (function () {
     installer.className = "sh-card span-2 on";
     installer.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-        <div class="sh-card-title">Userscript Studio (Full GM_* + @require Runtime)</div>
+        <div class="sh-card-title">${tr("usr_studio_title", "Userscript Studio (Full GM_* + @require Runtime)")}</div>
         <span class="sh-badge" style="color:var(--solas-accent);">${SOLAS_ICONS.shield} Function Anti-Cheat Active</span>
       </div>
       <div class="sh-card-desc" style="margin-bottom:9px;">Paste or drag-and-drop any <code>==UserScript==</code> below, upload a <code>.user.js</code> file, or drop scripts into <code>userscripts/</code>. Supports <code>@require</code>, <code>@resource</code>, <code>GM_xmlhttpRequest</code>, <code>GM_addElement</code>, <code>GM_openInTab</code>, and early <code>document-start</code> hooks. Only scripts calling ESP, Aimbot, Silent-Aim, or exploit functions are blocked.</div>
       <textarea id="sh-gm-code" class="sh-input" rows="5" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;margin-bottom:9px;" placeholder="// ==UserScript==&#10;// @name Custom Theme or HUD Script&#10;// @match *://*.shellshock.io/*&#10;// ==/UserScript=="></textarea>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-install">Install & Run Script</button>
-        <button type="button" class="sh-btn" id="sh-gm-scan">${SOLAS_ICONS.shield} Verify Anti-Cheat</button>
-        <button type="button" class="sh-btn" id="sh-gm-upload">Upload .user.js</button>
+        <button type="button" class="sh-btn sh-btn-gold" id="sh-gm-install">${tr("usr_install_run", "Install & Run Script")}</button>
+        <button type="button" class="sh-btn" id="sh-gm-scan">${SOLAS_ICONS.shield} ${tr("usr_verify_ac", "Verify Anti-Cheat")}</button>
+        <button type="button" class="sh-btn" id="sh-gm-upload">${tr("usr_upload_file", "Upload .user.js")}</button>
         <input type="file" id="sh-gm-file" accept=".js,.user.js,text/javascript" style="display:none;">
-        <button type="button" class="sh-btn" id="sh-gm-sample">Load Sample Script</button>
+        <button type="button" class="sh-btn" id="sh-gm-sample">${tr("usr_load_sample", "Load Sample Script")}</button>
       </div>
     `;
     container.appendChild(installer);
@@ -22863,12 +22234,12 @@ window.SolasThemes = (function () {
       const loading = typeof GM.isLoading === "function" && GM.isLoading(s.id);
       const reqCount = s.meta && Array.isArray(s.meta.requires) ? s.meta.requires.length : 0;
       const statusBadge = s.lastError
-        ? `<span class="sh-badge" style="color:#f87171;border-color:rgba(248,113,113,0.4);">Error</span>`
+        ? `<span class="sh-badge" style="color:#f87171;border-color:rgba(248,113,113,0.4);">${tr("usr_error", "Error")}</span>`
         : loading
         ? `<span class="sh-badge" style="color:#fbbf24;">Loading @require...</span>`
         : running
-        ? `<span class="sh-badge" style="color:#34d399;border-color:rgba(52,211,153,0.35);">Running</span>`
-        : `<span class="sh-badge">Idle</span>`;
+        ? `<span class="sh-badge" style="color:#34d399;border-color:rgba(52,211,153,0.35);">${tr("usr_running", "Running")}</span>`
+        : `<span class="sh-badge">${tr("usr_idle", "Idle")}</span>`;
       const reqBadge = reqCount > 0 ? `<span class="sh-badge">${reqCount} @require</span>` : "";
 
       row.innerHTML = `
@@ -22937,8 +22308,8 @@ window.SolasThemes = (function () {
         edDrawer.innerHTML = `
           <textarea class="sh-input sh-usr-edit-ta" rows="7" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;"></textarea>
           <div style="display:flex;justify-content:flex-end;gap:6px;">
-            <button type="button" class="sh-btn sh-btn-sm sh-usr-cancel">Close</button>
-            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold sh-usr-save">Save & Re-Run</button>
+            <button type="button" class="sh-btn sh-btn-sm sh-usr-cancel">${tr("usr_close", "Close")}</button>
+            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold sh-usr-save">${tr("usr_save_rerun", "Save & Re-Run")}</button>
           </div>
         `;
         const ta = edDrawer.querySelector(".sh-usr-edit-ta");
@@ -22989,11 +22360,13 @@ window.SolasThemes = (function () {
         lastGroup = sec.group;
         const grp = document.createElement("div");
         grp.className = "sh-group-lbl";
-        grp.textContent = sec.group;
+        grp.textContent = trGroup(sec.group);
         sb.appendChild(grp);
       }
       const list = R.getBySection(sec.id);
-      const onCount = sec.id === "userscripts"
+      const tabBadge = sec.id === "language" && window.SolasI18n
+        ? window.SolasI18n.getLang().toUpperCase()
+        : sec.id === "userscripts"
         ? GM.list().filter((s) => s.enabled).length
         : sec.id === "themes"
         ? (T ? T.getState().uploadedThemes.filter((t) => t.enabled).length : 0)
@@ -23002,7 +22375,7 @@ window.SolasThemes = (function () {
       btn.type = "button";
       btn.className = "sh-tab" + (activeSection === sec.id && !searchQuery ? " active" : "");
       btn.setAttribute("data-section-tab", sec.id);
-      btn.innerHTML = `${SOLAS_ICONS[sec.id] || ""}<span>${sec.label}</span><span class="sh-tab-cnt">${onCount}</span>`;
+      btn.innerHTML = `${SOLAS_ICONS[sec.id] || ""}<span>${trSecLabel(sec)}</span><span class="sh-tab-cnt">${tabBadge}</span>`;
       btn.onclick = () => {
         activeSection = sec.id;
         searchQuery = "";
@@ -23018,12 +22391,12 @@ window.SolasThemes = (function () {
     foot.className = "sh-sidebar-foot";
     const presetName = T && T.PRESETS && T.getState() ? ((T.PRESETS[T.getState().preset] && T.PRESETS[T.getState().preset].name) || "Custom") : "Solas Midnight";
     foot.innerHTML = `
-      <div class="sh-sidebar-meta"><span>Theme</span><strong style="color:var(--solas-accent);font-weight:600;">${presetName}</strong></div>
+      <div class="sh-sidebar-meta"><span>${tr("sb_theme", "Theme")}</span><strong style="color:var(--solas-accent);font-weight:600;">${presetName}</strong></div>
       <div style="display:flex;gap:5px;">
-        <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-sb-hud" style="flex:1;" title="Drag Solas HUD overlays live">HUD Edit</button>
-        <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-themes" style="flex:1;" title="Open Theme Studio">Themes</button>
+        <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" id="sh-sb-hud" style="flex:1;" title="${tr("sb_hud_edit", "HUD Edit")}">${tr("sb_hud_edit", "HUD Edit")}</button>
+        <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-themes" style="flex:1;" title="${tr("sb_themes", "Themes")}">${tr("sb_themes", "Themes")}</button>
       </div>
-      <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-collapse" style="width:100%;" title="Collapse expanded setting drawers">Collapse Open Options</button>
+      <button type="button" class="sh-btn sh-btn-xs" id="sh-sb-collapse" style="width:100%;" title="${tr("sb_collapse_open", "Collapse Open Options")}">${tr("sb_collapse_open", "Collapse Open Options")}</button>
     `;
     foot.querySelector("#sh-sb-hud").onclick = () => {
       if (window.SolasHudPack && window.SolasHudPack.getMountedIds().length > 0) {
@@ -23054,10 +22427,10 @@ window.SolasThemes = (function () {
     const bar = document.createElement("div");
     bar.className = "sh-filter-bar";
     [
-      ["all", "All"],
-      ["enabled", "Enabled"],
-      ["pinned", "Pinned"],
-      ["bound", "Bound"]
+      ["all", tr("flt_all", "All")],
+      ["enabled", tr("flt_enabled", "Enabled")],
+      ["pinned", tr("flt_pinned", "Pinned")],
+      ["bound", tr("flt_bound", "Bound")]
     ].forEach(([id, lbl]) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -23089,7 +22462,7 @@ window.SolasThemes = (function () {
       head.className = "sh-sec-head";
       const titles = document.createElement("div");
       titles.className = "sh-sec-titles";
-      titles.innerHTML = `<h2>Search Results</h2><span>${matches.length} module${matches.length === 1 ? "" : "s"} matching "${String(searchQuery).replace(/</g, "&lt;")}"</span>`;
+      titles.innerHTML = `<h2>${tr("search_results", "Search Results")}</h2><span>${tr("search_count", `${matches.length} module${matches.length === 1 ? "" : "s"} matching "${String(searchQuery).replace(/</g, "&lt;")}"`, { count: matches.length, query: String(searchQuery).replace(/</g, "&lt;") })}</span>`;
       head.append(titles, buildFilterBar());
       ct.appendChild(head);
 
@@ -23098,7 +22471,7 @@ window.SolasThemes = (function () {
       if (!matches.length) {
         const empty = document.createElement("div");
         empty.className = "sh-card span-2";
-        empty.innerHTML = `<div class="sh-card-desc">No modules match your current search and filter.</div>`;
+        empty.innerHTML = `<div class="sh-card-desc">${tr("search_empty", "No modules match your current search and filter.")}</div>`;
         grid.appendChild(empty);
       } else {
         matches.forEach((m) => grid.appendChild(renderModCard(m)));
@@ -23113,10 +22486,10 @@ window.SolasThemes = (function () {
     head.className = "sh-sec-head";
     const titles = document.createElement("div");
     titles.className = "sh-sec-titles";
-    titles.innerHTML = `<h2>${sec.label}</h2><span>${sec.desc}</span>`;
+    titles.innerHTML = `<h2>${trSecLabel(sec)}</h2><span>${trSecDesc(sec)}</span>`;
     head.appendChild(titles);
 
-    const showFilterChips = !["themes", "userscripts", "friends", "spotify", "shell_helper"].includes(sec.id);
+    const showFilterChips = !["themes", "userscripts", "language", "spotify", "shell_helper"].includes(sec.id);
     if (showFilterChips) head.appendChild(buildFilterBar());
     ct.appendChild(head);
 
@@ -23134,6 +22507,15 @@ window.SolasThemes = (function () {
       ct.scrollTop = prevScroll;
       return;
     }
+    if (sec.id === "language" && IS_DEV_LANG && window.SolasI18n) {
+      window.SolasI18n.renderLanguageSection(grid, {
+        renderSidebar,
+        renderContent,
+        syncChrome: syncLocalizedChrome
+      });
+      ct.scrollTop = prevScroll;
+      return;
+    }
 
     const rawMods = R.getBySection(sec.id);
     const filtered = showFilterChips
@@ -23142,7 +22524,7 @@ window.SolasThemes = (function () {
     if (!filtered.length) {
       const empty = document.createElement("div");
       empty.className = "sh-card span-2";
-      empty.innerHTML = `<div class="sh-card-desc">No modules in ${sec.label} match the "${activeFilter}" filter.</div>`;
+      empty.innerHTML = `<div class="sh-card-desc">${tr("sec_empty", `No modules in ${trSecLabel(sec)} match the "${activeFilter}" filter.`, { section: trSecLabel(sec), filter: activeFilter })}</div>`;
       grid.appendChild(empty);
     } else {
       filtered.forEach((m) => grid.appendChild(renderModCard(m)));
@@ -23159,10 +22541,10 @@ window.SolasThemes = (function () {
       profileModalEl.innerHTML = `
         <div class="sh-fb-panel">
           <div class="sh-fb-head">
-            <h3>Solas Profile Manager</h3>
+            <h3 id="sh-prof-title">${tr("prof_title", "Solas Profile Manager")}</h3>
             <button type="button" class="sh-btn sh-btn-xs" id="sh-prof-close">${SOLAS_ICONS.close}</button>
           </div>
-          <div style="font-size:11px;color:var(--solas-muted);">1-Click Hardware &amp; Performance Quick Profiles:</div>
+          <div id="sh-prof-quick-lbl" style="font-size:11px;color:var(--solas-muted);">${tr("prof_quick_lbl", "1-Click Hardware & Performance Quick Profiles:")}</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;" id="sh-prof-quick-row">
             <button type="button" class="sh-btn sh-btn-xs sh-btn-gold" data-qp="laptop_smooth">Laptop Smooth Uncap</button>
             <button type="button" class="sh-btn sh-btn-xs" data-qp="laptop_battery">Laptop Quiet / Battery</button>
@@ -23173,14 +22555,14 @@ window.SolasThemes = (function () {
           <textarea id="sh-prof-json" class="sh-input" rows="6" style="width:100%;font-family:'JetBrains Mono',Consolas,monospace;" placeholder='{"mods": ...}'></textarea>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-file-btn">Load .json File</button>
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-file-btn">${tr("prof_load_file", "Load .json File")}</button>
               <input type="file" id="sh-prof-file" accept=".json,application/json" style="display:none;">
-              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-dl-btn">${SOLAS_ICONS.download} Download Backup</button>
-              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-reset-btn">${SOLAS_ICONS.reset} Reset All</button>
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-dl-btn">${SOLAS_ICONS.download} ${tr("prof_download", "Download Backup")}</button>
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-reset-btn">${SOLAS_ICONS.reset} ${tr("prof_reset_all", "Reset All")}</button>
             </div>
             <div style="display:flex;gap:6px;">
-              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-cancel">Cancel</button>
-              <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-prof-apply">Import Profile</button>
+              <button type="button" class="sh-btn sh-btn-sm" id="sh-prof-cancel">${tr("prof_cancel", "Cancel")}</button>
+              <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-prof-apply">${tr("prof_import", "Import Profile")}</button>
             </div>
           </div>
         </div>
@@ -23231,7 +22613,7 @@ window.SolasThemes = (function () {
         renderSidebar();
         renderContent();
         close();
-        if (window.__shToast) window.__shToast("All modules reset to factory defaults.", { type: "ok" });
+        if (window.__shToast) window.__shToast(tr("toast_reset_all", "All modules reset to factory defaults."), { type: "ok" });
       };
       profileModalEl.querySelector("#sh-prof-apply").onclick = () => {
         const txt = (profileModalEl.querySelector("#sh-prof-json").value || "").trim();
@@ -23241,14 +22623,75 @@ window.SolasThemes = (function () {
           renderSidebar();
           renderContent();
           close();
-          if (window.__shToast) window.__shToast("Profile imported.", { type: "ok" });
+          if (window.__shToast) window.__shToast(tr("toast_profile_imported", "Profile imported."), { type: "ok" });
         } catch (err) {
           if (window.__shToast) window.__shToast("Invalid profile JSON: " + err.message, { type: "err" });
         }
       };
     }
+    syncLocalizedChrome();
     profileModalEl.querySelector("#sh-prof-json").value = R.exportJson();
     profileModalEl.style.display = "flex";
+  }
+
+  function syncLocalizedChrome() {
+    if (!window.SolasI18n) return;
+    const shell = rootEl ? rootEl.querySelector("#sh-client-shell") : document.getElementById("sh-client-shell");
+    if (shell) window.SolasI18n.applyDirectionTo(shell);
+    if (profileModalEl) {
+      window.SolasI18n.applyDirectionTo(profileModalEl);
+      const pt = profileModalEl.querySelector("#sh-prof-title");
+      if (pt) pt.textContent = tr("prof_title", "Solas Profile Manager");
+      const pq = profileModalEl.querySelector("#sh-prof-quick-lbl");
+      if (pq) pq.textContent = tr("prof_quick_lbl", "1-Click Hardware & Performance Quick Profiles:");
+      const pf = profileModalEl.querySelector("#sh-prof-file-btn");
+      if (pf) pf.textContent = tr("prof_load_file", "Load .json File");
+      const pd = profileModalEl.querySelector("#sh-prof-dl-btn");
+      if (pd) pd.innerHTML = `${SOLAS_ICONS.download} ${tr("prof_download", "Download Backup")}`;
+      const pr = profileModalEl.querySelector("#sh-prof-reset-btn");
+      if (pr) pr.innerHTML = `${SOLAS_ICONS.reset} ${tr("prof_reset_all", "Reset All")}`;
+      const pc = profileModalEl.querySelector("#sh-prof-cancel");
+      if (pc) pc.textContent = tr("prof_cancel", "Cancel");
+      const pa = profileModalEl.querySelector("#sh-prof-apply");
+      if (pa) pa.textContent = tr("prof_import", "Import Profile");
+    }
+    if (fbModalEl) {
+      window.SolasI18n.applyDirectionTo(fbModalEl);
+      const ft = fbModalEl.querySelector("#sh-fb-title");
+      if (ft) ft.textContent = tr("fb_title", "Solas Client Feedback");
+      const fu = fbModalEl.querySelector('label[for="sh-fb-username"]');
+      if (fu) fu.textContent = tr("fb_username", "Username");
+      const fc = fbModalEl.querySelector('label[for="sh-fb-type"]');
+      if (fc) fc.textContent = tr("fb_category", "Category");
+      const fm = fbModalEl.querySelector('label[for="sh-fb-message"]');
+      if (fm) fm.textContent = tr("fb_message", "Feedback Message");
+      const fcan = fbModalEl.querySelector("#sh-fb-cancel");
+      if (fcan) fcan.textContent = tr("fb_cancel", "Cancel");
+      const fsub = fbModalEl.querySelector("#sh-fb-submit");
+      if (fsub) fsub.textContent = tr("fb_send", "Send Feedback");
+    }
+    if (rootEl) {
+      const sInp = rootEl.querySelector(".sh-search");
+      if (sInp) sInp.placeholder = tr("search_placeholder", "Search mods...");
+      const hudBtn = rootEl.querySelector("#sh-top-hud-btn");
+      if (hudBtn) hudBtn.innerHTML = `${SOLAS_ICONS.hudEdit} ${tr("btn_hud", "HUD")}`;
+      const fbTop = rootEl.querySelector("#sh-top-fb-btn");
+      if (fbTop) fbTop.innerHTML = `${SOLAS_ICONS.feedback} ${tr("btn_feedback", "Feedback")}`;
+      const expBtn = rootEl.querySelector("#sh-export-btn");
+      if (expBtn) expBtn.textContent = tr("btn_export", "Export");
+      const impBtn = rootEl.querySelector("#sh-import-btn");
+      if (impBtn) impBtn.textContent = tr("btn_profiles", "Profiles");
+      const clsBtn = rootEl.querySelector("#sh-close-btn");
+      if (clsBtn) clsBtn.innerHTML = `${SOLAS_ICONS.close} ${tr("btn_close", "R-SHIFT")}`;
+      const stDot = rootEl.querySelector(".sh-status-dot");
+      if (stDot && !window.__SH_NATIVE_CLIENT__) stDot.textContent = tr("status_browser", "Browser");
+    }
+    if (fbBtnEl) {
+      fbBtnEl.innerHTML = `${SOLAS_ICONS.feedback} <span>${tr("dock_feedback", "FEEDBACK")}</span>`;
+    }
+    const spl = document.getElementById("solas-boot-splash");
+    if (spl) window.SolasI18n.applyDirectionTo(spl);
+    syncUpdaterUi();
   }
 
   function ensureGuiMounted() {
@@ -23258,26 +22701,26 @@ window.SolasThemes = (function () {
       rootEl = document.createElement("div");
       rootEl.id = "sh-client-root";
       const nativeLabel = window.__SH_NATIVE_CLIENT__
-        ? (window.__SH_NATIVE_CLIENT__.engineName || (window.__shPerfState && window.__shPerfState.isLaptop ? "Laptop" : "Native"))
-        : "Browser";
+        ? (window.__SH_NATIVE_CLIENT__.engineName || (window.__shPerfState && window.__shPerfState.isLaptop ? tr("status_laptop", "Laptop") : tr("status_native", "Native")))
+        : tr("status_browser", "Browser");
       rootEl.innerHTML = `
         <div id="sh-client-shell">
           <div id="solas-shell-wallpaper"></div>
           <div class="sh-topbar">
-            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "2.0.0"}</span></div>
+            <div class="sh-brand"><span class="sh-brand-mark">${SOLAS_ICONS.logo}</span><span>SOLAS</span><span class="sh-badge">v${window.SH_VERSION || "2.0.1"}</span>${IS_DEV_LANG ? `<span class="sh-badge" style="color:var(--solas-accent);border-color:var(--solas-border-hi);">DEV</span>` : ""}</div>
             <span class="sh-status-dot">${nativeLabel}</span>
             <div class="sh-tele-strip" id="sh-top-tele"></div>
             <div class="sh-search-wrap">
               ${SOLAS_ICONS.search}
-              <input class="sh-search" type="search" placeholder="Search mods...">
+              <input class="sh-search" type="search" placeholder="${tr("search_placeholder", "Search mods...")}">
               <span class="sh-kbd-hint">/</span>
             </div>
-            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-top-update-btn" style="display:none;">Update</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-hud-btn" title="Edit Solas & Game HUD Layout">${SOLAS_ICONS.hudEdit} HUD</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-fb-btn">${SOLAS_ICONS.feedback} Feedback</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-export-btn">Export</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-import-btn">Profiles</button>
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-close-btn">${SOLAS_ICONS.close} R-SHIFT</button>
+            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-top-update-btn" style="display:none;">${tr("btn_update", "Update")}</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-hud-btn" title="Edit Solas & Game HUD Layout">${SOLAS_ICONS.hudEdit} ${tr("btn_hud", "HUD")}</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-top-fb-btn">${SOLAS_ICONS.feedback} ${tr("btn_feedback", "Feedback")}</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-export-btn">${tr("btn_export", "Export")}</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-import-btn">${tr("btn_profiles", "Profiles")}</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-close-btn">${SOLAS_ICONS.close} ${tr("btn_close", "R-SHIFT")}</button>
           </div>
           <div class="sh-main">
             <aside class="sh-sidebar"></aside>
@@ -23345,7 +22788,7 @@ window.SolasThemes = (function () {
         const json = R.exportJson();
         if (window.__shCopyText) window.__shCopyText(json);
         else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(json).catch(() => {});
-        if (window.__shToast) window.__shToast("Solas profile copied to clipboard.", { type: "ok" });
+        if (window.__shToast) window.__shToast(tr("toast_profile_copied", "Solas profile copied to clipboard."), { type: "ok" });
       };
       rootEl.querySelector("#sh-import-btn").onclick = () => {
         openProfileModal();
@@ -23359,7 +22802,7 @@ window.SolasThemes = (function () {
       fbBtnEl = document.createElement("button");
       fbBtnEl.id = "sh-feedback-btn";
       fbBtnEl.type = "button";
-      fbBtnEl.innerHTML = `${SOLAS_ICONS.feedback} <span>FEEDBACK</span>`;
+      fbBtnEl.innerHTML = `${SOLAS_ICONS.feedback} <span>${tr("dock_feedback", "FEEDBACK")}</span>`;
       fbBtnEl.onclick = () => openFeedbackModal();
 
       pillEl = document.createElement("button");
@@ -23371,6 +22814,7 @@ window.SolasThemes = (function () {
       dockEl.append(fbBtnEl, pillEl);
       document.body.appendChild(dockEl);
     }
+    syncLocalizedChrome();
     applyGuiResolution();
   }
 
@@ -23401,10 +22845,9 @@ window.SolasThemes = (function () {
   });
 
   // ---------------------------------------------------------------------------
-  // 4. Discord Feedback Widget & Multi-Layer Slur Filter
+  // 4. Solas Feedback Widget (Cloudflare Worker Proxy) & Multi-Layer Slur Filter
   // ---------------------------------------------------------------------------
-  const FEEDBACK_WH_SEG_A = "VUZtbkUzai8wMDQ5NTQ5NTU0MzA2OTgxODUxL3Nrb29oYmV3L2lwYS9tb2MuZHJvY3NpZC8vOnNwdHRo";
-  const FEEDBACK_WH_SEG_B = "RWZvN1d6YURES3UyUTQ2SnhJSXNtLWRqVnlrdk1Lc0otOUxCOElXX0VhVllac0EtakZVN0l2LTRtWGg3RA==";
+  const FEEDBACK_PROXY_URL = "https://solas-feedback.solasshellshockers.workers.dev/api/feedback";
   const SLUR_RULES_B64 = "eyJzdWIiOiBbIm5pZ2dlciIsICJuaWdnYSIsICJuaWdndWgiLCAibmlnZ2F6IiwgIm5pZ2xldCIsICJmYWdnb3QiLCAiZmFnb3QiLCAiZmFnZ2V0IiwgImZhZ2dpdCIsICJ0cmFubnkiLCAidHJhbm5pZXMiLCAicmV0YXJkIiwgInJldGFyZGVkIiwgInJldGFyZHMiLCAid2V0YmFjayIsICJyYWdoZWFkIiwgInRvd2VsaGVhZCIsICJzYW5kbmlnZyIsICJzaGVtYWxlIiwgInNoZW1hbGVzIl0sICJ3b3JkIjogWyJuaWciLCAibmlncyIsICJmYWciLCAiZmFncyIsICJraWtlIiwgImtpa2VzIiwgImNoaW5rIiwgImNoaW5rcyIsICJzcGljIiwgInNwaWNzIiwgInNwaWNrIiwgInNwaWNrcyIsICJjb29uIiwgImNvb25zIiwgImJlYW5lciIsICJiZWFuZXJzIiwgImdvb2siLCAiZ29va3MiLCAiZHlrZSIsICJkeWtlcyJdfQ==";
 
   function decodeB64Utf8(b64) {
@@ -23424,11 +22867,6 @@ window.SolasThemes = (function () {
       }
     }
     return out;
-  }
-
-  function resolveFeedbackEndpoint() {
-    const rev = (s) => decodeB64Utf8(s).split("").reverse().join("");
-    return rev(FEEDBACK_WH_SEG_A) + rev(FEEDBACK_WH_SEG_B);
   }
 
   let SLUR_RULES = { sub: [], word: [] };
@@ -23524,15 +22962,15 @@ window.SolasThemes = (function () {
       fbModalEl.innerHTML = `
         <div class="sh-fb-panel">
           <div class="sh-fb-head">
-            <h3>Solas Client Feedback</h3>
+            <h3 id="sh-fb-title">${tr("fb_title", "Solas Client Feedback")}</h3>
             <button type="button" class="sh-btn sh-btn-xs" id="sh-fb-close">${SOLAS_ICONS.close}</button>
           </div>
           <div>
-            <label class="sh-fb-lbl" for="sh-fb-username">Username</label>
+            <label class="sh-fb-lbl" for="sh-fb-username">${tr("fb_username", "Username")}</label>
             <input id="sh-fb-username" class="sh-input" maxlength="40" placeholder="Your in-game name or Discord @username" style="width:100%;">
           </div>
           <div>
-            <label class="sh-fb-lbl" for="sh-fb-type">Category</label>
+            <label class="sh-fb-lbl" for="sh-fb-type">${tr("fb_category", "Category")}</label>
             <select id="sh-fb-type" class="sh-input" style="width:100%;">
               <option value="Suggestion / Feedback">Suggestion / Feedback</option>
               <option value="Bug Report">Bug Report</option>
@@ -23540,13 +22978,13 @@ window.SolasThemes = (function () {
             </select>
           </div>
           <div>
-            <label class="sh-fb-lbl" for="sh-fb-message">Feedback Message</label>
+            <label class="sh-fb-lbl" for="sh-fb-message">${tr("fb_message", "Feedback Message")}</label>
             <textarea id="sh-fb-message" class="sh-input" rows="4" maxlength="1000" placeholder="Share suggestions, bugs, or ideas..." style="width:100%;resize:vertical;"></textarea>
           </div>
           <div id="sh-fb-status" class="sh-fb-status"></div>
           <div style="display:flex;justify-content:flex-end;gap:8px;">
-            <button type="button" class="sh-btn sh-btn-sm" id="sh-fb-cancel">Cancel</button>
-            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-fb-submit">Send Feedback</button>
+            <button type="button" class="sh-btn sh-btn-sm" id="sh-fb-cancel">${tr("fb_cancel", "Cancel")}</button>
+            <button type="button" class="sh-btn sh-btn-sm sh-btn-gold" id="sh-fb-submit">${tr("fb_send", "Send Feedback")}</button>
           </div>
         </div>
       `;
@@ -23616,35 +23054,37 @@ window.SolasThemes = (function () {
         const hostLabel = window.__SH_NATIVE_CLIENT__ ? `Solas Native (${window.__SH_NATIVE_CLIENT__.platform || "desktop"})` : "Browser";
 
         const payload = {
-          allowed_mentions: { parse: [] },
-          embeds: [{
-            title: `Solas Client Feedback — ${cat}`,
-            description: cleanMsg,
-            color: 0xf59e0b,
-            fields: [
-              { name: "Username", value: cleanUser, inline: true },
-              { name: "Host", value: `${hostLabel} · ${m.vw}x${m.vh}`, inline: true },
-              { name: "Playtime Telemetry", value: telemetryLine, inline: false }
-            ],
-            footer: { text: "Solas Client Feedback System" },
-            timestamp: new Date().toISOString()
-          }]
+          username: cleanUser,
+          category: cat,
+          message: cleanMsg,
+          host: `${hostLabel} · ${m.vw}x${m.vh}`,
+          telemetry: telemetryLine
         };
 
         submitBtn.disabled = true;
         statusEl.textContent = "Sending feedback...";
         try {
-          const res = await fetch(resolveFeedbackEndpoint(), {
+          const res = await fetch(FEEDBACK_PROXY_URL, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "X-Solas-Client": String(window.SH_VERSION || "2.0.1")
+            },
             body: JSON.stringify(payload)
           });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) {
+            let errDetail = `HTTP ${res.status}`;
+            try {
+              const errData = await res.json();
+              if (errData && errData.error) errDetail = String(errData.error);
+            } catch (_) {}
+            throw new Error(errDetail);
+          }
           lastFeedbackSentAt = Date.now();
           msgEl.value = "";
           statusEl.className = "sh-fb-status ok";
           statusEl.textContent = "Feedback sent! Thank you for helping improve Solas Client.";
-          if (window.__shToast) window.__shToast("Feedback sent to Discord!", { type: "ok" });
+          if (window.__shToast) window.__shToast(tr("fb_sent_toast", "Feedback sent to Discord!"), { type: "ok" });
           setTimeout(closeFeedbackModal, 900);
         } catch (err) {
           statusEl.className = "sh-fb-status err";
@@ -23663,6 +23103,7 @@ window.SolasThemes = (function () {
     if (uInp && !uInp.value && savedUser) uInp.value = savedUser;
     const stEl = fbModalEl.querySelector("#sh-fb-status");
     if (stEl) { stEl.className = "sh-fb-status"; stEl.textContent = ""; }
+    syncLocalizedChrome();
     fbModalEl.style.display = "flex";
     syncDockVisibility();
   }
@@ -23721,6 +23162,15 @@ window.SolasThemes = (function () {
   document.addEventListener("sh:mods-changed", () => { if (guiOpen) { applyGuiResolution(); renderSidebar(); renderContent(); } });
   document.addEventListener("sh:userscripts-updated", () => { if (guiOpen) { renderSidebar(); renderContent(); } });
   document.addEventListener("solas:theme-changed", () => { if (guiOpen) { renderSidebar(); } });
+  if (IS_DEV_LANG) {
+    document.addEventListener("solas:language-changed", () => {
+      syncLocalizedChrome();
+      if (guiOpen) {
+        renderSidebar();
+        renderContent();
+      }
+    });
+  }
   document.addEventListener("pointerlockchange", syncDockVisibility);
 
   applyGuiResolution();

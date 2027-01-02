@@ -9,7 +9,6 @@ window.ShellHelperRegistry = (function () {
     { id: "automation", group: "GAMEPLAY", label: "Automation", desc: "Fair-play QoL: auto server pick, ?STATS, quick maps" },
     { id: "fun", group: "GAMEPLAY", label: "Fun", desc: "Item Popup Redeemer, rare sets & comic kill popups" },
     { id: "shell_helper", group: "UTILITY", label: "Shell Helper", desc: "Item Organizer, Loadout Saver & Population Info" },
-    { id: "friends", group: "SOCIAL", label: "Friends", desc: "Direct friend chat & messaging — credits to saad" },
     { id: "spotify", group: "STUDIO", label: "Spotify", desc: "Link Spotify playlists/tracks, in-game mini-player & media keys" },
     { id: "themes", group: "STUDIO", label: "Themes", desc: "Minimal presets, custom .css/.json themes & wallpapers" },
     { id: "userscripts", group: "STUDIO", label: "Userscripts", desc: "Built-in Tampermonkey core runtime & GM_* manager" },
@@ -98,7 +97,10 @@ window.ShellHelperRegistry = (function () {
       window.__shErr("mod.toggle." + id, e);
     }
     if (!silent && window.__shToast && !document.pointerLockElement) {
-      window.__shToast(`${mod.name}: ${want ? "ON" : "OFF"}`, { type: want ? "ok" : "", ms: 1600 });
+      const stateLbl = window.SolasI18n
+        ? window.SolasI18n.t(want ? "status_on" : "status_off", null, want ? "ON" : "OFF")
+        : (want ? "ON" : "OFF");
+      window.__shToast(`${mod.name}: ${stateLbl}`, { type: want ? "ok" : "", ms: 1600 });
     }
     try { if (window.BAWK && window.BAWK.play) window.BAWK.play("ui_onchange"); } catch (_) {}
     document.dispatchEvent(new Event("sh:mods-changed"));
@@ -188,7 +190,7 @@ window.ShellHelperRegistry = (function () {
   }
 
   function formatKeyCode(code) {
-    if (!code) return "Unbound";
+    if (!code) return window.SolasI18n ? window.SolasI18n.t("key_unbound", null, "Unbound") : "Unbound";
     return String(code)
       .replace(/^Key/, "")
       .replace(/^Digit/, "")
@@ -296,8 +298,22 @@ window.ShellHelperRegistry = (function () {
   document.addEventListener("sh:mods-changed", renderActiveHud);
   document.addEventListener("DOMContentLoaded", renderActiveHud, { once: true });
 
+  function registerSection(sec, afterId) {
+    if (!sec || !sec.id || SECTIONS.some((s) => s.id === sec.id)) return false;
+    if (afterId) {
+      const idx = SECTIONS.findIndex((s) => s.id === afterId);
+      if (idx >= 0) {
+        SECTIONS.splice(idx + 1, 0, sec);
+        return true;
+      }
+    }
+    SECTIONS.push(sec);
+    return true;
+  }
+
   return {
     SECTIONS,
+    registerSection,
     registerMod,
     getMods: () => mods.slice(),
     getBySection: (secId) => mods.filter((m) => m.section === secId),

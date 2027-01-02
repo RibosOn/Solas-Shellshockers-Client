@@ -6,19 +6,24 @@ import assert from "node:assert/strict";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SRC_JS = path.join(ROOT, "src-js");
-const CORE_FILE = path.join(ROOT, "solascore.user.js");
+const DEV_JS = path.join(SRC_JS, "dev");
+const IS_DEV = process.argv.includes("--dev") || process.env.SOLAS_DEV === "1";
+const CORE_FILE = path.join(ROOT, IS_DEV ? "solascore.dev.user.js" : "solascore.user.js");
 const PHOTO_FILE = path.join(ROOT, "solas_photobooth.html");
 
-console.log("[verify] 1. Checking forbidden cheat/bypass & residual brand strings...");
+console.log(`[verify] 1. Checking forbidden cheat/bypass & residual brand strings${IS_DEV ? " (DEV BUILD)" : ""}...`);
 const allJsFiles = fs.readdirSync(SRC_JS).filter((f) => f.endsWith(".js")).map((f) => path.join(SRC_JS, f));
-for (const f of [...allJsFiles, CORE_FILE]) {
+const devJsFiles = IS_DEV && fs.existsSync(DEV_JS)
+  ? fs.readdirSync(DEV_JS).filter((f) => f.endsWith(".js")).map((f) => path.join(DEV_JS, f))
+  : [];
+for (const f of [...allJsFiles, ...devJsFiles, CORE_FILE]) {
   const txt = fs.readFileSync(f, "utf8");
   const base = path.basename(f);
   assert.ok(!/adsBlocked\s*=/.test(txt), `Forbidden adblock bypass found in ${f}`);
-  if (base !== "02-userscript-runtime.js" && base !== "10-gui-right-shift.js" && base !== "solascore.user.js") {
+  if (base !== "02-userscript-runtime.js" && base !== "10-gui-right-shift.js" && base !== "solascore.user.js" && base !== "solascore.dev.user.js") {
     assert.ok(!/aimbot|wallhack/i.test(txt), `Forbidden cheat string found in ${f}`);
   }
-  if (base !== "01-engine-patches.js" && base !== "solascore.user.js") {
+  if (base !== "01-engine-patches.js" && base !== "solascore.user.js" && base !== "solascore.dev.user.js") {
     assert.ok(!/this\.inventory\[/.test(txt), `Unexpected inventory access found in ${f}`);
   }
   assert.ok(!/identitytoolkit\.googleapis\.com/i.test(txt), `Forbidden Firebase Identity endpoint found in ${f}`);
@@ -27,7 +32,10 @@ for (const f of [...allJsFiles, CORE_FILE]) {
   assert.ok(!/DEFAULT_FIREBASE_KEY/.test(txt), `Removed DEFAULT_FIREBASE_KEY found in ${f}`);
   assert.ok(!/P\.scene|babylonjs-canvas|setHardwareScalingLevel|spriteManagers|skipPointerMovePicking/.test(txt), `Dead Babylon reference found in ${f}`);
   assert.ok(!/better\s*hud|better\s*ui|virogear/i.test(txt), `Disallowed branding string found in ${f}`);
-  assert.ok(!/[\u4e00-\u9fff]/.test(txt), `Chinese/CJK text found in ${f}`);
+  const allowCjk = IS_DEV && (base === "00b-dev-language.js" || base === "solascore.dev.user.js");
+  if (!allowCjk) {
+    assert.ok(!/[\u4e00-\u9fff]/.test(txt), `Chinese/CJK text found in ${f}`);
+  }
   const withoutValoCdn = txt.replaceAll("https://raw.githubusercontent.com/Virojet/Shell-Shockers-Valorant-Kill-Sounds/", "");
   assert.ok(!/virojet/i.test(withoutValoCdn), `Unexpected author mention found in ${f}`);
 }
@@ -37,13 +45,51 @@ const coreNoCdn = coreText.replaceAll("https://x.yolkbot.xyz", "");
 assert.ok(!/yolkbot/i.test(coreNoCdn), "Unexpected 'yolkbot' string remained in bundled core script");
 
 assert.ok(!/discord\.com\/api\/webhooks\/\d+/i.test(coreText), "Plaintext Discord webhook token found in bundled core script");
+assert.ok(!/FEEDBACK_WH_SEG_|skoohbew\/ipa\/moc\.drocsid/i.test(coreText), "Encoded Discord feedback webhook found in bundled core script (must use Cloudflare Worker proxy)");
 assert.ok(!coreText.includes("abacus.jasoncameron.dev"), "External install counter telemetry must be omitted");
+const FORBIDDEN_RAW_CHAT_IP_RE = /188\\?\.245\\?\.41\\?\.10/;
+const FORBIDDEN_CHAT_TOKENS = [
+  "solas-chat-proxy",
+  "shell-chat-panel",
+  "shell-chat-styles",
+  "shellchat-position",
+  "shellchat-badge-style",
+  "sh-friends-chat",
+  "friend-chat-unread",
+  "shellchat-unread-total",
+  "__solasChat",
+  "__shOpenFriendChat",
+  "shellchat:open",
+  "shellchat:send",
+  "#friendsPopup",
+  "solas-chat-root"
+];
+const allSrcDevJsFiles = fs.existsSync(DEV_JS)
+  ? fs.readdirSync(DEV_JS).filter((f) => f.endsWith(".js")).map((f) => path.join(DEV_JS, f))
+  : [];
+const builtBundleFiles = [
+  path.join(ROOT, "solascore.user.js"),
+  path.join(ROOT, "solascore.dev.user.js")
+].filter((f) => fs.existsSync(f));
+assert.equal(fs.existsSync(path.join(SRC_JS, "09d-mods-friends.js")), false, "Old 09d-mods-friends.js must be completely removed");
+assert.equal(fs.existsSync(path.join(SRC_JS, "09d-solas-chat.js")), false, "09d-solas-chat.js must be completely removed");
+for (const f of new Set([...allJsFiles, ...allSrcDevJsFiles, CORE_FILE, ...builtBundleFiles])) {
+  const txt = fs.readFileSync(f, "utf8");
+  assert.ok(!FORBIDDEN_RAW_CHAT_IP_RE.test(txt), `Forbidden raw chat IP 188.245.41.10 found in ${f}`);
+  for (const chatToken of FORBIDDEN_CHAT_TOKENS) {
+    assert.ok(!txt.includes(chatToken), `Removed chat remnant '${chatToken}' found in ${f}`);
+  }
+}
 assert.equal(fs.existsSync(PHOTO_FILE), false, "solas_photobooth.html must be removed");
 assert.equal(fs.existsSync(path.join(SRC_JS, "photobooth")), false, "src-js/photobooth must be removed");
 assert.ok(!coreText.includes("__SH_PHOTOBOOTH_HTML__"), "Bundled core must not embed photobooth HTML");
-assert.ok(fs.statSync(CORE_FILE).size < 1536 * 1024, `solascore.user.js too large (${fs.statSync(CORE_FILE).size} bytes)`);
+assert.ok(fs.statSync(CORE_FILE).size < (IS_DEV ? 2048 : 1536) * 1024, `${path.basename(CORE_FILE)} too large (${fs.statSync(CORE_FILE).size} bytes)`);
+if (!IS_DEV) {
+  assert.ok(!coreText.includes("00b-dev-language.js"), "Normal build must NOT bundle dev language module");
+  assert.ok(!coreText.includes("solas-dev-language-v1"), "Normal build must NOT contain dev language storage key");
+}
 
-console.log("[verify] 2. Simulating browser DOM & executing solascore.user.js...");
+console.log(`[verify] 2. Simulating browser DOM & executing ${path.basename(CORE_FILE)}...`);
 
 class MockElement {
   constructor(tag) {
@@ -92,6 +138,12 @@ class MockElement {
     return ch;
   }
   append(...nodes) { nodes.forEach((n) => this.appendChild(n)); }
+  replaceChildren(...nodes) {
+    this.children = [];
+    this._text = "";
+    nodes.forEach((n) => { if (n && typeof n === "object") this.appendChild(n); });
+  }
+  focus() {}
   remove() {
     if (this.parentNode) {
       this.parentNode.children = this.parentNode.children.filter((c) => c !== this);
@@ -167,6 +219,7 @@ class MockElement {
 }
 
 const lsMap = new Map();
+let lsSetCalls = 0;
 const docListeners = {};
 const winListeners = {};
 const doc = {
@@ -209,12 +262,42 @@ class MockWorker {
 let origPhotoCalls = 0;
 let origNotifyCalls = 0;
 const fetchCalls = [];
+const wsCalls = [];
+class MockWebSocket {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+  constructor(url) {
+    this.url = String(url);
+    this.readyState = MockWebSocket.OPEN;
+    this.sent = [];
+    this.closed = false;
+    this.listeners = {};
+    wsCalls.push(this);
+  }
+  send(data) { this.sent.push(String(data)); }
+  emitMessage(payload) {
+    const raw = typeof payload === "string" ? payload : JSON.stringify(payload);
+    (this.listeners.message || []).forEach((fn) => fn({ data: raw }));
+  }
+  close(code, reason) {
+    this.closed = true;
+    this.closeCode = code;
+    this.closeReason = reason;
+    this.readyState = MockWebSocket.CLOSED;
+    (this.listeners.close || []).forEach((fn) => fn({}));
+  }
+  addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  removeEventListener(ev, fn) { if (this.listeners[ev]) this.listeners[ev] = this.listeners[ev].filter((f) => f !== fn); }
+}
 const sandbox = {
   console,
   innerWidth: 1920,
   innerHeight: 1080,
   devicePixelRatio: 1,
   Worker: MockWorker,
+  WebSocket: MockWebSocket,
   setTimeout,
   clearTimeout,
   setInterval,
@@ -225,6 +308,7 @@ const sandbox = {
   URL: { createObjectURL: () => "blob:mock-photobooth", revokeObjectURL() {} },
   Blob: class MockBlob { constructor(parts, opts) { this.parts = parts; this.opts = opts; } },
   Event: class MockEvent { constructor(type) { this.type = type; } preventDefault() {} stopPropagation() {} stopImmediatePropagation() {} },
+  CustomEvent: class MockCustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } preventDefault() {} stopPropagation() {} },
   KeyboardEvent: class MockKeyEvent { constructor(type, init = {}) { this.type = type; Object.assign(this, init); } preventDefault() {} stopPropagation() {} },
   MutationObserver: class MockMO { observe() {} disconnect() {} },
   MessageChannel: class MockMC { constructor() { this.port1 = { onmessage: null }; this.port2 = { postMessage: () => {} }; } },
@@ -237,9 +321,10 @@ const sandbox = {
   performance,
   localStorage: {
     getItem: (k) => (lsMap.has(k) ? lsMap.get(k) : null),
-    setItem: (k, v) => lsMap.set(k, String(v)),
+    setItem: (k, v) => { lsSetCalls++; lsMap.set(k, String(v)); },
     removeItem: (k) => lsMap.delete(k)
   },
+  navigator: { language: "en-US", languages: ["en-US", "en"], platform: "Win32" },
   document: doc,
   __SH_VERIFY_MODE__: true,
   location: { href: "https://shellshock.io/" },
@@ -250,7 +335,8 @@ const sandbox = {
   vueApp: { openPhotoBooth: () => { origPhotoCalls++; }, shellIngameNotification: () => { origNotifyCalls++; } },
   extern: { openPhotoBooth: () => { origPhotoCalls++; }, catalog: { findItemById: (id) => ({ id, name: "Item " + id, item_type_name: "Primary" }) } },
   addEventListener: (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); },
-  removeEventListener: () => {}
+  removeEventListener: () => {},
+  dispatchEvent: (ev) => { (winListeners[ev.type] || []).forEach((fn) => fn(ev)); return true; }
 };
 sandbox.window = sandbox;
 sandbox.self = sandbox;
@@ -258,6 +344,7 @@ sandbox.HTMLElement.prototype.appendChild = MockElement.prototype.appendChild;
 sandbox.Node.prototype.textContent = "";
 
 vm.runInNewContext(coreText, sandbox, { filename: "solascore.user.js" });
+assert.equal(wsCalls.length, 0, "Zero WebSocket connections must be created on client load");
 
 const R = sandbox.ShellHelperRegistry;
 const GM = sandbox.ShellHelperGM;
@@ -267,7 +354,7 @@ assert.ok(GM, "ShellHelperGM missing");
 assert.ok(T, "SolasThemes missing");
 
 const uncapDefault = R.getMod("uncap-fps").enabled;
-assert.equal(uncapDefault, true, "uncap-fps (HyperCore FPS Limiter) must be ON by default in v2.0.0");
+assert.equal(uncapDefault, true, "uncap-fps (HyperCore FPS Limiter) must be ON by default in v2.0.1");
 assert.equal(sandbox.__shPerfState.uncapFps, true, "__shPerfState.uncapFps must be true by default");
 assert.equal(sandbox.__shPerfState.fpsMode, "uncapped", "__shPerfState.fpsMode must default to 'uncapped'");
 assert.equal(sandbox.__shPerfState.maxBlitGapMs, 3.9, "__shPerfState.maxBlitGapMs must default to 3.9");
@@ -290,12 +377,19 @@ assert.ok(splashEl && splashEl._html.includes("*Not associated with BWD, made by
 assert.equal(sandbox.__shIsBlockedAdUrl("https://api.adinplay.com/libs/aiptag/pub/abc.js"), true, "AdBlock failed to block adinplay URL");
 assert.equal(sandbox.__shIsBlockedAdUrl("https://shellshock.io/js/shellshock.js"), false, "AdBlock wrongly blocked game URL");
 
-const expectedSections = ["combat", "world", "hud_stats", "automation", "fun", "shell_helper", "friends", "spotify", "themes", "userscripts", "performance"];
+const expectedSections = IS_DEV
+  ? ["combat", "world", "hud_stats", "automation", "fun", "shell_helper", "spotify", "themes", "userscripts", "language", "performance"]
+  : ["combat", "world", "hud_stats", "automation", "fun", "shell_helper", "spotify", "themes", "userscripts", "performance"];
 assert.deepEqual(Array.from(R.SECTIONS.map((s) => s.id)), expectedSections, "Section IDs mismatch");
+assert.equal(R.SECTIONS.length, IS_DEV ? 11 : 10, "Unexpected section count");
+if (!IS_DEV) {
+  assert.equal(sandbox.SolasI18n, undefined, "Normal build must NOT expose window.SolasI18n");
+  assert.equal(R.SECTIONS.some((s) => s.id === "language"), false, "Normal build must NOT include Language section");
+}
 const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 for (const sec of R.SECTIONS) {
   assert.ok(!emojiRe.test(sec.label), `Emoji found in section label: ${sec.label}`);
-  if (sec.id !== "userscripts" && sec.id !== "themes") {
+  if (sec.id !== "userscripts" && sec.id !== "themes" && sec.id !== "language") {
     assert.ok(R.getBySection(sec.id).length > 0, `Section '${sec.id}' has no mods!`);
   }
 }
@@ -502,16 +596,18 @@ fbModalEl.querySelector("#sh-fb-message").value = Buffer.from("bjFnZzNy", "base6
 await fbModalEl.querySelector("#sh-fb-submit").onclick();
 assert.equal(fetchCalls.length, beforeCalls, "Blocked slur feedback wrongly sent webhook request!");
 
-// Valid submission posts to exact Discord webhook with @everyone disabled
+// Valid submission posts to Cloudflare Worker feedback proxy (never directly to a raw Discord webhook)
 fbModalEl.querySelector("#sh-fb-username").value = "SolasTester";
 fbModalEl.querySelector("#sh-fb-message").value = "Love the new low-RAM Photobooth and telemetry! @everyone";
 await fbModalEl.querySelector("#sh-fb-submit").onclick();
-const EXPECTED_WEBHOOK_SHA256 = "6b2993869e22beb8cb5477d965a36f0f945766bcfd05f7b586426afe263fa433";
-const whCall = fetchCalls.find((c) => crypto.createHash("sha256").update(String(c.url)).digest("hex") === EXPECTED_WEBHOOK_SHA256);
-assert.ok(whCall, "Feedback webhook POST missing or endpoint hash mismatch");
+const EXPECTED_FEEDBACK_PROXY = "https://solas-feedback.solasshellshockers.workers.dev/api/feedback";
+const whCall = fetchCalls.find((c) => String(c.url) === EXPECTED_FEEDBACK_PROXY);
+assert.ok(whCall, "Feedback proxy POST missing or endpoint mismatch");
+assert.ok(!fetchCalls.some((c) => /discord\.com\/api\/webhooks/i.test(String(c.url))), "Client must never POST directly to a raw Discord webhook URL");
 const sentBody = JSON.parse(whCall.init.body);
-assert.deepEqual(sentBody.allowed_mentions, { parse: [] }, "Webhook allowed_mentions safety missing");
-assert.ok(!sentBody.embeds[0].description.includes("@everyone"), "Failed to neutralize @everyone mention");
+assert.equal(sentBody.username, "SolasTester", "Feedback proxy payload username mismatch");
+assert.ok(!sentBody.message.includes("@everyone"), "Failed to neutralize @everyone mention");
+assert.ok(typeof sentBody.telemetry === "string" && sentBody.telemetry.length > 0, "Feedback proxy payload telemetry missing");
 
 console.log("[verify] 9. Testing Fun tab Valorant Kill Sounds & Banners...");
 const vksMod = R.getMod("valorant-kill-sounds");
@@ -544,9 +640,10 @@ assert.equal(replayMod.name, "ShellShockers Replay Mod", "Replay mod name mismat
 assert.equal(replayMod.enabled, false, "shellshockers-replay-mod must default to OFF");
 
 const sr = sandbox.ssReplayMod;
-assert.ok(sr && sr === sandbox.ssShellClips, "ssReplayMod API or legacy alias missing");
+assert.ok(sr && typeof sr.set === "function", "ssReplayMod API missing");
 assert.equal(sr.author, "Lanrad", "Replay mod author must be Lanrad");
-assert.ok(String(sr.credits || "").includes("DANDE"), "Replay mod credits must credit DANDE");
+assert.ok(String(sr.credits || "").includes("Seq"), "Replay mod credits must credit Seq");
+assert.ok(!/dande|shellclips/i.test(coreText), "Removed legacy DANDE / ShellClips strings must not appear in bundled core");
 assert.equal(sr.maxResolution, 1080, "Replay maxResolution must be 1080");
 assert.equal(sr.maxFps, 60, "Replay maxFps must be 60");
 assert.deepEqual(Array.from(sr.rates), [30, 60], "Replay FPS options must be capped at 60 FPS");
@@ -665,20 +762,28 @@ assert.equal(invTester.call(invCtx, { id: 999 }), true, "Skin Visualizer ON fail
 assert.equal(invTester.call({ inventory: [] }, { id: 999 }), true, "Skin Visualizer ON failed on empty inventory");
 sandbox.__shSkinVisualizer = false;
 
-// Loadout Saver
+// Loadout Saver (private closure isolation — zero global auth leaks on window)
 const loMod = R.getMod("sh-loadout-saver");
 assert.ok(loMod && /IR \/ quackshot/.test(loMod.description), "sh-loadout-saver missing or missing IR / quackshot credit");
 const loApi = sandbox.__shLoadoutSaver;
 assert.ok(loApi && typeof loApi.buildPacket === "function", "__shLoadoutSaver API missing");
+assert.equal(sandbox.__shLoadoutAuth, undefined, "__shLoadoutAuth must NOT be exposed globally on window");
+assert.equal(sandbox.__shServicesWs, undefined, "__shServicesWs must NOT be exposed globally on window");
+assert.equal(loApi.readLiveAuth, undefined, "__shLoadoutSaver.readLiveAuth must NOT be exposed globally");
 const testPkt = loApi.buildPacket({ classIdx: 5, hatId: 1486, stampId: 2036, stampPositionX: -1, stampPositionY: 15, grenadeId: 16066, meleeId: 15017, colorIdx: 1, primaryId: [3126,3627,3408,3844,4008,4260,4510], secondaryId: [3017,3008,3008,3017,3008,3060,3017] });
 assert.equal(testPkt.cmd, "saveLoadout", "saveLoadout packet cmd mismatch");
 assert.equal(testPkt.save, true, "saveLoadout packet save flag must be true");
 assert.equal(testPkt.loadout.hatId, 1486, "saveLoadout hatId mismatch");
 
-// Friends tab (credits to saad)
-const frMod = R.getMod("sh-friends-chat");
-assert.ok(frMod && frMod.section === "friends" && /credits to saad/i.test(frMod.description), "sh-friends-chat missing or missing 'credits to saad'");
-assert.ok(coreText.includes("wss://188.245.41.10"), "Friends WS_URL missing");
+// Custom Solas Chat / Friends Chat total removal verification (ZERO custom chat runtime, ZERO WebSocket connections)
+assert.equal(sandbox.__solasChat, undefined, "window.__solasChat must be undefined (Solas Chat completely removed)");
+assert.equal(sandbox.__shOpenFriendChat, undefined, "window.__shOpenFriendChat must be undefined");
+assert.equal(R.getMod("sh-friends-chat"), undefined, "R.getMod('sh-friends-chat') must be undefined");
+assert.equal(R.SECTIONS.some((s) => s.id === "friends" || s.id === "chat"), false, "R.SECTIONS must have neither 'friends' nor 'chat'");
+assert.equal(doc.getElementById("sh-client-shell").querySelector('[data-section-tab="chat"]'), null, "Chat sidebar tab must not exist");
+assert.equal(doc.getElementById("sh-client-shell").querySelector('[data-section-tab="friends"]'), null, "Friends sidebar tab must not exist");
+assert.equal(wsCalls.length, 0, "Zero WebSocket connections must be created by Solas Client");
+assert.equal(lsMap.has("shellchat-position"), false, "shellchat-position must never exist in localStorage");
 
 // Redeemer popup fallback (closes GUI and pops up visibly when native popup unavailable)
 sandbox.vueApp.showGiveStuffPopup = null;
@@ -953,8 +1058,8 @@ try {
 }
 assert.equal(hudParseCount, 1, `Expected identical HUD frame JSON to parse once, parsed ${hudParseCount} times`);
 
-// 15d. Verify native version bumped to 2.0.0 & SolasFpsLimiter API
-assert.equal(sandbox.SH_VERSION, "2.0.0", "SH_VERSION must be 2.0.0");
+// 15d. Verify native version bumped to 2.0.1 & SolasFpsLimiter API
+assert.equal(sandbox.SH_VERSION, "2.0.1", "SH_VERSION must be 2.0.1");
 const FL = sandbox.SolasFpsLimiter;
 assert.ok(FL && typeof FL.setInGameCap === "function" && typeof FL.setMenuCap === "function" && typeof FL.setPacing === "function", "SolasFpsLimiter API missing");
 const flBefore = mockWorkers[0].posted.length;
@@ -1317,6 +1422,161 @@ const pickedWithSha = sandbox.SolasUpdater.pickReleaseAsset([{
   }]
 }], "clean");
 assert.equal(pickedWithSha.sha256, fakeDigest, "pickReleaseAsset must extract sha256 from asset.digest");
+assert.ok(mainRsText.includes('feature = "dev-client"') && mainRsText.includes("GetUserDefaultLocaleName"), "src/main.rs must gate dev-client feature and query Windows system locale");
 
-console.log("[verify] ALL CHECKS PASSED!");
+if (IS_DEV) {
+  console.log("[verify] 19. Testing Dev-Only Language Tab, Top 20 Languages, Auto-Detect, Persistence & Scoped RTL...");
+  const I18N = sandbox.SolasI18n;
+  assert.ok(I18N, "Dev build missing window.SolasI18n");
+
+  const expectedCodes = ["en", "zh", "hi", "es", "fr", "ar", "bn", "pt", "ru", "ur", "id", "de", "ja", "sw", "mr", "te", "tr", "ta", "vi", "ko"];
+  assert.deepEqual(Array.from(I18N.LANGUAGES.map((l) => l.code)), expectedCodes, "Top 20 language codes/order mismatch");
+
+  // 19a. 100% key coverage & genuine non-English translations across all 20 languages
+  const enKeys = Object.keys(I18N.DICT.en);
+  assert.ok(enKeys.length >= 140, `Expected >=140 translation keys, got ${enKeys.length}`);
+  const mustTranslateKeys = [
+    "sec_world", "sec_language", "search_placeholder", "mod_enabled", "mod_disabled",
+    "lang_hero_title", "lang_auto_title", "lang_reset_auto", "spl_launching", "prof_title"
+  ];
+  for (const lang of I18N.LANGUAGES) {
+    const pack = I18N.DICT[lang.code];
+    assert.ok(pack && typeof pack === "object", `Missing DICT pack for ${lang.code}`);
+    let diffFromEn = 0;
+    for (const k of enKeys) {
+      assert.ok(typeof pack[k] === "string" && pack[k].trim().length > 0, `Missing/empty key '${k}' in language '${lang.code}'`);
+      assert.ok(!emojiRe.test(pack[k]), `Emoji found in translation ${lang.code}.${k}`);
+      assert.ok(!/better\s*hud|better\s*ui|virogear|lunar/i.test(pack[k]), `Disallowed brand found in ${lang.code}.${k}`);
+      if (pack[k] !== I18N.DICT.en[k]) diffFromEn++;
+    }
+    if (lang.code !== "en") {
+      assert.ok(diffFromEn >= Math.floor(enKeys.length * 0.8), `Language '${lang.code}' has too few translated strings (${diffFromEn}/${enKeys.length})`);
+      for (const k of mustTranslateKeys) {
+        assert.notEqual(pack[k], I18N.DICT.en[k], `Language '${lang.code}' left key '${k}' untranslated`);
+      }
+    }
+  }
+
+  // 19b. Regional locale auto-detection tests
+  const localeCases = [
+    ["zh-CN", "zh"], ["zh-TW", "zh"], ["zh-SG", "zh"], ["zh-Hant-HK", "zh"],
+    ["pt-BR", "pt"], ["pt-PT", "pt"],
+    ["es-MX", "es"], ["es-419", "es"], ["es-ES", "es"],
+    ["ar-SA", "ar"], ["ar-EG", "ar"], ["ar-AE", "ar"],
+    ["fr-CA", "fr"], ["fr-FR", "fr"],
+    ["de-AT", "de"], ["de-CH", "de"],
+    ["ur-PK", "ur"], ["ur-IN", "ur"],
+    ["ms-MY", "id"], ["id-ID", "id"], ["in", "id"],
+    ["hi-IN", "hi"], ["bn-BD", "bn"], ["ja-JP", "ja"], ["ko-KR", "ko"],
+    ["sw-KE", "sw"], ["mr-IN", "mr"], ["te-IN", "te"], ["tr-TR", "tr"],
+    ["ta-IN", "ta"], ["vi-VN", "vi"], ["ru-RU", "ru"], ["en-GB", "en"]
+  ];
+  for (const [tag, want] of localeCases) {
+    assert.equal(I18N.resolveLocale(tag), want, `resolveLocale('${tag}') expected '${want}'`);
+  }
+  assert.equal(I18N.detectFromLocales(["nl-NL", "ja-JP", "en-US"]).code, "ja", "detectFromLocales preference fallback failed");
+  assert.equal(I18N.detectFromLocales(["xx-ZZ", "is-IS"]).code, "en", "detectFromLocales unknown fallback must be 'en'");
+
+  // 19c. Open Language tab, test UI switching, RTL scoping & zero mod-setting breakage
+  R.setBind("custom-crosshair", "KeyH");
+  R.setValue("custom-crosshair", "armGap", 9);
+  doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+  const langShell = doc.getElementById("sh-client-shell");
+  const langTabBtn = langShell.querySelector('[data-section-tab="language"]');
+  assert.ok(langTabBtn && typeof langTabBtn.onclick === "function", "Language sidebar tab missing in dev build");
+  langTabBtn.onclick();
+  assert.ok(doc.getElementById("solas-lang-hero"), "#solas-lang-hero missing in Language tab");
+  assert.equal(langShell.querySelectorAll("[data-lang-code]").length, 20, "Language tab must render all 20 language buttons");
+  assert.ok(!emojiRe.test(doc.getElementById("sh-client-root")._html), "Emoji found inside Language tab HTML");
+
+  // Click Arabic -> scoped RTL on Studio only, never documentElement/body
+  langShell.querySelector('[data-lang-code="ar"]').onclick();
+  assert.equal(I18N.getLang(), "ar", "Clicking 'ar' did not switch language");
+  assert.equal(I18N.isAuto(), false, "Manual click must set auto=false");
+  assert.equal(langShell.getAttribute("dir"), "rtl", "#sh-client-shell must have dir='rtl' for Arabic");
+  assert.equal(langShell.getAttribute("lang"), "ar", "#sh-client-shell must have lang='ar'");
+  assert.equal(doc.documentElement.getAttribute("dir"), null, "document.documentElement dir must NOT be modified by RTL");
+  assert.equal(doc.body.getAttribute("dir"), null, "document.body dir must NOT be modified by RTL");
+  assert.equal(langShell.querySelector('[data-section-tab="language"]').textContent.includes(I18N.DICT.ar.sec_language) || langShell.querySelector('[data-section-tab="language"]')._html.includes(I18N.DICT.ar.sec_language), true, "Sidebar Language tab did not update to Arabic");
+
+  // Click Urdu -> scoped RTL
+  langShell.querySelector('[data-lang-code="ur"]').onclick();
+  assert.equal(I18N.getLang(), "ur", "Clicking 'ur' did not switch language");
+  assert.equal(langShell.getAttribute("dir"), "rtl", "#sh-client-shell must have dir='rtl' for Urdu");
+  assert.equal(doc.documentElement.getAttribute("dir"), null, "document.documentElement dir must stay null for Urdu");
+
+  // Click Japanese & verify persistence in localStorage
+  langShell.querySelector('[data-lang-code="ja"]').onclick();
+  assert.equal(I18N.getLang(), "ja", "Clicking 'ja' did not switch language");
+  assert.equal(langShell.getAttribute("dir"), "ltr", "#sh-client-shell must return to dir='ltr' for Japanese");
+  const savedLangPref = JSON.parse(lsMap.get(I18N.STORAGE_KEY));
+  assert.deepEqual(savedLangPref, { auto: false, manualLang: "ja" }, "Manual language preference did not persist");
+
+  // Mod config & keybinds remain invariant across language switches
+  assert.equal(R.getMod("custom-crosshair").bind, "KeyH", "Language switch corrupted mod keybind");
+  assert.equal(R.getValue("custom-crosshair", "armGap", -1), 9, "Language switch corrupted mod setting value");
+  R.setBind("custom-crosshair", "");
+  R.resetMod("custom-crosshair");
+
+  // Reset to Auto-Detect restores auto=true & English (en-US)
+  doc.getElementById("solas-lang-reset-auto").onclick();
+  assert.equal(I18N.isAuto(), true, "Reset to Auto-Detect did not restore auto=true");
+  assert.equal(I18N.getLang(), "en", "Auto-detect in en-US sandbox must resolve to 'en'");
+  doc.dispatchEvent(new sandbox.KeyboardEvent("keydown", { code: "ShiftRight" }));
+
+  // 19d. Fresh startup auto-detect & manual persistence tests in isolated sandboxes
+  const runFreshI18nBoot = ({ nativeLocale, navLangs, presetStorage }) => {
+    const subLs = new Map(presetStorage || []);
+    const subDoc = {
+      readyState: "complete",
+      documentElement: new MockElement("html"),
+      head: new MockElement("head"),
+      body: new MockElement("body"),
+      createElement: (t) => new MockElement(t),
+      getElementById(id) { return this.documentElement.querySelector("#" + id); },
+      querySelector(sel) { return this.documentElement.querySelector(sel); },
+      querySelectorAll(sel) { return this.documentElement.querySelectorAll(sel); },
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {}
+    };
+    subDoc.documentElement.appendChild(subDoc.head);
+    subDoc.documentElement.appendChild(subDoc.body);
+    const subSb = {
+      console,
+      __SH_NATIVE_CLIENT__: nativeLocale ? { systemLocale: nativeLocale, devBuild: true, edition: "dev" } : undefined,
+      navigator: { language: (navLangs && navLangs[0]) || "en-US", languages: navLangs || ["en-US"] },
+      localStorage: {
+        getItem: (k) => (subLs.has(k) ? subLs.get(k) : null),
+        setItem: (k, v) => subLs.set(k, String(v)),
+        removeItem: (k) => subLs.delete(k)
+      },
+      document: subDoc,
+      Event: class { constructor(t) { this.type = t; } },
+      addEventListener() {},
+      removeEventListener() {}
+    };
+    subSb.window = subSb;
+    subSb.self = subSb;
+    const modSrc = `const __SOLAS_DEV_BUILD__ = true;\n` + fs.readFileSync(path.join(DEV_JS, "00b-dev-language.js"), "utf8");
+    vm.runInNewContext(modSrc, subSb, { filename: "00b-dev-language.js" });
+    return subSb.SolasI18n;
+  };
+
+  const bootEs = runFreshI18nBoot({ nativeLocale: "es-MX", navLangs: ["en-US"] });
+  assert.equal(bootEs.getLang(), "es", "Startup auto-detect must prioritize Windows native systemLocale (es-MX -> es)");
+  const bootZh = runFreshI18nBoot({ nativeLocale: null, navLangs: ["zh-TW", "en-US"] });
+  assert.equal(bootZh.getLang(), "zh", "Startup auto-detect must map navigator.languages zh-TW -> zh");
+  const bootPersisted = runFreshI18nBoot({
+    nativeLocale: "en-US",
+    navLangs: ["en-US"],
+    presetStorage: [[I18N.STORAGE_KEY, JSON.stringify({ auto: false, manualLang: "ko" })]]
+  });
+  assert.equal(bootPersisted.getLang(), "ko", "Persisted manual override ('ko') must win over auto-detect on reload");
+  assert.equal(bootPersisted.isAuto(), false, "Persisted manual override must keep auto=false");
+} else {
+  assert.equal(doc.getElementById("sh-client-shell").querySelector('[data-section-tab="language"]'), null, "Normal build must NOT render Language sidebar tab");
+}
+
+console.log(`[verify] ALL CHECKS PASSED!${IS_DEV ? " (DEV BUILD)" : " (NORMAL BUILD)"}`);
 process.exit(0);

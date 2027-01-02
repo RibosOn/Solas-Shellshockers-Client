@@ -8,8 +8,9 @@ See the "Instructions/" folder for full per-OS guides!
 [WINDOWS]
 1. Unzip this folder completely (Right-click .zip -> Extract All).
 2. Open the extracted folder and double-click "solasclient.exe".
-   - Solas v2.0.0 automatically picks the fastest available browser engine
-     (Thorium AVX2 -> Brave -> Chrome -> Edge -> WebView2).
+   - Solas v2.0.1 automatically picks the fastest available browser engine
+     (Thorium AVX2 -> Brave -> Chrome -> Edge -> WebView2) with zero Visual C++
+     Redistributable install required.
    - Optional: Extract "Solas-Thorium-AVX2-Runtime-Win64.zip" from GitHub Releases
      into this folder (so runtime\thorium\BIN\thorium.exe sits next to solasclient.exe)
      for portable 5,200+ FPS without installing anything system-wide.

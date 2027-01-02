@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Solas Core
 // @namespace    https://github.com/lanrad/solas-client
-// @version      2.0.0
-// @description  Solas Client v2 HyperCore for Shell Shockers: Thorium AVX2 native host, Lazy WebGL2 & BVH engine, precision customizable FPS limiters, Right-Shift Studio, Theme Uploader, Tampermonkey GM_* runtime with Anti-Cheat, Lanrad Stats, Crosshair Pro, Loadout Saver, Friends Chat, and Spotify.
+// @version      2.0.1
+// @description  Solas Client v2 HyperCore for Shell Shockers: Thorium AVX2 native host, Lazy WebGL2 & BVH engine, precision customizable FPS limiters, Right-Shift Studio, Theme Uploader, Tampermonkey GM_* runtime with Anti-Cheat, Lanrad Stats, Crosshair Pro, Loadout Saver, and Spotify.
 // @author       Lanrad
 // @license      MIT
 // @match        *://*.shellshock.io/*
